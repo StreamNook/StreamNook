@@ -210,20 +210,45 @@ describe('EmotePickerPanel Emote Collection', () => {
     useTooltipStore.setState({ content: null, triggerId: null, isVisible: false });
   });
 
-  it("shows the entry on a Twitch room with Rust's label, as the gem with nothing waiting", async () => {
+  it("shows the entry on a Twitch room with Rust's label, as a calm 3D chest with nothing waiting (never a diamond)", async () => {
     useLegendaryStore.setState({ status: { ...STATUS, chests: { free: 0, paid: 0, ftue: 0 } } });
     await render();
     const entry = q('[data-legendary-entry]');
     expect(entry?.getAttribute('aria-label')).toBe('Emote Collection, 1 of 4 · 2 Emote Chests');
-    expect(entry?.getAttribute('data-glyph')).toBe('gem');
+    expect(entry?.getAttribute('data-glyph')).toBe('chest');
+    expect(entry?.getAttribute('data-chest-state')).toBe('idle');
+    expect(entry?.getAttribute('data-ready')).toBe('false');
+    expect(entry?.querySelector('[data-chest-glyph-variant="artwork"] img')?.getAttribute('src')).toContain(
+      'emote-chest-single-still-240.png',
+    );
   });
 
-  it('turns the whole glyph into the Emote Chest while chests or results wait', async () => {
+  it('switches the official 3D chest artwork cleanly across free, paid, and results-waiting states', async () => {
+    // Free chest waiting -> vibrant silver closed chest
+    useLegendaryStore.setState({ status: { ...STATUS, chests: { free: 1, paid: 0, ftue: 0 }, results_waiting: false } });
     await render();
-    expect(q('[data-legendary-entry]')?.getAttribute('data-glyph')).toBe('chest');
+    expect(q('[data-legendary-entry]')?.getAttribute('data-chest-state')).toBe('free');
+    expect(q('[data-legendary-entry]')?.getAttribute('data-ready')).toBe('true');
+    expect(q('[data-legendary-entry] [data-chest-glyph-variant="artwork"] img')?.getAttribute('src')).toContain(
+      'emote-chest-single-still-240.png',
+    );
+
+    // Paid chest waiting -> gold closed chest
+    useLegendaryStore.setState({ status: { ...STATUS, chests: { free: 0, paid: 2, ftue: 0 }, results_waiting: false } });
+    await render();
+    expect(q('[data-legendary-entry]')?.getAttribute('data-chest-state')).toBe('paid');
+    expect(q('[data-legendary-entry] [data-chest-glyph-variant="artwork"] img')?.getAttribute('src')).toContain(
+      'premium-emote-chest-single-still-240.png',
+    );
+
+    // Results waiting -> open bursting chest
     useLegendaryStore.setState({ status: { ...STATUS, chests: { free: 0, paid: 0, ftue: 0 }, results_waiting: true } });
     await render();
-    expect(q('[data-legendary-entry]')?.getAttribute('data-glyph')).toBe('chest');
+    expect(q('[data-legendary-entry]')?.getAttribute('data-chest-state')).toBe('open');
+    expect(q('[data-legendary-entry]')?.getAttribute('data-ready')).toBe('true');
+    expect(q('[data-legendary-entry] [data-chest-glyph-variant="artwork"] img')?.getAttribute('src')).toContain(
+      'premium-emote-chest-open-260x260.png',
+    );
   });
 
   it('shows no entry where Rust says not to, on Kick, YouTube or a whisper box', async () => {

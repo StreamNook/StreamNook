@@ -234,9 +234,23 @@ const SMILEY_POOL = ['😀', '😄', '😁', '😆', '🤣', '😂', '😊', '�
 export function useSwappingSmiley() {
   const [currentSmiley, setCurrentSmiley] = useState('😀');
   const [isSmileyTransitioning, setIsSmileyTransitioning] = useState(false);
+  const lastCycleAtRef = useRef(0);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+    };
+  }, []);
+
   const cycleEmoteSmiley = useCallback(() => {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - lastCycleAtRef.current < 260) return;
+    lastCycleAtRef.current = now;
+    if (timerRef.current !== null) clearTimeout(timerRef.current);
     setIsSmileyTransitioning(true);
-    setTimeout(() => {
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
       setCurrentSmiley((prev) => {
         const filtered = SMILEY_POOL.filter((s) => s !== prev);
         return filtered[Math.floor(Math.random() * filtered.length)];
@@ -733,7 +747,7 @@ function EmotePickerPanelView({
   // The source tabs drop their counts (globals.css `.sn-emote-tabs`) when the
   // panel is too narrow for them; the tooltips keep the exact numbers.
   const [tabRowEl, setTabRowEl] = useState<HTMLDivElement | null>(null);
-  useLayoutEffect(() => (tabRowEl ? fitHeaderDensity(tabRowEl, 1, 0) : undefined), [tabRowEl]);
+  useLayoutEffect(() => (tabRowEl ? fitHeaderDensity(tabRowEl, 2, 0) : undefined), [tabRowEl]);
   // Kept with the query it answers. The last answer stays on screen until the
   // next one lands, so narrowing a search never flickers.
   const [searchResult, setSearchResult] = useState<(EmoteMatchResult & { query: string }) | null>(null);
@@ -1151,13 +1165,18 @@ function EmotePickerPanelView({
     ffz: '#ffffff',
   };
   // The phone's tabs are the iPhone's: the mark over its count, no chip until
-  // selected, so the row stays one short line above the grid.
+  // selected, so the row stays one short line above the grid. On desktop each
+  // capsule sizes proportionally around its padded content and steps cleanly
+  // through fitHeaderDensity (compact padding -> icon-only) before anything
+  // ever touches a pill border.
   const tabClass = (active: boolean) =>
     IS_MOBILE
       ? `flex-1 min-w-0 py-1.5 flex flex-col items-center justify-center gap-0.5 ${active ? 'bg-white/[0.08] text-white [&_.sn-emote-tab-count]:text-white' : 'text-textMuted'}`
-      : `flex-1 h-7 flex items-center justify-center gap-1 ${active ? `${ACCENT_BUTTON} !text-xs` : `${GLAZE_PILL} text-xs`}`;
+      : `sn-emote-tab flex-auto shrink-0 whitespace-nowrap h-7 px-2.5 flex items-center justify-center gap-1.5 ${active ? `${ACCENT_BUTTON} !text-xs` : `${GLAZE_PILL} text-xs`}`;
   /** A tab's number. On the phone it sits under the mark, white when selected. */
-  const countClass = IS_MOBILE ? 'sn-emote-tab-count text-[10px] leading-3 tabular-nums' : 'sn-emote-tab-count text-[10px]';
+  const countClass = IS_MOBILE
+    ? 'sn-emote-tab-count text-[10px] leading-3 tabular-nums'
+    : 'sn-emote-tab-count text-[10.5px] leading-none tabular-nums';
   /** Sections stack closer on the phone and start at the top, as the iPhone's. */
   const listClass = IS_MOBILE ? 'flex flex-col gap-2' : 'flex flex-col gap-4 pt-2';
   /** Inline color for an active tab; undefined leaves the class-driven default.
@@ -1460,7 +1479,7 @@ function EmotePickerPanelView({
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
                 placeholder={translate(selectedProvider === 'gifs' ? 'emote-search-placeholder-gifs' : 'emote-search-placeholder')}
-                className={`w-full min-w-0 glass-input text-xs px-3 py-1.5 placeholder-textSecondary ${usingExternalQuery ? 'pr-28' : ''}`}
+                className={`w-full min-w-0 h-7 glass-input text-xs px-3 py-0 leading-none placeholder-textSecondary ${usingExternalQuery ? 'pr-28' : ''}`}
               />
               {usingExternalQuery && (
                 <span
@@ -1534,9 +1553,9 @@ function EmotePickerPanelView({
                 style={tabStyle(activeTab === 'recent')}
               >
                 <Clock
-                  size={IS_MOBILE ? 16 : 15}
+                  size={IS_MOBILE ? 16 : 14}
                   strokeWidth={2}
-                  className={IS_MOBILE && activeTab === 'recent' ? 'text-accent' : ''}
+                  className={`sn-emote-tab-mark shrink-0 ${IS_MOBILE && activeTab === 'recent' ? 'text-accent' : ''}`}
                   aria-hidden
                 />
                 <span className={countClass}>{fitAmount(tabCount('recent'))}</span>
@@ -1548,7 +1567,7 @@ function EmotePickerPanelView({
               {/* On the phone the star is yellow only while selected, as the
                   provider marks take their color. */}
               {/* A pointed glyph needs a size more to look as big as the logos. */}
-              <span className={`leading-4 ${IS_MOBILE ? 'text-[15px]' : ''} ${IS_MOBILE && activeTab !== 'favorites' ? '' : 'text-yellow-400'}`}>★</span>
+              <span className={`shrink-0 leading-4 ${IS_MOBILE ? 'text-[15px]' : 'text-[13px]'} ${IS_MOBILE && activeTab !== 'favorites' ? '' : 'text-yellow-400'}`}>★</span>
               <span className={countClass}>{fitAmount(tabCount('favorites'))}</span>
             </button>
           </Tooltip>
@@ -1558,7 +1577,7 @@ function EmotePickerPanelView({
                 // The phone's marks stay quiet until selected, as the iPhone's.
                 <Smile size={16} strokeWidth={2} className={activeTab === 'emoji' ? 'text-accent' : ''} aria-hidden />
               ) : (
-                <img src={getAppleEmojiUrl('😀')} alt="😀" className="w-4 h-4" />
+                <img src={getAppleEmojiUrl('😀')} alt="😀" className="sn-emote-tab-mark w-4 h-4 shrink-0" />
               )}
               {searching ? (
                 <span className={countClass}>{fitAmount(tabCount('emoji'))}</span>
@@ -1572,7 +1591,7 @@ function EmotePickerPanelView({
           {isTwitch && (
             <Tooltip content={`Twitch (${tabCount('twitch')})`} side="top">
               <button onClick={() => pickTab('twitch')} className={tabClass(activeTab === 'twitch')} style={tabStyle(activeTab === 'twitch', 'twitch')}>
-                <EmoteProviderLogo provider="twitch" className="w-4 h-4" />
+                <EmoteProviderLogo provider="twitch" className="sn-emote-tab-mark w-4 h-4 shrink-0" />
                 <span className={countClass}>{fitAmount(tabCount('twitch'))}</span>
               </button>
             </Tooltip>
@@ -1580,7 +1599,7 @@ function EmotePickerPanelView({
           {isTwitch && (
             <Tooltip content={`BetterTTV (${tabCount('bttv')})`} side="top">
               <button onClick={() => pickTab('bttv')} className={tabClass(activeTab === 'bttv')} style={tabStyle(activeTab === 'bttv', 'bttv')}>
-                <EmoteProviderLogo provider="bttv" className="w-4 h-4" />
+                <EmoteProviderLogo provider="bttv" className="sn-emote-tab-mark w-4 h-4 shrink-0" />
                 <span className={countClass}>{fitAmount(tabCount('bttv'))}</span>
               </button>
             </Tooltip>
@@ -1588,7 +1607,7 @@ function EmotePickerPanelView({
           {isKick && (
             <Tooltip content={`Kick (${tabCount('kick')})`} side="top">
               <button onClick={() => pickTab('kick')} className={tabClass(activeTab === 'kick')} style={tabStyle(activeTab === 'kick', 'kick')}>
-                <EmoteProviderLogo provider="kick" className="w-4 h-4" />
+                <EmoteProviderLogo provider="kick" className="sn-emote-tab-mark w-4 h-4 shrink-0" />
                 <span className={countClass}>{fitAmount(tabCount('kick'))}</span>
               </button>
             </Tooltip>
@@ -1603,7 +1622,7 @@ function EmotePickerPanelView({
               side="top"
             >
               <button onClick={() => pickTab('youtube')} className={tabClass(activeTab === 'youtube')} style={tabStyle(activeTab === 'youtube', 'youtube')}>
-                <EmoteProviderLogo provider="youtube" className="w-4 h-4" />
+                <EmoteProviderLogo provider="youtube" className="sn-emote-tab-mark w-4 h-4 shrink-0" />
                 <span className={countClass}>{fitAmount(tabCount('youtube'))}</span>
               </button>
             </Tooltip>
@@ -1614,7 +1633,7 @@ function EmotePickerPanelView({
           {(isTwitch || isKick || isYouTube) && (
             <Tooltip content={`7TV (${tabCount('7tv')})`} side="top">
               <button onClick={() => pickTab('7tv')} className={tabClass(activeTab === '7tv')} style={tabStyle(activeTab === '7tv', '7tv')}>
-                <EmoteProviderLogo provider="7tv" className="w-4 h-4" />
+                <EmoteProviderLogo provider="7tv" className="sn-emote-tab-mark w-4 h-4 shrink-0" />
                 <span className={countClass}>{fitAmount(tabCount('7tv'))}</span>
               </button>
             </Tooltip>
@@ -1622,7 +1641,7 @@ function EmotePickerPanelView({
           {isTwitch && (
             <Tooltip content={`FrankerFaceZ (${tabCount('ffz')})`} side="top">
               <button onClick={() => pickTab('ffz')} className={tabClass(activeTab === 'ffz')} style={tabStyle(activeTab === 'ffz', 'ffz')}>
-                <EmoteProviderLogo provider="ffz" className="w-4 h-4" />
+                <EmoteProviderLogo provider="ffz" className="sn-emote-tab-mark w-4 h-4 shrink-0" />
                 <span className={countClass}>{fitAmount(tabCount('ffz'))}</span>
               </button>
             </Tooltip>

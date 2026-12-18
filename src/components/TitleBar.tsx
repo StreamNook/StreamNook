@@ -126,6 +126,8 @@ const TitleBar = () => {
   const [badgeImages, setBadgeImages] = useState<string[]>([]);
   const [currentBadgeUrl, setCurrentBadgeUrl] = useState<string | null>(null);
   const badgeIndexRef = useRef(0);
+  const badgeBtnHoveredRef = useRef(false);
+  const lastBadgeCycleAtRef = useRef(0);
 
 
   useEffect(() => {
@@ -333,12 +335,38 @@ const TitleBar = () => {
     loadBadgeImages();
   }, []);
 
-  const cycleBadgeIcon = useCallback(() => {
-    if (badgeImages.length === 0) return;
-    const nextIndex = (badgeIndexRef.current + 1) % badgeImages.length;
-    badgeIndexRef.current = nextIndex;
-    setCurrentBadgeUrl(badgeImages[nextIndex]);
-  }, [badgeImages]);
+  const handleBadgeMouseEnter = useCallback(() => {
+    badgeBtnHoveredRef.current = true;
+    prefetchOverlay('badges');
+  }, []);
+
+  const cycleBadgeIcon = useCallback(
+    (e?: React.MouseEvent<HTMLButtonElement>) => {
+      if (!badgeBtnHoveredRef.current) return;
+      if (e) {
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (
+          rect.width > 0 &&
+          rect.height > 0 &&
+          e.clientX > rect.left + 0.5 &&
+          e.clientX < rect.right - 0.5 &&
+          e.clientY > rect.top + 0.5 &&
+          e.clientY < rect.bottom - 0.5
+        ) {
+          return;
+        }
+      }
+      badgeBtnHoveredRef.current = false;
+      if (badgeImages.length === 0) return;
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (now - lastBadgeCycleAtRef.current < 260) return;
+      lastBadgeCycleAtRef.current = now;
+      const nextIndex = (badgeIndexRef.current + 1) % badgeImages.length;
+      badgeIndexRef.current = nextIndex;
+      setCurrentBadgeUrl(badgeImages[nextIndex]);
+    },
+    [badgeImages],
+  );
 
   // Calculate progress percentage through the shared rule so the badge matches
   // the overlay cards and detail panel. Prefers the freshest live minutes, and
@@ -1045,36 +1073,40 @@ const TitleBar = () => {
 
           <Tooltip content={t('title-bar-cosmetics')} delay={200}>
             <button
-              onMouseEnter={() => prefetchOverlay('badges')}
+              onMouseEnter={handleBadgeMouseEnter}
               onFocus={() => prefetchOverlay('badges')}
               onClick={() => setShowBadgesOverlay(true)}
               onMouseLeave={cycleBadgeIcon}
+              data-titlebar-cosmetics=""
               className="titlebar-icon-btn"
             >
-              <AnimatePresence mode="popLayout" initial={false}>
-                {currentBadgeUrl ? (
-                  <motion.img
-                    key={currentBadgeUrl}
-                    initial={{ opacity: 0, scale: 0.8, y: 5 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.8, y: -5 }}
-                    transition={{ duration: 0.15 }}
-                    src={currentBadgeUrl}
-                    alt={t('title-bar-badge-alt')}
-                    className="w-[17px] h-[17px] object-contain"
-                    draggable={false}
-                  />
-                ) : (
-                  <motion.div
-                    key="medal"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                  >
-                    <Medal size={17} />
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              <span className="titlebar-badge-slot relative inline-flex h-[17px] w-[17px] shrink-0 items-center justify-center pointer-events-none">
+                <AnimatePresence initial={false}>
+                  {currentBadgeUrl ? (
+                    <motion.img
+                      key={currentBadgeUrl}
+                      initial={{ opacity: 0, scale: 0.82, y: 4 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.82, y: -4 }}
+                      transition={{ duration: 0.15 }}
+                      src={currentBadgeUrl}
+                      alt={t('title-bar-badge-alt')}
+                      className="absolute inset-0 h-full w-full object-contain pointer-events-none"
+                      draggable={false}
+                    />
+                  ) : (
+                    <motion.div
+                      key="medal"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="absolute inset-0 flex items-center justify-center pointer-events-none"
+                    >
+                      <Medal size={17} />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </span>
             </button>
           </Tooltip>
 
