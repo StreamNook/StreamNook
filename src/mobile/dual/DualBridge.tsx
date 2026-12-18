@@ -12,6 +12,7 @@ import { streamProvider } from '../../utils/streamProvider';
 import { Logger } from '../../utils/logger';
 import type { ProviderId } from '../../types/providers';
 import { useTvScreenState } from '../cast/tvScreenState';
+import { t } from '../../i18n';
 import { openNook } from '../nook/MobileNook';
 
 const ROWS = 60;
@@ -103,7 +104,7 @@ const ChatFeed: React.FC = () => {
   const latest = useRef({ title: '', messages, deletedMessageIds, roomId });
   const timer = useRef<number | null>(null);
   useEffect(() => {
-    latest.current = { title: room ? `${room.name} chat` : 'No chat yet', messages, deletedMessageIds, roomId };
+    latest.current = { title: room ? t('m-dual-bridge-chat-title', { name: room.name }) : t('m-dual-bridge-no-chat'), messages, deletedMessageIds, roomId };
     // At most a few sends a second however fast chat runs.
     if (timer.current !== null) return;
     timer.current = window.setTimeout(() => {

@@ -249,7 +249,7 @@ export default function MultiNookLayoutPicker({ labelled = false }: { labelled?:
           }
         >
           <Current size={16} />
-          {labelled && 'Layout'}
+          {labelled && t('multi-nook-layout-picker-layout')}
         </button>
       </Tooltip>
 

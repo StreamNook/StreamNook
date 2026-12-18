@@ -3,6 +3,7 @@
 // of them can be heard at once.
 import React, { useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import { usemultiNookStore } from '../../stores/multiNookStore';
 import { Logger } from '../../utils/logger';
@@ -69,10 +70,12 @@ const Row: React.FC<{
   muted: boolean;
   onMute: (muted: boolean) => void;
   onVolume: (volume: number) => void;
-}> = ({ name, volume, muted, onMute, onVolume }) => (
+}> = ({ name, volume, muted, onMute, onVolume }) => {
+  const t = useT();
+  return (
   <div className="flex items-center gap-2 py-1">
     <button
-      aria-label={muted ? `Unmute ${name}` : `Mute ${name}`}
+      aria-label={muted ? t('m-mixer-unmute-name', { name }) : t('m-mixer-mute-name', { name })}
       onClick={() => onMute(!muted)}
       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${muted ? 'text-error' : 'text-textPrimary'}`}
     >
@@ -80,14 +83,16 @@ const Row: React.FC<{
     </button>
     <div className="min-w-0 flex-1">
       <div className="truncate text-[12px] text-textSecondary">{name}</div>
-      <VolumeSlider label={`${name} volume`} value={volume} onChange={onVolume} />
+      <VolumeSlider label={t('m-mixer-volume-name', { name })} value={volume} onChange={onVolume} />
     </div>
   </div>
-);
+  );
+};
 
-const heading = 'mt-1 text-[11px] font-semibold uppercase tracking-wider text-textMuted';
+const HEADING_CLASS = 'mt-1 text-[11px] font-semibold uppercase tracking-wider text-textMuted';
 
 export const Mixer: React.FC = () => {
+  const t = useT();
   const nook = usemultiNookStore((s) => s.isMultiNookActive);
   const slots = usemultiNookStore((s) => s.slots);
   const isAllMuted = usemultiNookStore((s) => s.isAllMuted);
@@ -116,9 +121,9 @@ export const Mixer: React.FC = () => {
   const bottom = !tv.display
     ? []
     : tv.tiles.length
-    ? tv.tiles.map((t) => ({ id: t.id, name: t.title || t.login, volume: t.volume, muted: t.muted }))
+    ? tv.tiles.map((tile) => ({ id: tile.id, name: tile.title || tile.login, volume: tile.volume, muted: tile.muted }))
     : tv.active
-      ? [{ id: 'solo', name: 'Main stream', volume: tv.soloVolume, muted: tv.soloMuted }]
+      ? [{ id: 'solo', name: t('m-mixer-main-stream'), volume: tv.soloVolume, muted: tv.soloMuted }]
       : [];
 
   const send = (id: string, volume: number, muted: boolean) =>
@@ -148,7 +153,7 @@ export const Mixer: React.FC = () => {
   };
 
   if (!top.length && !solo && !bottom.length) {
-    return <p className="py-2 text-[12px] text-textSecondary">Add a stream to set its volume.</p>;
+    return <p className="py-2 text-[12px] text-textSecondary">{t('m-mixer-empty')}</p>;
   }
 
   return (
@@ -158,12 +163,12 @@ export const Mixer: React.FC = () => {
         className="mb-1 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-surface text-[13px] font-semibold text-textPrimary"
       >
         {allSilent ? <VolumeX size={16} /> : <Volume2 size={16} />}
-        {allSilent ? 'Unmute all' : 'Mute all'}
+        {allSilent ? t('m-mixer-unmute-all') : t('m-mixer-mute-all')}
       </button>
-      {(top.length > 0 || solo) && bottom.length > 0 && <div className={heading}>Top screen</div>}
+      {(top.length > 0 || solo) && bottom.length > 0 && <div className={HEADING_CLASS}>{t('m-mixer-top-screen')}</div>}
       {solo && (
         <Row
-          name={soloName || 'This screen'}
+          name={soloName || t('m-mixer-this-screen')}
           volume={soloLevel}
           muted={soloMuted}
           onMute={() => toggleLiveMute()}
@@ -186,7 +191,7 @@ export const Mixer: React.FC = () => {
           />
         );
       })}
-      {bottom.length > 0 && <div className={heading}>Bottom screen</div>}
+      {bottom.length > 0 && <div className={HEADING_CLASS}>{t('m-mixer-bottom-screen')}</div>}
       {bottom.map((t) => (
         <Row
           key={t.id}

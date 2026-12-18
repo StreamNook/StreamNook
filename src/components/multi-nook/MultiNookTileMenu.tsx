@@ -214,7 +214,7 @@ const MultiNookTileMenuOpen: React.FC = () => {
       await removeSlot(slot.id);
     } catch (err) {
       Logger.warn('[MultiNookTileMenu] send to bottom screen:', err);
-      useAppStore.getState().addToast(typeof err === 'string' ? err : "Couldn't move that stream down.", 'error');
+      useAppStore.getState().addToast(typeof err === 'string' ? err : t('multi-nook-tile-menu-move-down-failed'), 'error');
     }
   };
 
@@ -323,7 +323,7 @@ const MultiNookTileMenuOpen: React.FC = () => {
         {IS_MOBILE && secondScreen && (
           <button onClick={handleSendDown} className={ROW}>
             <ArrowDownToLine size={16} />
-            <span>Send to bottom screen</span>
+            <span>{t('multi-nook-tile-menu-send-bottom')}</span>
           </button>
         )}
 

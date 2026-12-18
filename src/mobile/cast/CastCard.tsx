@@ -127,7 +127,7 @@ export const TvCard: React.FC<{ tv: TvScreenState; compact?: boolean; stream?: T
   // dual-screen handheld it has to offer the way to that menu itself.
   const [sheetOpen, setSheetOpen] = useState(false);
   const playingOn = second
-    ? 'Playing on your other screen'
+    ? t('m-cast-card-playing-other')
     : tv.display?.name
       ? t('m-cast-card-playing-on', { name: tv.display.name })
       : t('m-cast-card-playing-on-tv');
@@ -140,7 +140,7 @@ export const TvCard: React.FC<{ tv: TvScreenState; compact?: boolean; stream?: T
       : paused
         ? t('m-cast-card-paused')
         : second
-          ? 'Filling the other screen. This screen keeps chat'
+          ? t('m-cast-card-filling-other')
           : t('m-cast-card-filling');
 
   if (compact) {
@@ -177,7 +177,7 @@ export const TvCard: React.FC<{ tv: TvScreenState; compact?: boolean; stream?: T
           className="chrome-glaze chrome-glaze--control chrome-glaze--frosted h-11 px-4 flex items-center gap-2 text-sm font-semibold text-white"
         >
           <DeviceMobile size={16} weight="fill" />
-          {second ? 'Show it here' : t('m-cast-card-show-phone')}
+          {second ? t('m-cast-card-show-here') : t('m-cast-card-show-phone')}
         </button>
         {second && (
           <button
@@ -185,7 +185,7 @@ export const TvCard: React.FC<{ tv: TvScreenState; compact?: boolean; stream?: T
             className="chrome-glaze chrome-glaze--control chrome-glaze--frosted h-11 px-4 flex items-center gap-2 text-sm font-semibold text-white"
           >
             <Plus size={16} weight="bold" />
-            Multi-view
+            {t('m-cast-sheet-multi-view')}
           </button>
         )}
       </div>

@@ -1344,7 +1344,7 @@ export const MobilePlayer: React.FC<{
                         setCastOpen(true);
                       }}
                       className="sn-bar-btn flex items-center justify-center text-white"
-                      aria-label={castOffered ? t('m-mobile-player-watch-on-tv') : 'Multi-view'}
+                      aria-label={castOffered ? t('m-mobile-player-watch-on-tv') : t('m-cast-sheet-multi-view')}
                     >
                       <Screencast size={BAR_ICON} />
                     </button>

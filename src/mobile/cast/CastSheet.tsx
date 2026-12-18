@@ -49,6 +49,7 @@ const Row: React.FC<{
 
 /** A tile over this screen's player: who, and the two things to do with it. */
 const PhoneTileRow: React.FC<{ tile: PhoneTile }> = ({ tile }) => {
+  const t = useT();
   const promote = usePhoneTiles((s) => s.promote);
   const remove = usePhoneTiles((s) => s.remove);
   const name = tile.stream.user_name || tile.stream.user_login;
@@ -57,20 +58,20 @@ const PhoneTileRow: React.FC<{ tile: PhoneTile }> = ({ tile }) => {
       <span className="flex-1 min-w-0">
         <span className="block text-[15px] font-semibold text-textPrimary truncate">{name}</span>
         <span className="block text-[12.5px] leading-snug text-textSecondary">
-          {tile.url ? 'Small and muted over the main stream' : 'Starting…'}
+          {tile.url ? t('m-cast-sheet-tile-small-muted') : t('m-cast-sheet-tile-starting')}
         </span>
       </span>
       <button
         onClick={() => void promote(tile.key).catch((e) => Logger.warn('[PhoneTiles] promote:', e))}
         disabled={!tile.url}
-        aria-label={`Make ${name} the main stream`}
+        aria-label={t('m-cast-sheet-tile-make-main-aria', { name })}
         className="h-10 shrink-0 rounded-full bg-white/10 px-3 text-[13px] font-semibold text-textPrimary active:bg-white/20 disabled:opacity-40"
       >
-        Make main
+        {t('multi-nook-cell-make-main')}
       </button>
       <button
         onClick={() => void remove(tile.key)}
-        aria-label={`Close ${name}`}
+        aria-label={t('m-cast-sheet-tile-close', { name })}
         className="w-10 h-10 shrink-0 rounded-full bg-white/10 text-textPrimary active:bg-white/20 flex items-center justify-center"
       >
         <X size={18} />
@@ -103,13 +104,13 @@ export const CastSheet: React.FC<{
     isTilable(stream) &&
     phoneTiles.length < MAX_PHONE_TILES &&
     !phoneTiles.some(
-      (t) => streamProvider(t.stream) === streamProvider(stream) && t.stream.user_login === stream.user_login,
+      (tile) => streamProvider(tile.stream) === streamProvider(stream) && tile.stream.user_login === stream.user_login,
     );
 
   // The stream on screen can join the other screen when it is a Twitch or Kick one
   // (the platforms the relay serves), is not there already, and there is room.
   const provider = streamProvider(stream);
-  const onTiles = !!stream && tv.tiles.some((t) => t.provider === provider && t.login === stream.user_login);
+  const onTiles = !!stream && tv.tiles.some((tile) => tile.provider === provider && tile.login === stream.user_login);
   const canAdd =
     secondScreen && !!stream && (provider === 'twitch' || provider === 'kick') && !onTiles && tv.tiles.length < MAX_TV_TILES;
   const addCurrent = () => {
@@ -123,7 +124,7 @@ export const CastSheet: React.FC<{
       })
       .catch((e) => {
         Logger.warn('[TvScreen] add:', e);
-        setAddError(typeof e === 'string' ? e : "Couldn't put that stream on the other screen.");
+        setAddError(typeof e === 'string' ? e : t('m-cast-sheet-add-error'));
       });
   };
 
@@ -148,7 +149,7 @@ export const CastSheet: React.FC<{
   };
 
   return (
-    <MobileSheet open={open} onClose={close} title={tvOffered ? t('m-cast-sheet-title') : 'Multi-view'}>
+    <MobileSheet open={open} onClose={close} title={tvOffered ? t('m-cast-sheet-title') : t('m-cast-sheet-multi-view')}>
       <div className="flex flex-col gap-1 pb-2">
         {tvOffered && cast.available && castable && (
           <Row
@@ -158,17 +159,17 @@ export const CastSheet: React.FC<{
             onPress={startCast}
           />
         )}
-        {phoneTiles.map((t) => (
-          <PhoneTileRow key={t.key} tile={t} />
+        {phoneTiles.map((tile) => (
+          <PhoneTileRow key={tile.key} tile={tile} />
         ))}
         {canTileHere && (
           <Row
             icon={<Plus size={20} weight="bold" />}
-            title={`Keep ${stream?.user_name ?? 'this stream'} in a tile`}
+            title={stream?.user_name ? t('m-cast-sheet-keep-in-tile', { name: stream.user_name }) : t('m-cast-sheet-keep-this-in-tile')}
             detail={
               phoneTiles.length > 0
-                ? `Plays small over the main stream. Up to ${MAX_PHONE_TILES} tiles.`
-                : 'Plays small over the main stream. Switch channels, then add more: up to 4 streams on screen.'
+                ? t('m-cast-sheet-keep-detail-more', { max: MAX_PHONE_TILES })
+                : t('m-cast-sheet-keep-detail-first')
             }
             onPress={() => {
               void usePhoneTiles.getState().add(stream);
@@ -180,8 +181,8 @@ export const CastSheet: React.FC<{
         {phoneTiles.length > 1 && (
           <Row
             icon={<X size={20} />}
-            title="Close all tiles"
-            detail="Keeps only the main stream on this screen."
+            title={t('m-cast-sheet-close-tiles')}
+            detail={t('m-cast-sheet-close-tiles-detail')}
             onPress={() => {
               close();
               void usePhoneTiles.getState().clear();
@@ -194,20 +195,20 @@ export const CastSheet: React.FC<{
           </div>
         )}
         {secondScreen &&
-          tv.tiles.map((t) => (
+          tv.tiles.map((tile) => (
             <Row
-              key={t.id}
+              key={tile.id}
               icon={<X size={20} />}
-              title={`Take ${t.title || t.login} off the other screen`}
-              detail={t.error ?? 'Tap that screen for its own controls.'}
-              onPress={() => void removeTvTile(t.id).catch((e) => Logger.warn('[TvScreen] remove:', e))}
+              title={t('m-cast-sheet-take-off', { name: tile.title || tile.login })}
+              detail={tile.error ?? t('m-cast-sheet-take-off-detail')}
+              onPress={() => void removeTvTile(tile.id).catch((e) => Logger.warn('[TvScreen] remove:', e))}
             />
           ))}
         {secondScreen && (
           <Row
             icon={<ChatCircle size={20} weight="fill" />}
-            title={tv.chat ? 'Close the chat on the other screen' : 'Chat on the other screen'}
-            detail={tv.chat ? 'Frees it for streams again.' : 'Shows only chat there, in place of any streams.'}
+            title={tv.chat ? t('m-cast-sheet-chat-close') : t('m-cast-sheet-chat-open')}
+            detail={tv.chat ? t('m-cast-sheet-chat-close-detail') : t('m-cast-sheet-chat-open-detail')}
             onPress={() => {
               close();
               void setTvChat(!tv.chat).catch((e) => Logger.warn('[TvScreen] chat:', e));
@@ -217,11 +218,11 @@ export const CastSheet: React.FC<{
         {canAdd && (
           <Row
             icon={<Plus size={20} weight="bold" />}
-            title={`Move ${stream?.user_name ?? 'this stream'} to the other screen`}
+            title={stream?.user_name ? t('m-cast-sheet-move', { name: stream.user_name }) : t('m-cast-sheet-move-this')}
             detail={
               tv.tiles.length > 0
-                ? `Plays beside the others, and stops here. Up to ${MAX_TV_TILES}.`
-                : 'Stops here and plays there. Open another stream to watch both.'
+                ? t('m-cast-sheet-move-detail-more', { max: MAX_TV_TILES })
+                : t('m-cast-sheet-move-detail-first')
             }
             onPress={addCurrent}
           />
@@ -230,8 +231,8 @@ export const CastSheet: React.FC<{
         {secondScreen && tv.tiles.length > 1 && (
           <Row
             icon={<X size={20} />}
-            title="Clear the other screen"
-            detail="Takes every stream off it."
+            title={t('m-cast-sheet-clear')}
+            detail={t('m-cast-sheet-clear-detail')}
             onPress={() => {
               close();
               void clearTvTiles().catch((e) => Logger.warn('[TvScreen] clear:', e));
@@ -241,10 +242,10 @@ export const CastSheet: React.FC<{
         {tv.display && !tv.enabled && !tv.chat && tv.tiles.length === 0 && (
           <Row
             icon={<Screencast size={20} weight="fill" />}
-            title={secondScreen ? 'Fill the other screen' : t('m-cast-sheet-fill', { name: tv.display.name })}
+            title={secondScreen ? t('m-cast-sheet-fill-other') : t('m-cast-sheet-fill', { name: tv.display.name })}
             detail={
               secondScreen
-                ? 'Plays the stream full-screen on your other screen. This screen keeps chat.'
+                ? t('m-cast-sheet-fill-other-detail')
                 : t('m-cast-sheet-fill-detail')
             }
             onPress={() => {
@@ -256,8 +257,8 @@ export const CastSheet: React.FC<{
         {secondScreen && tv.enabled && !tv.chat && tv.tiles.length === 0 && (
           <Row
             icon={<Screencast size={20} weight="fill" />}
-            title="Show it here instead"
-            detail="Brings the stream back to this screen."
+            title={t('m-cast-sheet-show-here')}
+            detail={t('m-cast-sheet-show-here-detail')}
             onPress={() => {
               close();
               void setTvScreenEnabled(false).catch((e) => Logger.warn('[TvScreen] off:', e));

@@ -7,6 +7,7 @@
 // holds the list, because what a tile does when tapped is the page's business:
 // it opens the stream the ordinary way.
 import { create } from 'zustand';
+import { t } from '../../i18n';
 import { invoke } from '@tauri-apps/api/core';
 import type { TwitchStream } from '../../types';
 import { useAppStore } from '../../stores/AppStore';
@@ -58,13 +59,13 @@ export const usePhoneTiles = create<PhoneTilesState>((set, get) => ({
 
   add: async (stream) => {
     if (!isTilable(stream)) {
-      set({ error: "Only Twitch and Kick streams can go in a tile yet." });
+      set({ error: t('m-phone-tiles-only-twitch-kick') });
       return;
     }
     const { tiles } = get();
     if (tiles.some((t) => sameChannel(t.stream, stream))) return;
     if (tiles.length >= MAX_PHONE_TILES) {
-      set({ error: `A screen holds the main stream and ${MAX_PHONE_TILES} tiles.` });
+      set({ error: t('m-phone-tiles-full', { max: MAX_PHONE_TILES }) });
       return;
     }
     // The place is taken at once so the tile shows loading, and two quick adds
@@ -87,7 +88,7 @@ export const usePhoneTiles = create<PhoneTilesState>((set, get) => ({
       Logger.warn('[PhoneTiles] start:', e);
       set({
         tiles: get().tiles.filter((t) => t.key !== key),
-        error: typeof e === 'string' ? e : "Couldn't start that stream in a tile.",
+        error: typeof e === 'string' ? e : t('m-phone-tiles-start-failed'),
       });
     }
   },

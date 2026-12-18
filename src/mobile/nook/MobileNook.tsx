@@ -16,6 +16,7 @@ import { useContextMenuStore } from '../../stores/contextMenuStore';
 import { setTvChat, useTvScreenState } from '../cast/tvScreenState';
 import { Mixer } from '../dual/Mixer';
 import { Logger } from '../../utils/logger';
+import { useT } from '../../i18n';
 
 const MultiNookView = lazy(() =>
   import('../../components/multi-nook/MultiNookView').then((m) => ({ default: m.MultiNookView })),
@@ -61,6 +62,7 @@ export const MobileNook: React.FC = () => {
   const browsing = useAppStore((s) => s.isHomeActive);
   const [mixer, setMixer] = useState(false);
   const [typing, setTyping] = useState(false);
+  const t = useT();
   const tv = useTvScreenState();
   // The grid on its side is full screen, like the player. Browse keeps the bars.
   const { landscape } = useWindowShape();
@@ -163,7 +165,7 @@ export const MobileNook: React.FC = () => {
       style={{ backgroundColor: PANEL, bottom: 'calc(var(--sn-safe-b, 0px) + 80px)' }}
     >
       <MonitorPlay size={16} />
-      Back to MultiNook
+      {t('m-mobile-nook-back')}
     </button>
   );
 
@@ -202,13 +204,13 @@ export const MobileNook: React.FC = () => {
               </div>
             )}
             <button
-              aria-label={mixer ? 'Close volume mixer' : 'Open volume mixer'}
+              aria-label={mixer ? t('m-mobile-nook-mixer-close') : t('m-mobile-nook-mixer-open')}
               onClick={() => setMixer((v) => !v)}
               className="flex h-9 items-center gap-2 rounded-full border border-borderSubtle px-4 text-[13px] font-semibold"
               style={{ backgroundColor: PANEL }}
             >
               {mixer ? <X size={16} /> : <SlidersHorizontal size={16} />}
-              Volume
+              {t('settings-row-volume')}
             </button>
             {hasSlots && (
               <Suspense fallback={null}>
@@ -226,7 +228,7 @@ export const MobileNook: React.FC = () => {
                 style={{ backgroundColor: PANEL }}
               >
                 <MessageSquare size={16} />
-                {tv.chat ? 'Chat is on bottom screen' : 'Chat on bottom screen'}
+                {tv.chat ? t('m-mobile-nook-chat-is-bottom') : t('m-mobile-nook-chat-bottom')}
               </button>
             )}
             {tv.chat && hasSlots && (
@@ -237,7 +239,7 @@ export const MobileNook: React.FC = () => {
                 style={{ backgroundColor: PANEL }}
               >
                 <Keyboard size={16} />
-                Type
+                {t('m-mobile-nook-type')}
               </button>
             )}
             {/* Whose chat the bottom screen shows, while this panel is away. */}
