@@ -199,6 +199,21 @@ class ChestReelSoundEngine {
     this.track(noise);
     noise.start(now);
     noise.stop(now + dur + 0.07);
+
+    // Subtle crystalline core harmonic shimmer rising into pressurization peak.
+    const shimmer = ctx.createOscillator();
+    const shGain = ctx.createGain();
+    shimmer.type = 'sine';
+    shimmer.frequency.setValueAtTime(740, now);
+    shimmer.frequency.exponentialRampToValueAtTime(1480, now + dur);
+    shGain.gain.setValueAtTime(0.001, now);
+    shGain.gain.exponentialRampToValueAtTime(0.048, now + dur * 0.9);
+    shGain.gain.exponentialRampToValueAtTime(0.001, now + dur + 0.04);
+    shimmer.connect(shGain);
+    shGain.connect(this.bus);
+    this.track(shimmer);
+    shimmer.start(now);
+    shimmer.stop(now + dur + 0.06);
   }
 
   public playUnlock(): void {
@@ -238,6 +253,10 @@ class ChestReelSoundEngine {
     this.track(whoosh);
     whoosh.start(now + 0.03);
     whoosh.stop(now + 0.36);
+
+    // Crisp crystalline diamond-seal chime on vault unlatch.
+    this.playTone(ctx, 'sine', 1567.98, now + 0.015, 0.28, 0.14);
+    this.playTone(ctx, 'sine', 2349.32, now + 0.035, 0.24, 0.085);
   }
 
   public playTick(velocityNorm: number, vibrate = false): void {

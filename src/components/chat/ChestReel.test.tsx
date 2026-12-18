@@ -192,6 +192,22 @@ describe('ChestReel', () => {
     expect(onSettled).toHaveBeenCalledTimes(1);
   });
 
+  it('renders official Twitch closed/open chest artwork and falls back cleanly to the 3D Obsidian Vault SVG on image error', async () => {
+    await renderReel({ phase: 'spinning', results: null, chestKind: 'free' });
+    const closedImg = container.querySelector<HTMLImageElement>('[data-vault-art="closed"]');
+    const openImg = container.querySelector<HTMLImageElement>('[data-vault-art="open"]');
+    expect(closedImg?.getAttribute('src')).toContain('emote-chest-single-still-240.png');
+    expect(openImg?.getAttribute('src')).toContain('premium-emote-chest-open-260x260.png');
+    expect(container.querySelector('[data-vault-art="fallback-svg"]')).toBeNull();
+
+    // Simulate offline / CDN refusal -> seamless fallback to bespoke 3D Obsidian Vault SVG.
+    await act(async () => {
+      closedImg!.dispatchEvent(new Event('error'));
+    });
+    expect(container.querySelector('[data-vault-art="closed"]')).toBeNull();
+    expect(container.querySelector('[data-vault-art="fallback-svg"]')).not.toBeNull();
+  });
+
   it('settles cleanly when Rust returns provisional late-only results with no pulls yet', async () => {
     await renderReel({
       phase: 'settled',

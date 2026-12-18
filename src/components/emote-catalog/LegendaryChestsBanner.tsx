@@ -62,21 +62,37 @@ export function LegendaryChestsBanner({
     <section
       data-legendary-chests-banner=""
       data-has-chests={hasActionable ? 'true' : 'false'}
-      className={`relative flex flex-wrap items-center justify-between gap-4 rounded-xl border px-4 py-3.5 transition-colors ${
+      className={`relative flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-xl border px-4 py-3.5 transition-colors ${
         hasActionable
-          ? 'border-warning/30 bg-glass-raised/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-          : 'border-borderSubtle bg-glass-raised/60'
+          ? 'border-warning/35 bg-glass-raised/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+          : 'border-borderSubtle bg-glass-raised/65 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
       }`}
     >
+      {hasActionable && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-6 top-0 h-px opacity-85"
+          style={{
+            background:
+              'linear-gradient(90deg, transparent 0%, rgba(127,231,255,0.45) 26%, rgba(255,255,255,0.85) 50%, rgba(255,196,107,0.5) 74%, transparent 100%)',
+          }}
+        />
+      )}
       <div className="flex min-w-0 flex-1 items-center gap-3.5">
         <span
-          className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border ${
+          className={`relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl border ${
             hasActionable
-              ? 'border-warning/30 bg-warning/10 text-warning'
-              : 'border-borderSubtle bg-glass-raised/80 text-accent-on-surface'
+              ? 'border-warning/35 bg-glass-raised/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_4px_14px_rgba(0,0,0,0.22)]'
+              : 'border-borderSubtle bg-glass-raised/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]'
           }`}
         >
-          <EmoteChestGlyph size={22} />
+          <EmoteChestGlyph
+            variant="artwork"
+            chestKind={paidTotal > 0 ? 'paid' : 'free'}
+            open={resultsWaiting}
+            active={hasActionable}
+            size={38}
+          />
         </span>
 
         <div className="min-w-0 flex-1">

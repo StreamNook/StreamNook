@@ -177,7 +177,7 @@ export function ChestReveal({
         (results ? (
           <div className="flex flex-col gap-4" data-legendary-results="">
             <div className="flex items-center gap-2.5">
-              <EmoteChestGlyph size={20} className="shrink-0 text-accent-on-surface" />
+              <EmoteChestGlyph variant="artwork" open active size={28} className="shrink-0" />
               <h3 className="min-w-0 text-[14px] font-semibold leading-snug text-textPrimary">{results.summary}</h3>
             </div>
             {results.pulls.length > 0 && (
@@ -251,7 +251,7 @@ export function ChestReveal({
           </div>
         ) : (
           <div className="flex items-center justify-center py-12" role="status" data-legendary-waiting="">
-            <EmoteChestGlyph size={44} className="animate-pulse text-accent-on-surface" />
+            <EmoteChestGlyph variant="artwork" chestKind="paid" active size={64} className="animate-pulse" />
           </div>
         ))}
     </div>
