@@ -1262,12 +1262,14 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
   outline: none;
   color: var(--color-text-primary);
 }
-.titlebar-icon-btn svg,
-.titlebar-icon-btn img {
+.titlebar-icon-btn svg:not(.titlebar-badge-slot svg),
+.titlebar-icon-btn img:not(.titlebar-badge-slot img),
+.titlebar-icon-btn .titlebar-badge-slot {
   transition: transform 0.2s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
-.titlebar-icon-btn:hover svg,
-.titlebar-icon-btn:hover img {
+.titlebar-icon-btn:hover svg:not(.titlebar-badge-slot svg),
+.titlebar-icon-btn:hover img:not(.titlebar-badge-slot img),
+.titlebar-icon-btn:hover .titlebar-badge-slot {
   transform: scale(1.12);
 }
 
@@ -5949,9 +5951,30 @@ html[data-theme-tone='light'] .hype-train-type {
 }
 
 /* The emote picker's source tabs, stepped down by fitHeaderDensity when the
-   panel is too narrow for every count: the counts go (their tooltips keep
-   the exact numbers), the logos stay. */
+   panel narrows:
+   - density 0: spacious px-2.5 capsules sized proportionally around each mark+count
+   - density 1: tighter px-2 padding & 14px marks so all counts stay crisp without touching pill edges
+   - density 2: counts drop (tooltips keep exact numbers) and logos share the row evenly. */
+.sn-emote-tabs[data-density='1'] .sn-emote-tab {
+  padding-left: 7px;
+  padding-right: 7px;
+  gap: 3px;
+}
+.sn-emote-tabs[data-density='1'] .sn-emote-tab-mark {
+  width: 14px;
+  height: 14px;
+}
 .sn-emote-tabs[data-density='1'] .sn-emote-tab-count {
+  font-size: 10px;
+}
+.sn-emote-tabs[data-density='2'] .sn-emote-tab {
+  flex: 1 1 0%;
+  min-width: 0;
+  padding-left: 4px;
+  padding-right: 4px;
+  gap: 0;
+}
+.sn-emote-tabs[data-density='2'] .sn-emote-tab-count {
   display: none;
 }
 

@@ -1,15 +1,27 @@
-// The emote menu's way into the Emote Collection: the collection gem, or the
-// whole glyph turned into the Emote Chest while chests or opened results wait
-// (never a mark on its corner). Rust words its label, which carries the counts.
-import { Diamond } from 'phosphor-react';
+// The emote menu's way into the Emote Collection: always an official 3D Emote
+// Chest (bursting open when results wait, gold for paid chests, silver for free
+// chests, and a calm silver chest while idle). Rust words its label with counts.
 import { Tooltip } from '../ui/Tooltip';
 import { GLAZE_PILL } from '../ui/glazeButtons';
 import { EmoteChestGlyph } from '../icons/EmoteChestGlyph';
 import { IS_MOBILE } from '../../utils/platform';
 import { entryShowsChest, type LegendaryStatus } from '../../services/legendaryChests';
 
+type ChestEntryState = 'open' | 'paid' | 'free' | 'idle';
+
+function chestEntryState(status: LegendaryStatus): ChestEntryState {
+  if (status.results_waiting) return 'open';
+  if (status.chests.paid > 0) return 'paid';
+  if (status.chests.free + status.chests.ftue > 0) return 'free';
+  return 'idle';
+}
+
 export function LegendaryEntryButton({ status, onOpen }: { status: LegendaryStatus; onOpen: () => void }) {
-  const chest = entryShowsChest(status);
+  const ready = entryShowsChest(status);
+  const state = chestEntryState(status);
+  const open = state === 'open';
+  const chestKind = state === 'paid' || state === 'open' ? 'paid' : 'free';
+
   return (
     <Tooltip content={status.entry_label} side="top">
       <button
@@ -17,10 +29,21 @@ export function LegendaryEntryButton({ status, onOpen }: { status: LegendaryStat
         onClick={onOpen}
         aria-label={status.entry_label}
         data-legendary-entry=""
-        data-glyph={chest ? 'chest' : 'gem'}
-        className={`${GLAZE_PILL} inline-flex shrink-0 ${IS_MOBILE ? 'h-8 w-8' : 'h-7 w-7'} items-center justify-center`}
+        data-glyph="chest"
+        data-chest-state={state}
+        data-ready={ready ? 'true' : 'false'}
+        className={`${GLAZE_PILL} inline-flex shrink-0 ${IS_MOBILE ? 'h-8 w-8' : 'h-7 w-7'} items-center justify-center ${
+          ready ? '!border-warning/40' : ''
+        }`}
       >
-        {chest ? <EmoteChestGlyph size={16} className="text-accent-on-surface" /> : <Diamond size={15} weight="bold" aria-hidden />}
+        <EmoteChestGlyph
+          variant="artwork"
+          chestKind={chestKind}
+          open={open}
+          active={ready}
+          size={IS_MOBILE ? 22 : 20}
+          className={ready ? '' : 'opacity-80 transition-opacity hover:opacity-100'}
+        />
       </button>
     </Tooltip>
   );
