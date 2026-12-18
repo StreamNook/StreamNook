@@ -62,7 +62,7 @@ function mainTwitchStream() {
   return stream && streamProvider(stream) === 'twitch' ? stream : null;
 }
 
-function watchedTwitchChannelId(): string | null {
+export function watchedTwitchChannelId(): string | null {
   return activeNookTwitchSlot()?.channelId || mainTwitchStream()?.user_id || null;
 }
 

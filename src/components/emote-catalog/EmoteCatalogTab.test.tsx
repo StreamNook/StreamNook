@@ -154,6 +154,10 @@ const NEW_EMOTE_KEYS = [
   'emote-catalog-no-match',
   'emote-catalog-open-collection',
   'emote-catalog-open-chests',
+  'emote-catalog-open-chest',
+  'emote-catalog-view-results',
+  'emote-catalog-view-collection',
+  'emote-catalog-legendary-chests-breakdown',
   'emote-catalog-channel-fold-hint',
   'emote-catalog-picker-more',
   'emote-catalog-picker-search-more',
@@ -197,7 +201,7 @@ describe('EmoteCatalogTab filters and translations', () => {
 
   it('translates every new emote-catalog key and reused reward helper in Japanese', () => {
     const enValues = new Map(
-      NEW_EMOTE_KEYS.map((key) => [key, t(key, { name: 'Kappa', query: 'Kappa' })]),
+      NEW_EMOTE_KEYS.map((key) => [key, t(key, { name: 'Kappa', query: 'Kappa', free: 1, paid: 2 })]),
     );
     const enWatch = earnChipText({ kind: 'watch', minutes: 120, days: null }, t);
     const enLeft = timeLeftLabel(Date.now() + 72 * 3_600_000, t);
@@ -213,7 +217,7 @@ describe('EmoteCatalogTab filters and translations', () => {
     });
 
     for (const key of NEW_EMOTE_KEYS) {
-      const ja = t(key, { name: 'Kappa', query: 'Kappa' });
+      const ja = t(key, { name: 'Kappa', query: 'Kappa', free: 1, paid: 2 });
       expect(ja, `${key} should translate in ja`).not.toBe(key);
       expect(ja, `${key} should differ from en-US in ja`).not.toBe(enValues.get(key));
     }
