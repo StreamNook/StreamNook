@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { ArrowLeft, CircleNotch, Diamond, WarningCircle } from 'phosphor-react';
+import { ArrowLeft, CircleNotch, Diamond, WarningCircle, X } from 'phosphor-react';
 import { useLocale, useT } from '../../i18n';
 import { Tooltip } from '../ui/Tooltip';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
@@ -91,7 +91,7 @@ interface TileProps {
   fresh: boolean;
   still: boolean;
   dark: boolean;
-  onInsert: (text: string) => void;
+  onInsert?: (text: string) => void;
 }
 
 function LadderTile({ emote, fresh, still, dark, onInsert }: TileProps) {
@@ -149,6 +149,44 @@ function LadderTile({ emote, fresh, still, dark, onInsert }: TileProps) {
       </Tooltip>
     );
   }
+  if (!onInsert) {
+    return (
+      <Tooltip content={tip} side="top">
+        <span
+          tabIndex={0}
+          role="img"
+          aria-label={label}
+          data-owned="true"
+          data-tier={emote.tier}
+          className="sn-legendary-ring relative flex shrink-0 items-center justify-center rounded-lg focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/70"
+          style={box}
+        >
+          <img
+            src={src}
+            alt=""
+            draggable={false}
+            decoding={IMG_DECODING}
+            referrerPolicy="no-referrer"
+            className="object-contain"
+            style={image}
+          />
+          {fresh && (
+            <img
+              src={shape}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              decoding={IMG_DECODING}
+              referrerPolicy="no-referrer"
+              data-legendary-fresh=""
+              className="sn-legendary-fill absolute inset-0 m-auto object-contain"
+              style={image}
+            />
+          )}
+        </span>
+      </Tooltip>
+    );
+  }
   return (
     <Tooltip content={tip} side="top">
       <button
@@ -198,7 +236,7 @@ function TierLadder({
   fresh: ReadonlySet<string>;
   still: boolean;
   dark: boolean;
-  onInsert: (text: string) => void;
+  onInsert?: (text: string) => void;
 }) {
   return (
     <div className="flex flex-col gap-1.5 overflow-x-auto scrollbar-thin" data-legendary-ladder="">
@@ -274,11 +312,21 @@ export interface LegendaryCollectionProps {
   open: boolean;
   channelId: string | null;
   chestActions: boolean;
+  allowOpenWithoutChannel?: boolean;
+  headerMode?: 'back' | 'close';
   onBack: () => void;
-  onInsert: (text: string) => void;
+  onInsert?: (text: string) => void;
 }
 
-export function LegendaryCollection({ open, channelId, chestActions, onBack, onInsert }: LegendaryCollectionProps) {
+export function LegendaryCollection({
+  open,
+  channelId,
+  chestActions,
+  allowOpenWithoutChannel = false,
+  headerMode = 'back',
+  onBack,
+  onInsert,
+}: LegendaryCollectionProps) {
   const t = useT();
   const locale = useLocale().locale;
   const dark = useThemeDark();
@@ -306,7 +354,9 @@ export function LegendaryCollection({ open, channelId, chestActions, onBack, onI
   }, [heldShown]);
   const season = view?.season ?? null;
   const busy = flow.phase !== 'idle' || storeOpening || !!view?.status.opening;
-  const canOpen = !!season?.can_open;
+  const canOpen =
+    !!season?.can_open ||
+    (allowOpenWithoutChannel && !!season && chestTotal(view?.status.chests) > 0 && !busy && !held);
   const earlier = view ? view.earlier.filter((emote) => emote.owned) : [];
   const ends = season ? endsAtWords(season.ends_at, locale) : null;
 
@@ -343,21 +393,36 @@ export function LegendaryCollection({ open, channelId, chestActions, onBack, onI
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-legendary-collection="">
-      <div className={IS_MOBILE ? 'flex items-center gap-2 px-2 pb-1.5 pt-2' : 'flex items-center gap-2 border-b border-white/[0.06] p-2'}>
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label={t('legendary-back')}
-          data-legendary-back=""
-          className={`${GLAZE_PILL} inline-flex shrink-0 ${IS_MOBILE ? 'h-8 w-8' : 'h-7 w-7'} items-center justify-center`}
-        >
-          <ArrowLeft size={15} weight="bold" aria-hidden />
-        </button>
+      <div className={IS_MOBILE ? 'flex items-center gap-2 px-2 pb-1.5 pt-2' : 'flex items-center gap-2 border-b border-white/[0.06] p-2.5'}>
+        {headerMode === 'back' ? (
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label={t('legendary-back')}
+            data-legendary-back=""
+            className={`${GLAZE_PILL} inline-flex shrink-0 ${IS_MOBILE ? 'h-8 w-8' : 'h-7 w-7'} items-center justify-center`}
+          >
+            <ArrowLeft size={15} weight="bold" aria-hidden />
+          </button>
+        ) : (
+          <EmoteChestGlyph size={17} className="ml-1 shrink-0 text-accent-on-surface" />
+        )}
         <h2 className="min-w-0 flex-1 truncate text-[13px] font-semibold text-textPrimary">{t('legendary-collection-title')}</h2>
         {season && season.total > 0 && (
           <span className="shrink-0 pr-1 text-[12px] font-semibold tabular-nums text-textSecondary" data-legendary-owned="">
             {`${season.owned}/${season.total}`}
           </span>
+        )}
+        {headerMode === 'close' && (
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label={t('common-close')}
+            data-legendary-back=""
+            className={`${GLAZE_PILL} inline-flex h-7 w-7 shrink-0 items-center justify-center`}
+          >
+            <X size={14} weight="bold" aria-hidden />
+          </button>
         )}
       </div>
       <div className="flex-1 overflow-y-auto px-3 pb-3 pt-3 scrollbar-thin">
@@ -378,7 +443,7 @@ export function LegendaryCollection({ open, channelId, chestActions, onBack, onI
                 />
               ) : undefined
             }
-            shareAllowed={chestActions}
+            shareAllowed={chestActions && !!roomId}
             onSkip={flow.skip}
             onDone={finish}
             onChanged={refresh}

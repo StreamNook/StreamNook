@@ -17,8 +17,8 @@ import {
   X,
 } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
-import { openLegendaryCollection } from '../../stores/legendaryStore';
 import { LEGENDARY_UPDATED_EVENT } from '../../services/legendaryChests';
+import { LegendaryChestsBanner, LegendaryCollectionModal } from './LegendaryChestsBanner';
 import { refetchDelay } from '../../services/badgeStanding';
 import {
   EMOTE_STANDING_CHANGED_EVENT,
@@ -139,6 +139,7 @@ export const EmoteCatalogTab = ({
   const [show, setShow] = useState<EmoteShowFilter>('all');
   const [channelOpen, setChannelOpen] = useState(false);
   const [selected, setSelected] = useState<SelectedCatalogEmote | null>(null);
+  const [legendaryModalOpen, setLegendaryModalOpen] = useState(false);
   const [refreshingManual, setRefreshingManual] = useState(false);
 
   useEffect(() => {
@@ -206,8 +207,8 @@ export const EmoteCatalogTab = ({
     const target = action?.target ?? '';
     const store = useAppStore.getState();
     if (target === 'legendary') {
-      store.setShowBadgesOverlay(false);
-      openLegendaryCollection();
+      setSelected(null);
+      setLegendaryModalOpen(true);
       return;
     }
     if (target === 'connect_drops') {
@@ -286,6 +287,16 @@ export const EmoteCatalogTab = ({
     </div>
   );
 
+  const legendaryGroup = useMemo(
+    () => standing?.groups.find((g) => g.kind === 'legendary') ?? null,
+    [standing],
+  );
+  const legendaryRow = useMemo(
+    () => standing?.strip.rows.find((r) => r.key === 'legendary') ?? null,
+    [standing],
+  );
+  const legendaryProgress = legendaryRow?.progress?.line ?? legendaryGroup?.owned_line ?? null;
+
   const isBusy = refreshingManual || Boolean(standing?.refreshing);
 
   return (
@@ -350,6 +361,13 @@ export const EmoteCatalogTab = ({
         <div className="space-y-7">
           {!searching && show === 'all' && (
             <>
+              <LegendaryChestsBanner
+                seasonTitle={legendaryGroup?.title ?? null}
+                progressLine={legendaryProgress}
+                signedIn={standing.signed_in}
+                onOpenModal={() => setLegendaryModalOpen(true)}
+              />
+
               {!standing.drops_signed_in && (
                 <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -641,6 +659,10 @@ export const EmoteCatalogTab = ({
           </div>,
           document.body,
         )}
+      <LegendaryCollectionModal
+        open={legendaryModalOpen}
+        onClose={() => setLegendaryModalOpen(false)}
+      />
     </>
   );
 };
