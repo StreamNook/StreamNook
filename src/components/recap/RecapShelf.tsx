@@ -4,6 +4,7 @@
 // with none, nothing shows.
 import { ChevronRight } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
+import { useT } from '../../i18n';
 import { TwitchGlyph } from '../ui/TwitchGlyph';
 import { Tooltip } from '../ui/Tooltip';
 import type { RecapShelfYear } from '../../types/recap';
@@ -52,6 +53,7 @@ export function RecapSeasonCard({
   onOpen: (year: number) => void;
   size: 'desktop' | 'phone';
 }) {
+  const t = useT();
   const [a, b] = recapYearColors(entry.year);
   const desktop = size === 'desktop';
   return (
@@ -59,7 +61,7 @@ export function RecapSeasonCard({
       type="button"
       data-recap-season={entry.year}
       onClick={() => onOpen(entry.year)}
-      aria-label={`Open your ${entry.year} Twitch Recap, ${entry.hours_text}`}
+      aria-label={t('recap-shelf-open-aria', { year: String(entry.year), hours: entry.hours_text })}
       className="relative block w-full overflow-hidden rounded-2xl text-left transition-[filter,transform] duration-200 hover:brightness-110 active:scale-[0.99]"
       style={{
         background: [
@@ -87,7 +89,7 @@ export function RecapSeasonCard({
             className={`flex items-center gap-1.5 font-bold uppercase text-white/75 ${desktop ? 'text-[11px]' : 'text-[10.5px]'}`}
             style={{ fontFamily: MONO, letterSpacing: '0.12em' }}
           >
-            <TwitchGlyph size={desktop ? 13 : 12} /> Twitch Recap · just out
+            <TwitchGlyph size={desktop ? 13 : 12} /> {t('recap-shelf-just-out')}
           </span>
           <span className={`flex items-baseline ${desktop ? 'mt-2.5 gap-3' : 'mt-2 gap-2.5'}`}>
             <span
@@ -103,7 +105,7 @@ export function RecapSeasonCard({
         </span>
         {desktop ? (
           <span className="shrink-0 rounded-full bg-white px-4 py-2 text-[13px] font-bold" style={{ color: STAGE }}>
-            Open your Recap
+            {t('recap-shelf-open-your')}
           </span>
         ) : (
           <ChevronRight size={20} aria-hidden className="shrink-0 text-white/80" />
@@ -126,19 +128,20 @@ export function RecapProfileSeason() {
 /** Desktop: every year as a quiet chip, the last row of your own Your Twitch
  *  card, each opening that year's story over the app. */
 export function RecapProfileYears() {
+  const t = useT();
   const years = useRecapShelf();
   const openRecapStory = useAppStore((s) => s.openRecapStory);
   if (years.length === 0) return null;
   return (
     <div data-recap-profile-years="" className="mt-4 flex flex-wrap items-center gap-2 border-t border-borderSubtle pt-3.5">
-      <span className="mr-1 text-[11px] font-semibold uppercase leading-none tracking-[0.14em] text-textMuted">Recap</span>
+      <span className="mr-1 text-[11px] font-semibold uppercase leading-none tracking-[0.14em] text-textMuted">{t('recap-shelf-label')}</span>
       {years.map((y) => (
         <Tooltip key={y.year} content={y.hours_text} side="top">
           <button
             type="button"
             data-recap-shelf-year={y.year}
             onClick={() => openRecapStory(y.year)}
-            aria-label={`Open your ${y.year} Twitch Recap, ${y.hours_text}`}
+            aria-label={t('recap-shelf-open-aria', { year: String(y.year), hours: y.hours_text })}
             className="inline-flex h-7 items-center gap-1.5 rounded-full bg-surface-hover pl-1 pr-2.5 text-[12px] font-semibold leading-none tabular-nums text-textPrimary transition-colors hover:bg-surface-active"
           >
             <RecapYearMark year={y.year} size={20} />

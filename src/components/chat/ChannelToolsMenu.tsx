@@ -47,6 +47,8 @@ import { countLabel, useUnbanRequests } from './unbanRequests';
 import { liveFromRoom, liveHeld, readTool, runTool, toolKey, useManagerStore, type RunAnswer } from './managerStore';
 import { FADE_BOTH, GroupCard, IconButton, MenuRow, QUIET_PILL, easeFor, useEscape, useInstant } from './managerKit';
 import { ChannelPointsIcon } from '../ChannelPointsIcon';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 export interface DropsTool {
   gameName: string;
@@ -133,6 +135,8 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
   modRoom,
   roomState,
 }) => {
+  const t = useT();
+  const fmt = useFormat();
   const storeVersion = useManagerStore();
   // Actions without a subscription (stable for the store's lifetime); the only
   // reactive settings read is the mod-logs flag, so subscribe to just that.
@@ -192,15 +196,15 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
   const modRoomMentions = modRoom && !modRoom.active ? modRoom.mentions : 0;
   // Quiet on purpose: unban count stays in words; mod room unread shows as a badge.
   const unbanWords = unbanRows.length > 0 ? countLabel(unbanRows.length) : null;
-  const modRoomWords = modRoomUnread > 0 ? `${modRoomUnread} unread in Mod room` : null;
+  const modRoomWords = modRoomUnread > 0 ? t('channel-tools-menu-mod-room-unread', { count: modRoomUnread }) : null;
   const tooltip = [
-    collecting ? `Tools (collecting drops for ${drops?.gameName})` : 'Tools',
+    collecting ? t('channel-tools-menu-tools-collecting', { game: drops?.gameName ?? '' }) : t('channel-tools-menu-tools'),
     modRoomWords,
     unbanWords,
   ]
     .filter(Boolean)
     .join(' · ');
-  const ariaParts = [modRoomWords, unbanWords].filter(Boolean).join(', ');
+  const ariaParts = fmt.list([modRoomWords, unbanWords].filter((w): w is string => !!w), 'unit');
 
   const dropsKey = toolKey(broadcasterId, 'drops');
   const dropsEntry = readTool(storeVersion, dropsKey);
@@ -217,7 +221,7 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
             if (isOpen) close();
             else setIsOpen(true);
           }}
-          aria-label={ariaParts ? `Channel tools, ${ariaParts}` : 'Channel tools'}
+          aria-label={ariaParts ? t('channel-tools-menu-with-parts', { parts: ariaParts }) : t('channel-tools-menu-channel-tools')}
           aria-expanded={isOpen}
           // Where focus goes back to when the Manage channel window closes.
           data-sn-tools-button={channelLogin.toLowerCase()}
@@ -247,7 +251,7 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
           <motion.div
             ref={menuRef}
             role="dialog"
-            aria-label="Channel tools"
+            aria-label={t('channel-tools-menu-channel-tools')}
             data-sn-owns-keys=""
             initial={{ opacity: 0, y: 10, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -261,21 +265,21 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
               {page !== 'tools' ? (
                 <button
                   onClick={() => setPage('tools')}
-                  aria-label="Back to tools"
+                  aria-label={t('channel-tools-menu-back')}
                   className="-ml-1 flex flex-1 items-center gap-1.5 text-sm font-semibold text-textPrimary transition-colors hover:text-textSecondary"
                 >
                   <CaretLeft size={15} weight="bold" aria-hidden />
-                  {page === 'blocked' ? 'Blocked terms' : 'Unban requests'}
+                  {page === 'blocked' ? t('channel-tools-menu-blocked-terms') : t('channel-tools-menu-unban-requests')}
                 </button>
               ) : (
                 <>
                   <Wrench size={16} className="text-textSecondary" aria-hidden />
-                  <span className="flex-1 text-sm font-semibold text-textPrimary">Tools</span>
+                  <span className="flex-1 text-sm font-semibold text-textPrimary">{t('channel-tools-menu-tools')}</span>
                 </>
               )}
               {page === 'tools' && canExpand && (
                 <IconButton
-                  label="Open larger"
+                  label={t('channel-tools-menu-open-larger')}
                   onClick={() => {
                     close();
                     onOpenWindow(null);
@@ -293,11 +297,11 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
             ) : (
               <div className="min-h-0 flex-1 space-y-3 overflow-y-auto custom-scrollbar px-2.5 pb-4 pt-3.5" style={FADE_BOTH}>
                 {drops && (
-                  <GroupCard title="Drops" layout="menu">
+                  <GroupCard title={t('channel-tools-menu-drops')} layout="menu">
                     <MenuRow
                       layout="menu"
                       icon={<Package size={16} />}
-                      label={`Collect drops for ${drops.gameName}`}
+                      label={t('channel-tools-menu-collect-drops', { game: drops.gameName })}
                       labelFor={`${uid}-drops`}
                       line={dropsEntry.phase === 'done' || dropsEntry.phase === 'failed' ? dropsEntry.line : null}
                       failed={dropsEntry.phase === 'failed'}
@@ -305,7 +309,7 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
                         <Toggle
                           id={`${uid}-drops`}
                           enabled={dropsOn}
-                          ariaLabel={`Collect drops for ${drops.gameName}`}
+                          ariaLabel={t('channel-tools-menu-collect-drops', { game: drops.gameName })}
                           onChange={() => {
                             if (dropsEntry.phase === 'working' || drops.busy) return;
                             void runTool(dropsKey, drops.toggle, { draft: { on: !dropsOn } });
@@ -317,7 +321,7 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
                 )}
 
                 {canRunPolls && manager && channelRows.length > 0 && (
-                  <GroupCard title={isBroadcaster ? 'Your channel' : 'Channel'} layout="menu">
+                  <GroupCard title={isBroadcaster ? t('channel-tools-menu-your-channel') : t('channel-tools-menu-channel')} layout="menu">
                     {channelRows.map((row) => {
                       // A running poll or prediction is its controls, not a builder.
                       // It stays after End or Refund until that result has shown.
@@ -355,18 +359,18 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
                     />
                   ) : (
                     // Never missing without a word: still reading, or why not.
-                    <GroupCard title="Chat modes" layout="menu">
+                    <GroupCard title={t('channel-tools-menu-chat-modes')} layout="menu">
                       <MenuRow
                         layout="menu"
                         label={
                           !manager && !managerError
-                            ? 'Reading the room…'
-                            : (manager?.problems.find((p) => p.startsWith('Chat modes')) ?? managerError ?? 'Chat modes could not be read')
+                            ? t('channel-tools-menu-reading')
+                            : (manager?.problems.find((p) => p.startsWith('Chat modes')) ?? managerError ?? t('channel-tools-menu-modes-failed'))
                         }
                         trailing={
                           (managerError || manager) && (
                             <button type="button" onClick={onRetryManager} className={`${QUIET_PILL} h-7 px-3 text-[12px]`}>
-                              Try again
+                              {t('common-try-again')}
                             </button>
                           )
                         }
@@ -397,12 +401,12 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
                   />
                 ) : (
                   modRoom?.eligible && (
-                    <GroupCard title="Moderation" layout="menu">
+                    <GroupCard title={t('channel-tools-menu-moderation')} layout="menu">
                       <MenuRow
                         layout="menu"
                         icon={<ShieldCheck size={16} />}
-                        label="Mod room"
-                        detail="Encrypted mod chat"
+                        label={t('channel-tools-menu-mod-room')}
+                        detail={t('channel-tools-menu-mod-room-detail')}
                         trailing={
                           modRoom.unread > 0 ? (
                             <span
@@ -424,17 +428,17 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
                 )}
 
                 {canModerate && (
-                  <GroupCard title="Your settings" layout="menu">
+                  <GroupCard title={t('channel-tools-menu-your-settings')} layout="menu">
                     <MenuRow
                       layout="menu"
                       icon={<Shield size={16} />}
-                      label="Mod logs pane"
+                      label={t('channel-tools-menu-mod-logs-pane')}
                       labelFor={`${uid}-modlogs`}
                       trailing={
                         <Toggle
                           id={`${uid}-modlogs`}
                           enabled={showModLogs ?? false}
-                          ariaLabel="Mod logs pane"
+                          ariaLabel={t('channel-tools-menu-mod-logs-pane')}
                           onChange={async () => {
                             try {
                               // Read the full settings fresh at click time; only the
@@ -451,7 +455,7 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
                     <MenuRow
                       layout="menu"
                       icon={<SevenTVLogo className="h-3.5 w-auto" />}
-                      label="Manage 7TV emotes"
+                      label={t('channel-tools-menu-manage-7tv')}
                       onClick={() => {
                         close();
                         openEmoteSets({ twitchId: broadcasterId, tab: 'emotes' });
@@ -460,7 +464,7 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
                     <MenuRow
                       layout="menu"
                       icon={<Gear size={16} />}
-                      label="Mod log settings"
+                      label={t('channel-tools-menu-mod-log-settings')}
                       onClick={() => {
                         close();
                         openSettings('Moderation');

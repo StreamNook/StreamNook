@@ -10,11 +10,13 @@ import { Repeat, Stop } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import { COMPOSER_STRIP, COMPOSER_STRIP_STYLE, GLAZE_PILL } from '../ui/glazeButtons';
 import { BURST_EVENT, type BurstStatus } from '../../utils/burstStatus';
+import { useT } from '../../i18n';
 
 // How long a finished run stays on screen.
 const LINGER_MS = 4000;
 
 const ChatBurstStatus = ({ channelLogin }: { channelLogin?: string | null }) => {
+  const t = useT();
   const channel = (channelLogin ?? '').toLowerCase();
   const [status, setStatus] = useState<BurstStatus | null>(null);
 
@@ -62,7 +64,7 @@ const ChatBurstStatus = ({ channelLogin }: { channelLogin?: string | null }) => 
           className={`${GLAZE_PILL} inline-flex h-7 shrink-0 items-center gap-1.5 px-3 text-[12px]`}
         >
           <Stop size={11} weight="fill" aria-hidden />
-          Stop
+          {t('common-stop')}
         </button>
       )}
     </div>

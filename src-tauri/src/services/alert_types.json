@@ -25,6 +25,7 @@
    "setting": "live_notifications.show_favorite_category_notifications",
    "channel": "live-channels",
    "setup": false,
+   "default_on": false,
    "platforms": ["desktop"]
   },
   {
@@ -55,6 +56,15 @@
    "platforms": ["desktop", "android"]
   },
   {
+   "id": "emote_drops",
+   "title": "Emote drops",
+   "detail": "When a new emote you can earn appears, and before one you started closes",
+   "setting": "live_notifications.show_emote_drop_notifications",
+   "channel": "drops",
+   "setup": false,
+   "platforms": ["desktop", "android"]
+  },
+  {
    "id": "badges",
    "title": "New badges",
    "detail": "When a new global badge becomes available",
@@ -62,6 +72,16 @@
    "channel": "badges",
    "setup": false,
    "platforms": ["desktop", "android"]
+  },
+  {
+   "id": "badge_ending_soon",
+   "title": "Ending-soon badges",
+   "detail": "Before an earnable badge you do not own closes",
+   "setting": "live_notifications.show_badge_ending_soon_notifications",
+   "channel": "badge-reminders",
+   "setup": false,
+   "default_on": false,
+   "platforms": ["desktop", "android", "ios"]
   },
   {
    "id": "gift_subs",
@@ -96,6 +116,16 @@
    "detail": "When a prediction opens on a channel you are watching",
    "setting": "live_notifications.show_prediction_notifications",
    "channel": "predictions",
+   "setup": false,
+   "default_on": false,
+   "platforms": ["desktop"]
+  },
+  {
+   "id": "legendary_chests",
+   "title": "Emote Chests",
+   "detail": "When you get an Emote Chest to open",
+   "setting": "live_notifications.show_legendary_chest_notifications",
+   "channel": "legendary-chests",
    "setup": false,
    "platforms": ["desktop"]
   },

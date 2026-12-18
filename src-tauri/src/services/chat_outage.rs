@@ -11,6 +11,7 @@
 //!   missed rows land in time order and overlaps are harmless.
 
 use crate::models::chat_layout::{ChatMessage, MessageMetadata, MessageSegment};
+use crate::services::i18n::t;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -53,6 +54,7 @@ pub fn lost_row(channel: &str, at_ms: i64) -> ChatMessage {
         .into_iter()
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect();
+    let text = t("rs-chat-outage-lost");
     ChatMessage {
         id,
         user_id: String::new(),
@@ -61,7 +63,7 @@ pub fn lost_row(channel: &str, at_ms: i64) -> ChatMessage {
         color: None,
         badges: Vec::new(),
         timestamp,
-        content: LOST_TEXT.to_string(),
+        content: text.clone(),
         provider: "twitch".to_string(),
         channel: channel.to_string(),
         received_at_ms: None,
@@ -69,7 +71,7 @@ pub fn lost_row(channel: &str, at_ms: i64) -> ChatMessage {
         emotes: Vec::new(),
         tags,
         layout: Default::default(),
-        segments: vec![MessageSegment::Text { content: LOST_TEXT.to_string() }],
+        segments: vec![MessageSegment::Text { content: text }],
         metadata: MessageMetadata::default(),
     }
 }

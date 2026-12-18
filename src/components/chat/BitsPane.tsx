@@ -15,6 +15,8 @@ import {
   type CheermoteChoice,
 } from '../../services/bitsService';
 import { Logger } from '../../utils/logger';
+import { useT } from '../../i18n';
+import { useFormat, type AppFormatter } from '../../i18n/format';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 
 interface Props {
@@ -27,7 +29,7 @@ interface Props {
 }
 
 /** 1000 -> "1K", 250 -> "250": short enough for a row of amount chips. */
-const shortBits = (n: number) => (n >= 1000 && n % 1000 === 0 ? `${n / 1000}K` : formatBits(n));
+const shortBits = (n: number, fmt: AppFormatter) => (n >= 1000 && n % 1000 === 0 ? fmt.compact(n) : formatBits(n, fmt));
 
 /** The phone's section titles. */
 const SHEET_LABEL = 'px-0.5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-textSecondary';
@@ -35,6 +37,8 @@ const SHEET_LABEL = 'px-0.5 pb-2 text-[11px] font-semibold uppercase tracking-wi
 const SHEET_GRID_LABEL = 'px-0.5 text-[11px] font-semibold uppercase tracking-wider text-textSecondary';
 
 export function BitsPane({ state, onInsert, variant = 'pane' }: Props) {
+  const t = useT();
+  const fmt = useFormat();
   const isSheet = variant === 'sheet';
   const { pick_min: min, pick_max: max } = state;
   const [text, setText] = useState(String(min));
@@ -54,10 +58,10 @@ export function BitsPane({ state, onInsert, variant = 'pane' }: Props) {
   const getBits = () => void openBitsWindow().catch((err) => Logger.warn('[Bits] Get Bits failed:', err));
   const hint =
     amount === null
-      ? `Choose ${formatBits(min)} to ${formatBits(max)} bits.`
+      ? t('bits-pane-pick-range', { min: formatBits(min, fmt), max: formatBits(max, fmt) })
       : min > 1
-        ? `Cheers here start at ${formatBits(min)} bits. Pick a cheermote to add it; you'll confirm before anything is spent.`
-        : "Pick a cheermote to add it. You'll confirm before anything is spent.";
+        ? t('bits-pane-hint-min', { min: formatBits(min, fmt) })
+        : t('bits-pane-hint');
 
   const amountInput = (size: string) => (
     <input
@@ -67,7 +71,7 @@ export function BitsPane({ state, onInsert, variant = 'pane' }: Props) {
       max={max}
       step={1}
       value={text}
-      aria-label="Bits per cheer"
+      aria-label={t('bits-pane-amount-label')}
       onFocus={(e) => e.currentTarget.select()}
       onChange={(e) => setText(e.target.value)}
       onKeyDown={(e) => {
@@ -89,7 +93,7 @@ export function BitsPane({ state, onInsert, variant = 'pane' }: Props) {
       {list.map((c) => {
         const tier = cheerTierFor(c.tiers, amount ?? min);
         return (
-          <Tooltip key={c.prefix} content={amount !== null ? `Add ${c.prefix}${amount}` : ''} side="top">
+          <Tooltip key={c.prefix} content={amount !== null ? t('bits-pane-add-tip', { cheer: `${c.prefix}${amount}` }) : ''} side="top">
             <button
               type="button"
               disabled={amount === null}
@@ -127,23 +131,23 @@ export function BitsPane({ state, onInsert, variant = 'pane' }: Props) {
           <span className="min-w-0 truncate text-[13px] text-textSecondary">
             {state.balance !== null ? (
               <>
-                <span className="text-[17px] font-bold tabular-nums text-textPrimary">{formatBits(state.balance)}</span> bits
+                <span className="text-[17px] font-bold tabular-nums text-textPrimary">{formatBits(state.balance, fmt)}</span> {t('bits-pane-unit')}
               </>
             ) : (
-              'Sign in to Twitch to see your bits'
+              t('bits-pane-sign-in')
             )}
           </span>
           <button type="button" onClick={getBits} className={`${GLAZE_PILL} ml-auto h-8 flex-shrink-0 px-3.5 text-[13px]`}>
-            Get bits
+            {t('bits-pane-get-bits')}
           </button>
         </div>
         {state.cheermotes.length === 0 ? (
           <div className="flex h-24 items-center justify-center text-[13px] text-textSecondary">
-            This channel's cheermotes haven't loaded yet.
+            {t('bits-pane-not-loaded')}
           </div>
         ) : (
           <>
-            <div className={SHEET_LABEL}>Amount</div>
+            <div className={SHEET_LABEL}>{t('bits-pane-amount')}</div>
             {/* Every ready-made amount on one row of equal cells, each wide
                 enough for "100K"; four cells at least, so a short list never
                 stretches one chip across the sheet. */}
@@ -162,14 +166,14 @@ export function BitsPane({ state, onInsert, variant = 'pane' }: Props) {
                   } h-10 min-w-0 whitespace-nowrap px-1 tabular-nums`}
                   style={a === amount ? ACCENT_FILL : undefined}
                 >
-                  {shortBits(a)}
+                  {shortBits(a, fmt)}
                 </button>
               ))}
             </div>
             <label className="glass-input mt-2.5 flex h-11 cursor-text items-center gap-2 rounded-full px-3.5 focus-within:border-white/20">
               <img src={bitsIcon(state.icons, amount ?? min) ?? undefined} alt="" className="h-5 w-5 flex-shrink-0 object-contain" />
               {amountInput('min-w-0 flex-1 text-[15px]')}
-              <span className="flex-shrink-0 text-[13px] text-textSecondary">bits</span>
+              <span className="flex-shrink-0 text-[13px] text-textSecondary">{t('bits-pane-unit')}</span>
             </label>
             {/* Two lines kept either way, so the cheermotes never jump while
                 an amount is typed. A bad amount says so with a dot and words,
@@ -184,12 +188,12 @@ export function BitsPane({ state, onInsert, variant = 'pane' }: Props) {
             </p>
             {channel.length > 0 && (
               <>
-                <div className={`${SHEET_GRID_LABEL} pt-5`}>This channel</div>
+                <div className={`${SHEET_GRID_LABEL} pt-5`}>{t('bits-pane-this-channel')}</div>
                 {grid(channel)}
               </>
             )}
             <div className={`${SHEET_GRID_LABEL} ${channel.length > 0 ? 'pt-2.5' : 'pt-5'}`}>
-              {channel.length > 0 ? 'Twitch' : 'Cheermotes'}
+              {channel.length > 0 ? 'Twitch' : t('bits-pane-cheermotes')}
             </div>
             {grid(twitch)}
           </>
@@ -205,19 +209,19 @@ export function BitsPane({ state, onInsert, variant = 'pane' }: Props) {
         <span className="min-w-0 truncate text-[13px] text-textPrimary">
           {state.balance !== null ? (
             <>
-              <span className="font-semibold tabular-nums">{formatBits(state.balance)}</span> bits
+              <span className="font-semibold tabular-nums">{formatBits(state.balance, fmt)}</span> {t('bits-pane-unit')}
             </>
           ) : (
-            'Sign in to Twitch to see your bits'
+            t('bits-pane-sign-in')
           )}
         </span>
         <button type="button" onClick={getBits} className={`${GLAZE_PILL} ml-auto h-6 flex-shrink-0 px-3 text-[12px]`}>
-          Get bits
+          {t('bits-pane-get-bits')}
         </button>
       </div>
       {state.cheermotes.length === 0 ? (
         <div className="flex h-24 items-center justify-center text-xs text-textSecondary">
-          This channel's cheermotes haven't loaded yet.
+          {t('bits-pane-not-loaded')}
         </div>
       ) : (
         <>
@@ -226,7 +230,7 @@ export function BitsPane({ state, onInsert, variant = 'pane' }: Props) {
               <label className="glass-input flex flex-shrink-0 cursor-text items-center gap-1 rounded-full py-1 pl-1.5 pr-2 focus-within:border-white/20">
                 <img src={bitsIcon(state.icons, amount ?? min) ?? undefined} alt="" className="h-4 w-4 object-contain" />
                 {amountInput('w-[6.2ch] text-[12.5px]')}
-                <span className="text-[11px] text-textSecondary">bits</span>
+                <span className="text-[11px] text-textSecondary">{t('bits-pane-unit')}</span>
               </label>
               <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
                 {state.quick_amounts.map((a) => (
@@ -239,7 +243,7 @@ export function BitsPane({ state, onInsert, variant = 'pane' }: Props) {
                     } h-6 min-w-0 px-2 tabular-nums`}
                     style={a === amount ? ACCENT_FILL : undefined}
                   >
-                    {shortBits(a)}
+                    {shortBits(a, fmt)}
                   </button>
                 ))}
               </div>
@@ -250,7 +254,7 @@ export function BitsPane({ state, onInsert, variant = 'pane' }: Props) {
             {channel.length > 0 && (
               <>
                 <div className="px-1.5 pb-1 pt-1 text-[10px] font-bold uppercase tracking-wider text-textSecondary">
-                  This channel
+                  {t('bits-pane-this-channel')}
                 </div>
                 {grid(channel)}
                 <div className="px-1.5 pb-1 pt-2.5 text-[10px] font-bold uppercase tracking-wider text-textSecondary">

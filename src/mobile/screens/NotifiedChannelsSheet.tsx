@@ -17,6 +17,7 @@ import {
   type AlertChannel,
 } from '../notifyChannels';
 import { copyErrorText, copyResultText, sheetIntro, undoResultText } from '../liveAlertsText';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
 import { SevenTvAvatar } from '../../components/SevenTvAvatar';
@@ -32,6 +33,7 @@ export const NotifiedChannelsSheet: React.FC<{ open: boolean; onClose: () => voi
   open,
   onClose,
 }) => {
+  const t = useT();
   const [channels, setChannels] = useState<AlertChannel[]>([]);
   const [loading, setLoading] = useState(false);
   const [truncated, setTruncated] = useState(false);
@@ -75,7 +77,7 @@ export const NotifiedChannelsSheet: React.FC<{ open: boolean; onClose: () => voi
             setLine(
               (prev) =>
                 prev ?? {
-                  text: copyResultText(last),
+                  text: copyResultText(last, t),
                   copyId: last.added.length > 0 ? last.copy_id : null,
                 },
             );
@@ -89,7 +91,7 @@ export const NotifiedChannelsSheet: React.FC<{ open: boolean; onClose: () => voi
     };
 
     void load();
-  }, [open, muted]);
+  }, [open, muted, t]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -113,25 +115,25 @@ export const NotifiedChannelsSheet: React.FC<{ open: boolean; onClose: () => voi
     setCopying(false);
     if (result.ok) {
       setLine({
-        text: copyResultText(result.answer),
+        text: copyResultText(result.answer, t),
         copyId: result.answer.added.length > 0 ? result.answer.copy_id : null,
       });
     } else {
-      setLine({ text: copyErrorText(result.code), copyId: null });
+      setLine({ text: copyErrorText(result.code, t), copyId: null });
     }
-  }, []);
+  }, [t]);
 
   const onUndo = useCallback(async (copyId: number) => {
     setUndoing(true);
     const result = await undoTwitchBells(copyId);
     setUndoing(false);
-    setLine({ text: result.ok ? undoResultText(result.removed) : copyErrorText(result.code), copyId: null });
-  }, []);
+    setLine({ text: result.ok ? undoResultText(result.removed, t) : copyErrorText(result.code, t), copyId: null });
+  }, [t]);
 
   return (
-    <MobileSheet open={open} onClose={onClose} title="Channels to notify me about">
+    <MobileSheet open={open} onClose={onClose} title={t('m-notified-channels-sheet-title')}>
       <div className="flex flex-col gap-3 px-3.5 pb-3.5">
-        <p className="text-[12.5px] text-textSecondary leading-relaxed">{sheetIntro(mutedCount, rawLength)}</p>
+        <p className="text-[12.5px] text-textSecondary leading-relaxed">{sheetIntro(mutedCount, rawLength, t)}</p>
 
         <div className="flex flex-col gap-1.5">
           <button
@@ -139,12 +141,12 @@ export const NotifiedChannelsSheet: React.FC<{ open: boolean; onClose: () => voi
             disabled={copying || undoing}
             className="glass-button w-full py-2.5 text-[14px] font-medium text-textPrimary disabled:opacity-60"
           >
-            {copying ? 'Copying your Twitch bells…' : 'Copy from Twitch'}
+            {copying ? t('m-notified-channels-sheet-copying') : t('m-notified-channels-sheet-copy')}
           </button>
           {/* Always drawn, two lines tall, so a result never moves the list
               under the finger that just pressed Copy. */}
           <p className="min-h-[35px] text-[12.5px] text-textSecondary leading-snug" aria-live="polite">
-            {line ? line.text : 'Mutes every channel whose notification bell is off on Twitch.'}
+            {line ? line.text : t('m-notified-channels-sheet-copy-hint')}
             {line && line.copyId !== null && (
                 <>
                   {' '}
@@ -155,7 +157,7 @@ export const NotifiedChannelsSheet: React.FC<{ open: boolean; onClose: () => voi
                     disabled={undoing}
                     className="font-semibold text-accent disabled:opacity-60"
                   >
-                    Undo
+                    {t('common-undo')}
                   </button>
                 </>
               )}
@@ -170,16 +172,16 @@ export const NotifiedChannelsSheet: React.FC<{ open: boolean; onClose: () => voi
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search channels"
+            placeholder={t('m-notified-channels-sheet-search')}
             className="glass-input w-full pl-9 pr-3 py-2.5 text-[14px] text-textPrimary"
           />
         </div>
 
         {loading && channels.length === 0 ? (
-          <div className="text-[13px] text-textMuted py-6 text-center">Loading your follows…</div>
+          <div className="text-[13px] text-textMuted py-6 text-center">{t('m-notified-channels-sheet-loading')}</div>
         ) : filtered.length === 0 ? (
           <div className="text-[13px] text-textMuted py-6 text-center">
-            {channels.length === 0 ? 'No followed channels found.' : 'No channels match that.'}
+            {channels.length === 0 ? t('m-notified-channels-sheet-none') : t('m-notified-channels-sheet-no-match')}
           </div>
         ) : (
           <div className="glass-panel divide-y divide-borderSubtle">
@@ -204,7 +206,11 @@ export const NotifiedChannelsSheet: React.FC<{ open: boolean; onClose: () => voi
                   </div>
                   <button
                     onClick={() => onToggle(c)}
-                    aria-label={off ? `Turn on alerts for ${c.user_name}` : `Turn off alerts for ${c.user_name}`}
+                    aria-label={
+                      off
+                        ? t('m-notified-channels-sheet-turn-on-aria', { name: c.user_name })
+                        : t('m-notified-channels-sheet-turn-off-aria', { name: c.user_name })
+                    }
                     aria-pressed={!off}
                     className={`sn-touch shrink-0 flex items-center justify-center transition-colors ${
                       off ? 'text-textMuted' : 'text-accent'
@@ -220,7 +226,7 @@ export const NotifiedChannelsSheet: React.FC<{ open: boolean; onClose: () => voi
 
         {truncated && (
           <p className="text-[12px] text-textMuted leading-snug">
-            Showing the first {channels.length} channels you follow. Search covers only these.
+            {t('m-notified-channels-sheet-truncated', { count: channels.length })}
           </p>
         )}
       </div>

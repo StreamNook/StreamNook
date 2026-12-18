@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::rt::AppHandle;
 use crate::services::account_store::AccountStore;
+use crate::services::i18n::t;
 use crate::services::recap_share_image::{self as share_image, Drawn, Kept, PictureKind, Purpose};
 use crate::services::{recap_collection, recap_hours_math, recap_memes, recap_streamnook};
 use crate::services::twitch_recap::RecapShelfYear;
@@ -87,16 +88,30 @@ pub enum ShareResult {
     LinkCopied,
 }
 
-const NOT_SIGNED_IN: &str = "Sign in to Twitch to share your Recap.";
-const NOT_READY: &str = "Your Recap is not ready to share yet.";
-const COPY_DESKTOP_ONLY: &str = "Copy image works on desktop. Use Share here.";
-const SHARE_PHONE_ONLY: &str = "Share opens on phones. Use Copy image or Save image here.";
-const DRAW_FAILED: &str = "Could not draw your Recap image. Try again.";
-const COPY_FAILED: &str = "Could not copy the image.";
-const SAVE_FAILED: &str = "Could not save the image.";
-const LINK_FAILED: &str = "Could not copy the link.";
-const DOWNLOAD_FAILED: &str = "Could not get Twitch's Recap image. Try again.";
-const NO_STREAMNOOK: &str = "StreamNook's stats are on your newest Recap.";
+fn not_signed_in() -> String {
+    t("rs-recap-not-signed-in")
+}
+fn not_ready() -> String {
+    t("rs-recap-not-ready")
+}
+fn copy_desktop_only() -> String {
+    t("rs-recap-copy-desktop-only")
+}
+fn share_phone_only() -> String {
+    t("rs-recap-share-phone-only")
+}
+fn draw_failed() -> String {
+    t("rs-recap-draw-failed")
+}
+fn save_failed() -> String {
+    t("rs-recap-save-failed")
+}
+fn download_failed() -> String {
+    t("rs-recap-download-failed")
+}
+fn no_streamnook() -> String {
+    t("rs-recap-no-streamnook")
+}
 
 /// Twitch's share image may be no larger than this.
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
@@ -170,7 +185,7 @@ pub async fn set_recap_home_card_dismissed(
     year: i32,
     dismissed: bool,
 ) -> Result<(), String> {
-    let account = AccountStore::primary().ok_or_else(|| "Sign in to Twitch first.".to_string())?;
+    let account = AccountStore::primary().ok_or_else(|| t("rs-recap-sign-in-first"))?;
     // Saves at once and tells the Home snapshot itself.
     crate::services::twitch_recap::set_dismissed(&account.user_id, year, dismissed)
 }
@@ -185,9 +200,9 @@ pub async fn recap_share(
     action: ShareAction,
 ) -> Result<ShareOutcome, String> {
     if let Some(words) = refused(action, cfg!(desktop)) {
-        return Err(words.to_string());
+        return Err(words);
     }
-    let account = AccountStore::primary().ok_or_else(|| NOT_SIGNED_IN.to_string())?;
+    let account = AccountStore::primary().ok_or_else(not_signed_in)?;
     // At the press: the viewer's ask is stamped and the integrity token starts
     // beside the download or render [R2-M4, T3-4].
     let grant = story::GrantPress::start(&app, year, &account.user_id);
@@ -207,7 +222,7 @@ pub async fn recap_share_preview(
     year: i32,
     image: Option<ShareImage>,
 ) -> Result<SharePreview, String> {
-    let account = AccountStore::primary().ok_or_else(|| NOT_SIGNED_IN.to_string())?;
+    let account = AccountStore::primary().ok_or_else(not_signed_in)?;
     let cached = kept_story(&app, &account.user_id, year).await?;
     let kind = image.unwrap_or(ShareImage::Ours).kind();
     let drawn = render_ours(&app, &account.user_id, year, &cached, kind, Purpose::Preview).await?;
@@ -217,10 +232,10 @@ pub async fn recap_share_preview(
 }
 
 /// Actions a platform has no way to do, refused before any work.
-fn refused(action: ShareAction, desktop: bool) -> Option<&'static str> {
+fn refused(action: ShareAction, desktop: bool) -> Option<String> {
     match (action, desktop) {
-        (ShareAction::Copy, false) => Some(COPY_DESKTOP_ONLY),
-        (ShareAction::Share, true) => Some(SHARE_PHONE_ONLY),
+        (ShareAction::Copy, false) => Some(copy_desktop_only()),
+        (ShareAction::Share, true) => Some(share_phone_only()),
         _ => None,
     }
 }
@@ -269,7 +284,7 @@ impl Picture {
     fn file(&self) -> Result<(Vec<u8>, &'static str, &'static str), String> {
         match self {
             Picture::Twitch(bytes) => {
-                let (ext, mime) = file_kind(bytes).ok_or_else(|| DOWNLOAD_FAILED.to_string())?;
+                let (ext, mime) = file_kind(bytes).ok_or_else(download_failed)?;
                 Ok((bytes.clone(), ext, mime))
             }
             Picture::Ours(drawn) => Ok((drawn.png.clone(), "png", "image/png")),
@@ -281,10 +296,10 @@ impl Picture {
         match self {
             Picture::Twitch(bytes) => share_image::decode_limited(bytes)
                 .map(|img| Arc::new(img.to_rgba8()))
-                .ok_or_else(|| DOWNLOAD_FAILED.to_string()),
+                .ok_or_else(download_failed),
             Picture::Ours(drawn) => image::load_from_memory_with_format(&drawn.png, image::ImageFormat::Png)
                 .map(|img| Arc::new(img.to_rgba8()))
-                .map_err(|_| DRAW_FAILED.to_string()),
+                .map_err(|_| draw_failed()),
         }
     }
 }
@@ -316,9 +331,9 @@ async fn kept_story(app: &AppHandle, account: &str, year: i32) -> Result<story::
         Some(cached) => Ok(cached),
         None => match story::answer(app, year, false).await {
             RecapStoryAnswer::Ready { .. } => {
-                story::cached_story(account, year).ok_or_else(|| NOT_READY.to_string())
+                story::cached_story(account, year).ok_or_else(not_ready)
             }
-            _ => Err(NOT_READY.to_string()),
+            _ => Err(not_ready()),
         },
     }
 }
@@ -349,7 +364,7 @@ async fn picture(
         Ok(bytes) => Ok(Picture::Twitch(bytes)),
         Err(e) => {
             warn!("[RecapShare] Twitch's share image: {}", e.words());
-            Err(DOWNLOAD_FAILED.to_string())
+            Err(download_failed())
         }
     }
 }
@@ -374,7 +389,7 @@ async fn render_ours(
         .await
         .map_err(|e| {
             warn!("[RecapShare] {e}");
-            DRAW_FAILED.to_string()
+            draw_failed()
         })
 }
 
@@ -391,14 +406,14 @@ async fn with_streamnook(
 ) -> Result<share_image::ShareCardModel, String> {
     let years = crate::services::twitch_recap::cached_years(account);
     if !recap_streamnook::rides_on(year, &years) {
-        return Err(NO_STREAMNOOK.to_string());
+        return Err(no_streamnook());
     }
     let (part, collection, memes) = tokio::join!(
         recap_streamnook::for_member(account, &cached.story.login),
         recap_collection::for_account(app, account, year),
         recap_memes::for_member(account),
     );
-    let part = part.ok_or_else(|| NO_STREAMNOOK.to_string())?;
+    let part = part.ok_or_else(no_streamnook)?;
     Ok(model.with_streamnook(
         kind,
         share_image::ShareStreamNook::from_recap(&part),
@@ -562,13 +577,13 @@ fn copy_image(app: &AppHandle, picture: &Picture) -> Result<(), String> {
     let image = tauri::image::Image::new_owned(rgba.as_raw().clone(), rgba.width(), rgba.height());
     app.clipboard().write_image(&image).map_err(|e| {
         warn!("[RecapShare] clipboard: {e}");
-        COPY_FAILED.to_string()
+        t("rs-recap-copy-failed")
     })
 }
 
 #[cfg(mobile)]
 fn copy_image(_app: &AppHandle, _picture: &Picture) -> Result<(), String> {
-    Err(COPY_DESKTOP_ONLY.to_string())
+    Err(copy_desktop_only())
 }
 
 #[cfg(not(target_os = "ios"))]
@@ -576,7 +591,7 @@ fn copy_link(app: &AppHandle, link: &str) -> Result<(), String> {
     use tauri_plugin_clipboard_manager::ClipboardExt;
     app.clipboard().write_text(link.to_string()).map_err(|e| {
         warn!("[RecapShare] clipboard: {e}");
-        LINK_FAILED.to_string()
+        t("rs-recap-link-failed")
     })
 }
 
@@ -608,12 +623,12 @@ fn save(app: &AppHandle, year: i32, picture: &Picture) -> Result<ShareOutcome, S
     let (bytes, ext, _mime) = picture.file()?;
     let dir = app.path().download_dir().map_err(|e| {
         warn!("[RecapShare] no Downloads folder: {e}");
-        SAVE_FAILED.to_string()
+        save_failed()
     })?;
     let path = unique_path(&dir, &file_stem(year), ext);
     std::fs::write(&path, bytes).map_err(|e| {
         warn!("[RecapShare] could not write {}: {e}", path.display());
-        SAVE_FAILED.to_string()
+        save_failed()
     })?;
     Ok(ShareOutcome {
         result: ShareResult::Saved,
@@ -623,7 +638,7 @@ fn save(app: &AppHandle, year: i32, picture: &Picture) -> Result<ShareOutcome, S
 
 #[cfg(desktop)]
 fn share(_app: &AppHandle, _year: i32, _picture: &Picture) -> Result<ShareOutcome, String> {
-    Err(SHARE_PHONE_ONLY.to_string())
+    Err(share_phone_only())
 }
 
 /// Writes the picture where the phone's share sheet or Downloads copy reads it.
@@ -647,7 +662,7 @@ fn save(app: &AppHandle, year: i32, picture: &Picture) -> Result<ShareOutcome, S
     let name = format!("{}.{ext}", file_stem(year));
     let fail = |e: String| {
         warn!("[RecapShare] save: {e}");
-        SAVE_FAILED.to_string()
+        save_failed()
     };
     let path = stage_file(app, &name, &bytes).map_err(fail)?;
     if crate::twitch_login_plugin::save_to_downloads(app, &path, &name, mime).map_err(fail)? {
@@ -670,7 +685,7 @@ fn share(app: &AppHandle, year: i32, picture: &Picture) -> Result<ShareOutcome, 
     let name = format!("{}.{ext}", file_stem(year));
     let fail = |e: String| {
         warn!("[RecapShare] share: {e}");
-        SAVE_FAILED.to_string()
+        save_failed()
     };
     let path = stage_file(app, &name, &bytes).map_err(fail)?;
     crate::twitch_login_plugin::share_file(app, &path, &name, mime).map_err(fail)?;
@@ -687,7 +702,7 @@ fn share(app: &AppHandle, year: i32, picture: &Picture) -> Result<ShareOutcome, 
     let name = format!("{}.{ext}", file_stem(year));
     let path = stage_file(app, &name, &bytes).map_err(|e| {
         warn!("[RecapShare] share: {e}");
-        SAVE_FAILED.to_string()
+        save_failed()
     })?;
     crate::ios_ffi::share_file(&path, mime, &name);
     Ok(ShareOutcome {
@@ -710,8 +725,8 @@ mod tests {
 
     #[test]
     fn copy_is_desktop_only_and_share_is_phone_only() {
-        assert_eq!(refused(ShareAction::Copy, false), Some(COPY_DESKTOP_ONLY));
-        assert_eq!(refused(ShareAction::Share, true), Some(SHARE_PHONE_ONLY));
+        assert_eq!(refused(ShareAction::Copy, false), Some(copy_desktop_only()));
+        assert_eq!(refused(ShareAction::Share, true), Some(share_phone_only()));
         for action in [ShareAction::Save, ShareAction::Link] {
             assert_eq!(refused(action, true), None);
             assert_eq!(refused(action, false), None);

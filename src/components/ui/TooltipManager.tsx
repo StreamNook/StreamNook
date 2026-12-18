@@ -1,4 +1,4 @@
-import { useTooltipStore } from "../../stores/TooltipStore";
+import { useTooltipStore, type TooltipSlotState } from "../../stores/TooltipStore";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { useState, useCallback, useEffect, useLayoutEffect, useRef } from "react";
@@ -18,13 +18,18 @@ const DEFAULT_TOOLTIP_CONTAINER_CLASS =
 // shorter while the bubble kept its width, leaving a gap down the right side.
 const PLAIN_LABEL_CLASS = `${DEFAULT_TOOLTIP_CONTAINER_CLASS} text-balance`;
 
-export const TooltipManager = () => {
-  const { isVisible, content, rect, side: initialSide, containerClassName, gap } = useTooltipStore();
+interface TooltipBubbleProps {
+  slot: TooltipSlotState;
+  slotKey: string;
+  darkInk: React.CSSProperties | undefined;
+}
+
+const TooltipBubble = ({ slot, slotKey, darkInk }: TooltipBubbleProps) => {
+  const { isVisible, content, rect, side: initialSide, containerClassName, gap } = slot;
   const [dimensions, setDimensions] = useState<{ width: number; height: number }>({
     width: 0,
     height: 0,
   });
-  const darkInk = useOverVideoStyle(true);
   const measuredNodeRef = useRef<HTMLDivElement | null>(null);
   const resizeObserverRef = useRef<ResizeObserver | null>(null);
 
@@ -34,17 +39,6 @@ export const TooltipManager = () => {
       resizeObserverRef.current = null;
     };
   }, []);
-
-  useEffect(() => {
-    if (!isVisible) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        useTooltipStore.getState().hideTooltip();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isVisible]);
 
   const syncSize = useCallback((node: HTMLDivElement, entry?: ResizeObserverEntry) => {
     const w = node.offsetWidth || Math.round(entry?.contentRect?.width ?? 0);
@@ -82,10 +76,6 @@ export const TooltipManager = () => {
     },
     [syncSize],
   );
-
-  if (typeof document === "undefined") {
-    return null;
-  }
 
   // Where the tooltip sits (anchor point plus a static percentage translate),
   // and the few pixels it drifts in from, toward the element. The drift is a
@@ -191,27 +181,23 @@ export const TooltipManager = () => {
     }
   }
 
-  return createPortal(
-    <div
-      className="pointer-events-none fixed inset-0 z-[var(--sn-z-tooltip)]"
-      style={{ isolation: "isolate" }}
-    >
-      <AnimatePresence>
-        {isVisible && content && rect && (
-          // The outer node holds the final placement; only the inner one
-          // animates, so the motion is a short drift, never a slide across
-          // the tooltip's own height.
-          <motion.div
-            key="tooltip"
-            style={{
-              position: "absolute",
-              left: `${x}px`,
-              top: `${y}px`,
-              x: animateX,
-              y: animateY,
-            }}
-            className="pointer-events-none"
-          >
+  return (
+    <AnimatePresence>
+      {isVisible && content && rect && (
+        // The outer node holds the final placement; only the inner one
+        // animates, so the motion is a short drift, never a slide across
+        // the tooltip's own height.
+        <motion.div
+          key={slotKey}
+          style={{
+            position: "absolute",
+            left: `${x}px`,
+            top: `${y}px`,
+            x: animateX,
+            y: animateY,
+          }}
+          className="pointer-events-none"
+        >
           <motion.div
             ref={measureRef}
             initial={{ opacity: 0, scale: 0.97, x: driftX, y: driftY }}
@@ -232,7 +218,7 @@ export const TooltipManager = () => {
             {/* The chrome (including backdrop-blur) sits on a STATIC child, not
                 on the animated node above. A backdrop-filter on the element that
                 is being transformed keeps the animation off the compositor and
-                forces a per-frame re-raster — and this fires on every hover over
+                forces a per-frame re-raster - and this fires on every hover over
                 any emote, badge or username in the scrolling chat list. Same
                 split as MajorCologneChrome.css. */}
             <div
@@ -248,9 +234,56 @@ export const TooltipManager = () => {
               </NameColorToneContext.Provider>
             </div>
           </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+};
+
+export const TooltipManager = () => {
+  const isVisible = useTooltipStore((s) => s.isVisible);
+  const content = useTooltipStore((s) => s.content);
+  const rect = useTooltipStore((s) => s.rect);
+  const side = useTooltipStore((s) => s.side);
+  const containerClassName = useTooltipStore((s) => s.containerClassName);
+  const gap = useTooltipStore((s) => s.gap);
+  const triggerId = useTooltipStore((s) => s.triggerId);
+  const card = useTooltipStore((s) => s.card);
+  const darkInk = useOverVideoStyle(true);
+  const anyVisible = isVisible || card.isVisible;
+
+  useEffect(() => {
+    if (!anyVisible) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        useTooltipStore.getState().hideTooltip();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [anyVisible]);
+
+  if (typeof document === "undefined") {
+    return null;
+  }
+
+  const defaultSlot: TooltipSlotState = {
+    isVisible,
+    content,
+    rect,
+    side,
+    containerClassName,
+    gap,
+    triggerId,
+  };
+
+  return createPortal(
+    <div
+      className="pointer-events-none fixed inset-0 z-[var(--sn-z-tooltip)]"
+      style={{ isolation: "isolate" }}
+    >
+      <TooltipBubble slot={card} slotKey="tooltip-card" darkInk={darkInk} />
+      <TooltipBubble slot={defaultSlot} slotKey="tooltip" darkInk={darkInk} />
     </div>,
     document.body
   );

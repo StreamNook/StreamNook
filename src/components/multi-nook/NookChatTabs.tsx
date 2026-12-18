@@ -13,10 +13,12 @@ import { ProviderLogo } from '../ProviderLogo';
 import { TabScroller } from '../ui/TabScroller';
 import { Tooltip } from '../ui/Tooltip';
 import { slotSevenTvId } from './slotSevenTvId';
+import { useT } from '../../i18n';
 
 const slotKey = (slot: MultiNookSlot) => makeKey(slot.provider ?? 'twitch', slot.channelLogin);
 
 export function NookChatTabs() {
+  const t = useT();
   const { slots, activeChatChannelId, isChatPinned, setActiveChatChannelId, toggleChatPinned } = usemultiNookStore(
     useShallow((s) => ({
       slots: s.slots,
@@ -40,12 +42,12 @@ export function NookChatTabs() {
   const active = activeChatSlot(slots, activeChatChannelId);
   const activeKey = active ? slotKey(active) : null;
   const mixed = new Set(slots.map((s) => s.provider ?? 'twitch')).size > 1;
-  const pinHint = isChatPinned ? 'Unpin chat: follow the focused stream' : 'Pin chat: stay here when focus moves';
+  const pinHint = isChatPinned ? t('nook-chat-tabs-unpin-hint') : t('nook-chat-tabs-pin-hint');
 
   return (
     <div
       role="group"
-      aria-label="MultiNook chats"
+      aria-label={t('nook-chat-tabs-group')}
       className="chrome-glaze chrome-glaze--flat chat-header-capsule chat-nook-tabs pointer-events-auto"
       onClick={(e) => e.stopPropagation()}
     >
@@ -56,7 +58,9 @@ export function NookChatTabs() {
             const isActive = key === activeKey;
             const name = slot.channelName || slot.channelLogin;
             const state = liveWord(live.byKey.get(key));
-            const label = state ? `${name}, ${state}` : name;
+            const stateText = state === 'Live' ? t('nook-chat-tabs-live') : state === 'Offline' ? t('nook-chat-tabs-offline') : null;
+            const label = stateText ? `${name}, ${stateText}` : name;
+            const described = stateText ? `${name} · ${stateText}` : name;
             return (
               <span
                 key={slot.id}
@@ -65,7 +69,7 @@ export function NookChatTabs() {
                 className={`chat-header-pill chat-nook-tab ${isActive ? 'is-active' : ''}`}
               >
                 <Tooltip
-                  content={`${isActive ? '' : 'Switch chat to '}${state ? `${name} · ${state}` : name}`}
+                  content={isActive ? described : t('nook-chat-tabs-switch-to', { name: described })}
                   side="bottom"
                 >
                   <button
@@ -93,7 +97,7 @@ export function NookChatTabs() {
                     <button
                       type="button"
                       onClick={toggleChatPinned}
-                      aria-label={isChatPinned ? 'Unpin chat' : 'Pin chat'}
+                      aria-label={isChatPinned ? t('nook-chat-tabs-unpin') : t('nook-chat-tabs-pin')}
                       aria-pressed={isChatPinned}
                       className="chat-nook-pin"
                     >

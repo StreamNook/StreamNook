@@ -12,6 +12,8 @@
 //! The booking logic is the pure [`Pace`] over injected `Instant`s; the free
 //! functions use one process-wide instance.
 
+use crate::services::i18n;
+use sn_i18n::FluentValue;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -40,12 +42,14 @@ impl PaceRefusal {
     /// The words Activity shows.
     pub fn text(&self) -> String {
         match self {
-            PaceRefusal::Duplicate => {
-                "The same message went out here in the last 30 seconds".to_string()
-            }
-            PaceRefusal::TooLong { wait_s } => {
-                format!("Kick's pace: the next free moment is {wait_s} seconds away")
-            }
+            PaceRefusal::Duplicate => i18n::t("rs-provider-pace-duplicate"),
+            PaceRefusal::TooLong { wait_s } => i18n::t_args(
+                "rs-provider-pace-too-long",
+                &[(
+                    "seconds",
+                    FluentValue::from(i64::try_from(*wait_s).unwrap_or(i64::MAX)),
+                )],
+            ),
         }
     }
 }

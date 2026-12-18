@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import { refreshAutomationStatus } from '../hooks/useAutomationStatus';
 import { automationsApi, type AutomationStatus, type ReminderChange, type ReminderConversion } from './automations';
 
-export const REMINDERS_OWN_SWITCHES = 'Reminders follow their own switches, not the status above.';
+export const REMINDERS_OWN_SWITCHES_KEY = 'reminder-rules-own-switches';
 
 interface WhatChangesState {
   byRule: Record<string, ReminderChange[]>;

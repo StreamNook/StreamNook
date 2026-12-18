@@ -11,6 +11,8 @@ import { useSnippetStore } from '../../stores/snippetStore';
 import { getBuiltInSnippets, type Snippet } from '../../utils/commandPaletteCopypastas';
 import { copyToClipboard } from '../../utils/commandPaletteSources';
 import { SettingsSection } from './_primitives';
+import { useT, type TranslateFn } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 
 const SNIPPET_CATEGORIES: Snippet['category'][] = [
   'Classic',
@@ -22,6 +24,21 @@ const SNIPPET_CATEGORIES: Snippet['category'][] = [
   'Meme',
   'Chat Commands',
 ];
+
+const SNIPPET_CATEGORY_KEYS: Record<Snippet['category'], string> = {
+  Classic: 'command-palette-settings-category-classic',
+  Hype: 'command-palette-settings-category-hype',
+  Reaction: 'command-palette-settings-category-reaction',
+  'F / RIP': 'command-palette-settings-category-f-rip',
+  'Forsen Lore': 'command-palette-settings-category-forsen-lore',
+  'Long Classic': 'command-palette-settings-category-long-classic',
+  Meme: 'command-palette-settings-category-meme',
+  'Chat Commands': 'command-palette-settings-category-chat-commands',
+};
+
+function categoryLabel(t: TranslateFn, category: Snippet['category']): string {
+  return t(SNIPPET_CATEGORY_KEYS[category]);
+}
 
 export default function CommandPaletteSettings({ embedded = false }: { embedded?: boolean } = {}) {
   return (
@@ -37,21 +54,20 @@ export default function CommandPaletteSettings({ embedded = false }: { embedded?
 function Hero({ embedded }: { embedded: boolean }) {
   const openCommandPalette = useAppStore((s) => s.openCommandPalette);
   const closeSettings = useAppStore((s) => s.closeSettings);
+  const t = useT();
   return (
     <div className="space-y-3">
       {embedded && (
         <div>
-          <h3 className="text-[14px] font-semibold text-textPrimary">Command Palette</h3>
+          <h3 className="text-[14px] font-semibold text-textPrimary">{t('command-palette-settings-title')}</h3>
           <p className="mt-0.5 text-[12px] text-textMuted">
-            The Ctrl+K quick-search panel, its sections, and your snippet library.
+            {t('command-palette-settings-subtitle')}
           </p>
         </div>
       )}
       <div className="rounded-xl border border-white/5 bg-gradient-to-br from-white/[0.04] to-white/[0.01] p-5">
         <p className="text-sm text-textSecondary leading-relaxed">
-          Press <Kbd>Ctrl</Kbd> + <Kbd>K</Kbd> anywhere in StreamNook (main app or any MultiChat popout) to bring
-          up a quick-search panel. Jump to settings, find streamers, copy a copypasta, and 30+ other actions
-          from one keystroke.
+          <Rich id="command-palette-settings-intro" tags={{ kbd: (c) => <Kbd>{c}</Kbd> }} />
         </p>
         <button
           type="button"
@@ -61,7 +77,7 @@ function Hero({ embedded }: { embedded: boolean }) {
           }}
           className="mt-4 inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-accent-hover"
         >
-          Try it now{' '}
+          {t('command-palette-settings-try-it-now')}{' '}
           <kbd
             className="rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold"
             style={{ background: 'rgba(0, 0, 0, 0.16)', color: 'inherit' }}
@@ -75,19 +91,20 @@ function Hero({ embedded }: { embedded: boolean }) {
 }
 
 function KeyboardShortcuts({ embedded }: { embedded: boolean }) {
+  const t = useT();
   return (
     <SettingsSection
       id="settings-section-keyboard"
       label="Keyboard Shortcuts"
-      shownLabel={embedded ? 'Palette Shortcuts' : undefined}
+      shownLabel={embedded ? t('command-palette-settings-palette-shortcuts') : undefined}
     >
-      <ShortcutRow chord={['Ctrl', 'K']} desc="Open or close the command palette (also Cmd+K on macOS)" />
-      <ShortcutRow chord={['↑']} desc="Move selection up" />
-      <ShortcutRow chord={['↓']} desc="Move selection down" />
-      <ShortcutRow chord={['Enter']} desc="Execute the selected row" />
-      <ShortcutRow chord={['Esc']} desc="Close the palette" />
-      <ShortcutRow chord={['Home']} desc="Jump to the first result" />
-      <ShortcutRow chord={['End']} desc="Jump to the last result" />
+      <ShortcutRow chord={['Ctrl', 'K']} desc={t('command-palette-settings-shortcut-toggle')} />
+      <ShortcutRow chord={['↑']} desc={t('command-palette-settings-shortcut-up')} />
+      <ShortcutRow chord={['↓']} desc={t('command-palette-settings-shortcut-down')} />
+      <ShortcutRow chord={['Enter']} desc={t('command-palette-settings-shortcut-run')} />
+      <ShortcutRow chord={['Esc']} desc={t('command-palette-settings-shortcut-close')} />
+      <ShortcutRow chord={['Home']} desc={t('command-palette-settings-shortcut-first')} />
+      <ShortcutRow chord={['End']} desc={t('command-palette-settings-shortcut-last')} />
     </SettingsSection>
   );
 }
@@ -109,19 +126,20 @@ function ShortcutRow({ chord, desc }: { chord: string[]; desc: string }) {
 }
 
 function SectionsWalkthrough() {
+  const t = useT();
   return (
     <SettingsSection label="Palette Sections" bare>
       <div className="grid gap-2">
-        <SectionRow name="Quick Actions" desc="Verbs that always apply: open Drops/Badges/Whispers, surprise-me, refresh follows, sleep timers, feedback links." />
-        <SectionRow name="Current Stream" desc="Only useful while watching a stream: pop chat out, theatre mode, restart/stop, follow/unfollow, view drops for this game, browse other streams of this game." />
-        <SectionRow name="Share" desc="Copy stream URL, markdown link, share text, embed iframe; open VODs / Clips / Schedule / About on twitch.tv." />
-        <SectionRow name="Settings" desc="Every settings tab and section is searchable. Type 'ad block' to land on the ad blocking panel under Integrations." />
-        <SectionRow name="Categories" desc="Type a game name. Each match expands to Browse {Game} and View drops for {Game}." />
-        <SectionRow name="Followed Channels" desc="Live snapshot of your following list. Selecting starts watching." />
-        <SectionRow name="Recent Chatters" desc="People who've spoken in the current chat. Selecting opens whispers with them." />
-        <SectionRow name="Streamers" desc="Live and offline Twitch channels matching what you typed. Results appear once you have typed 2 or more characters." />
-        <SectionRow name="Snippets" desc="Copypastas + Twitch slash-command snippets. Selecting copies the body to your clipboard. Star to favorite; set an alias for instant matching." />
-        <SectionRow name="Recent" desc="Your last 6 picks, surfaced when the palette is empty." />
+        <SectionRow name={t('palette-section-quick-actions')} desc={t('command-palette-settings-section-quick-actions-desc')} />
+        <SectionRow name={t('palette-section-current-stream')} desc={t('command-palette-settings-section-current-stream-desc')} />
+        <SectionRow name={t('palette-section-share')} desc={t('command-palette-settings-section-share-desc')} />
+        <SectionRow name={t('palette-section-settings')} desc={t('command-palette-settings-section-settings-desc')} />
+        <SectionRow name={t('palette-section-categories')} desc={t('command-palette-settings-section-categories-desc')} />
+        <SectionRow name={t('palette-section-followed-channels')} desc={t('command-palette-settings-section-followed-desc')} />
+        <SectionRow name={t('palette-section-recent-chatters')} desc={t('command-palette-settings-section-chatters-desc')} />
+        <SectionRow name={t('palette-section-streamers')} desc={t('command-palette-settings-section-streamers-desc')} />
+        <SectionRow name={t('palette-section-snippets')} desc={t('command-palette-settings-section-snippets-desc')} />
+        <SectionRow name={t('palette-section-recent')} desc={t('command-palette-settings-section-recent-desc')} />
       </div>
     </SettingsSection>
   );
@@ -143,6 +161,7 @@ function SnippetManager() {
   const toggleFavorite = useSnippetStore((s) => s.toggleFavorite);
   const setAlias = useSnippetStore((s) => s.setAlias);
   const removeCustomSnippet = useSnippetStore((s) => s.removeCustomSnippet);
+  const t = useT();
 
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<Snippet['category'] | 'All' | 'Favorites'>('All');
@@ -150,8 +169,8 @@ function SnippetManager() {
   const [showAddForm, setShowAddForm] = useState(false);
 
   const allSnippets = useMemo<Snippet[]>(
-    () => [...getBuiltInSnippets(), ...customSnippets],
-    [customSnippets],
+    () => [...getBuiltInSnippets(t), ...customSnippets],
+    [customSnippets, t],
   );
 
   const filtered = useMemo(() => {
@@ -176,9 +195,9 @@ function SnippetManager() {
     <section id="settings-section-snippets">
       <div className="flex items-center justify-between gap-3 mb-3">
         <div>
-          <h3 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary">Snippet Manager</h3>
+          <h3 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary">{t('command-palette-settings-snippet-manager')}</h3>
           <p className="text-xs text-textSecondary mt-0.5">
-            Star the snippets you use most, bind aliases for instant matching, and add your own.
+            {t('command-palette-settings-snippet-manager-desc')}
           </p>
         </div>
         <button
@@ -186,7 +205,7 @@ function SnippetManager() {
           onClick={() => setShowAddForm((v) => !v)}
           className="inline-flex items-center gap-2 rounded-lg bg-accent/15 hover:bg-accent/25 border border-transparent px-3 py-2 text-sm font-semibold text-accent transition-colors"
         >
-          <Plus size={14} /> {showAddForm ? 'Hide form' : 'Add custom'}
+          <Plus size={14} /> {showAddForm ? t('command-palette-settings-hide-form') : t('command-palette-settings-add-custom')}
         </button>
       </div>
 
@@ -197,24 +216,30 @@ function SnippetManager() {
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search snippets…"
-          aria-label="Search snippets"
+          placeholder={t('command-palette-settings-search-snippets-placeholder')}
+          aria-label={t('command-palette-settings-search-snippets')}
           className="flex-1 min-w-[200px] rounded-md border border-white/10 bg-black/30 px-3 py-1.5 text-sm text-textPrimary placeholder:text-textMuted focus:border-accent/60 focus:outline-none"
         />
-        <CategoryPill label="All" active={categoryFilter === 'All'} onClick={() => setCategoryFilter('All')} />
-        <CategoryPill label="★ Favorites" active={categoryFilter === 'Favorites'} onClick={() => setCategoryFilter('Favorites')} />
+        <CategoryPill label={t('common-all')} active={categoryFilter === 'All'} onClick={() => setCategoryFilter('All')} />
+        <CategoryPill label={t('command-palette-settings-filter-favorites')} active={categoryFilter === 'Favorites'} onClick={() => setCategoryFilter('Favorites')} />
         {SNIPPET_CATEGORIES.map((c) => (
-          <CategoryPill key={c} label={c} active={categoryFilter === c} onClick={() => setCategoryFilter(c)} />
+          <CategoryPill key={c} label={categoryLabel(t, c)} active={categoryFilter === c} onClick={() => setCategoryFilter(c)} />
         ))}
       </div>
 
       <div className="text-[11px] text-textMuted mb-2">
-        {filtered.length} of {allSnippets.length} · {favoriteIds.size} favorited · {aliases.size} aliased · {customSnippets.length} custom
+        {t('command-palette-settings-counts', {
+          shown: filtered.length,
+          total: allSnippets.length,
+          favorites: favoriteIds.size,
+          aliased: aliases.size,
+          custom: customSnippets.length,
+        })}
       </div>
 
       <div className="rounded-lg border border-white/5 hairline-y max-h-[420px] overflow-y-auto scrollbar-thin">
         {filtered.length === 0 ? (
-          <div className="px-4 py-10 text-center text-sm text-textMuted">No snippets match your filters.</div>
+          <div className="px-4 py-10 text-center text-sm text-textMuted">{t('command-palette-settings-no-match')}</div>
         ) : (
           filtered.map((s) => (
             <SnippetRow
@@ -279,6 +304,7 @@ function SnippetRow({
   onRemove,
 }: SnippetRowProps) {
   const updateCustomSnippet = useSnippetStore((s) => s.updateCustomSnippet);
+  const t = useT();
   const [aliasDraft, setAliasDraft] = useState(alias ?? '');
   const [contentDraft, setContentDraft] = useState(snippet.content);
   const [titleDraft, setTitleDraft] = useState(snippet.title);
@@ -289,7 +315,7 @@ function SnippetRow({
         <button
           type="button"
           onClick={onToggleFavorite}
-          aria-label={isFavorite ? 'Unfavorite' : 'Favorite'}
+          aria-label={isFavorite ? t('command-palette-settings-unfavorite') : t('common-favorite')}
           className={`mt-0.5 p-1 rounded transition-colors ${
             isFavorite ? 'text-amber-400 hover:text-amber-300' : 'text-textMuted hover:text-textPrimary'
           }`}
@@ -303,7 +329,7 @@ function SnippetRow({
             <CategoryBadge category={snippet.category} />
             {isCustom && (
               <span className="rounded bg-violet-400/15 text-violet-300 px-1.5 py-0.5 text-[10px] uppercase tracking-wide font-semibold">
-                Custom
+                {t('common-custom')}
               </span>
             )}
           </div>
@@ -311,20 +337,20 @@ function SnippetRow({
           {isEditing && isCustom ? (
             <div className="space-y-2 mt-2">
               <label className="block">
-                <span className="mb-1 block text-[11px] text-textMuted">Title</span>
+                <span className="mb-1 block text-[11px] text-textMuted">{t('command-palette-settings-field-title')}</span>
                 <input
                   value={titleDraft}
                   onChange={(e) => setTitleDraft(e.target.value)}
-                  placeholder="Title"
+                  placeholder={t('command-palette-settings-field-title')}
                   className="w-full rounded-md border border-white/10 bg-black/30 px-2.5 py-1.5 text-sm text-textPrimary"
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-[11px] text-textMuted">Content</span>
+                <span className="mb-1 block text-[11px] text-textMuted">{t('command-palette-settings-field-content')}</span>
                 <textarea
                   value={contentDraft}
                   onChange={(e) => setContentDraft(e.target.value)}
-                  placeholder="Content"
+                  placeholder={t('command-palette-settings-field-content')}
                   rows={3}
                   className="w-full rounded-md border border-white/10 bg-black/30 px-2.5 py-1.5 text-sm text-textPrimary font-mono"
                 />
@@ -337,7 +363,7 @@ function SnippetRow({
           )}
 
           <div className="mt-2 flex items-center gap-2 flex-wrap">
-            <label className="text-[11px] text-textMuted">Alias:</label>
+            <label className="text-[11px] text-textMuted">{t('command-palette-settings-alias')}</label>
             <input
               type="text"
               value={aliasDraft}
@@ -350,11 +376,11 @@ function SnippetRow({
                   (e.target as HTMLInputElement).blur();
                 }
               }}
-              placeholder="(none)"
+              placeholder={t('command-palette-settings-alias-none')}
               className="rounded border border-white/10 bg-black/30 px-2 py-0.5 text-[12px] text-textPrimary font-mono w-32 focus:border-accent/60 focus:outline-none"
             />
             <span className="text-[10px] text-textMuted">
-              {alias ? `Typing "${alias}" in the palette boosts this snippet to the top.` : 'Bind a typed shortcut.'}
+              {alias ? t('command-palette-settings-alias-boost', { alias }) : t('command-palette-settings-alias-bind')}
             </span>
           </div>
         </div>
@@ -362,8 +388,8 @@ function SnippetRow({
         <div className="flex items-center gap-1 flex-shrink-0">
           <button
             type="button"
-            onClick={() => copyToClipboard(snippet.content, `Copied "${snippet.title}"`)}
-            aria-label="Copy"
+            onClick={() => copyToClipboard(snippet.content, t('command-palette-settings-copied', { title: snippet.title }))}
+            aria-label={t('common-copy')}
             className="p-1.5 rounded text-textMuted hover:text-textPrimary hover:bg-white/[0.06] transition-colors"
           >
             <Copy size={14} />
@@ -378,7 +404,7 @@ function SnippetRow({
                       updateCustomSnippet(snippet.id, { title: titleDraft, content: contentDraft });
                       onStopEdit();
                     }}
-                    aria-label="Save"
+                    aria-label={t('common-save')}
                     className="p-1.5 rounded text-emerald-400 hover:text-emerald-300 hover:bg-white/[0.06] transition-colors"
                   >
                     <Save size={14} />
@@ -386,7 +412,7 @@ function SnippetRow({
                   <button
                     type="button"
                     onClick={onStopEdit}
-                    aria-label="Cancel"
+                    aria-label={t('common-cancel')}
                     className="p-1.5 rounded text-textMuted hover:text-textPrimary hover:bg-white/[0.06] transition-colors"
                   >
                     <XIcon size={14} />
@@ -396,7 +422,7 @@ function SnippetRow({
                 <button
                   type="button"
                   onClick={onStartEdit}
-                  aria-label="Edit"
+                  aria-label={t('common-edit')}
                   className="p-1.5 rounded text-textMuted hover:text-textPrimary hover:bg-white/[0.06] transition-colors"
                 >
                   <Pencil size={14} />
@@ -405,9 +431,9 @@ function SnippetRow({
               <button
                 type="button"
                 onClick={() => {
-                  if (confirm(`Delete "${snippet.title}"?`)) onRemove();
+                  if (confirm(t('command-palette-settings-delete-confirm', { title: snippet.title }))) onRemove();
                 }}
-                aria-label="Delete"
+                aria-label={t('common-delete')}
                 className="p-1.5 rounded text-rose-400 hover:text-rose-300 hover:bg-white/[0.06] transition-colors"
               >
                 <Trash2 size={14} />
@@ -421,9 +447,10 @@ function SnippetRow({
 }
 
 function CategoryBadge({ category }: { category: Snippet['category'] }) {
+  const t = useT();
   return (
     <span className="rounded bg-white/[0.06] text-textSecondary px-1.5 py-0.5 text-[10px] uppercase tracking-wide font-semibold">
-      {category}
+      {categoryLabel(t, category)}
     </span>
   );
 }
@@ -431,6 +458,7 @@ function CategoryBadge({ category }: { category: Snippet['category'] }) {
 function AddCustomForm({ onDone }: { onDone: () => void }) {
   const addCustomSnippet = useSnippetStore((s) => s.addCustomSnippet);
   const setAlias = useSnippetStore((s) => s.setAlias);
+  const t = useT();
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [category, setCategory] = useState<Snippet['category']>('Meme');
@@ -438,12 +466,12 @@ function AddCustomForm({ onDone }: { onDone: () => void }) {
 
   const submit = () => {
     if (!title.trim() || !content.trim()) {
-      useAppStore.getState().addToast('Title and content are required', 'warning');
+      useAppStore.getState().addToast(t('command-palette-settings-required'), 'warning');
       return;
     }
     const id = addCustomSnippet({ title, category, content });
     if (alias.trim()) setAlias(id, alias.trim());
-    useAppStore.getState().addToast(`Added "${title}"`, 'success');
+    useAppStore.getState().addToast(t('command-palette-settings-added', { title }), 'success');
     setTitle('');
     setContent('');
     setAliasInput('');
@@ -455,48 +483,48 @@ function AddCustomForm({ onDone }: { onDone: () => void }) {
     <div className="mb-4 rounded-lg border border-accent/30 bg-accent/[0.04] p-4 space-y-3">
       <div className="flex items-center gap-2">
         <Plus size={14} className="text-accent" />
-        <h4 className="text-sm font-semibold text-textPrimary">New custom snippet</h4>
+        <h4 className="text-sm font-semibold text-textPrimary">{t('command-palette-settings-new-snippet')}</h4>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex flex-col">
-          <span className="mb-1 block text-xs text-textMuted">Title</span>
+          <span className="mb-1 block text-xs text-textMuted">{t('command-palette-settings-field-title')}</span>
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Shown in the palette"
+            placeholder={t('command-palette-settings-title-placeholder')}
             className="rounded-md border border-white/10 bg-black/30 px-3 py-1.5 text-sm text-textPrimary"
           />
         </label>
         <div>
-          <span className="mb-1 block text-xs text-textMuted">Category</span>
+          <span className="mb-1 block text-xs text-textMuted">{t('command-palette-settings-field-category')}</span>
           <Dropdown
             value={category}
             onChange={setCategory}
             className="w-full"
-            ariaLabel="Snippet category"
-            options={SNIPPET_CATEGORIES.map((c) => ({ value: c as Snippet['category'], label: String(c) }))}
+            ariaLabel={t('command-palette-settings-category-aria')}
+            options={SNIPPET_CATEGORIES.map((c) => ({ value: c as Snippet['category'], label: categoryLabel(t, c) }))}
           />
         </div>
       </div>
       <label className="block">
-        <span className="mb-1 block text-xs text-textMuted">Content</span>
+        <span className="mb-1 block text-xs text-textMuted">{t('command-palette-settings-field-content')}</span>
         <textarea
           value={content}
           onChange={(e) => setContent(e.target.value)}
-          placeholder="What gets copied to your clipboard when you pick this snippet"
+          placeholder={t('command-palette-settings-content-placeholder')}
           rows={4}
           className="w-full rounded-md border border-white/10 bg-black/30 px-3 py-2 text-sm text-textPrimary font-mono"
         />
       </label>
       <div className="flex items-center gap-2">
-        <label className="text-xs text-textMuted">Alias (optional):</label>
+        <label className="text-xs text-textMuted">{t('command-palette-settings-alias-optional')}</label>
         <input
           value={alias}
           onChange={(e) => setAliasInput(e.target.value)}
-          placeholder="e.g. greet"
+          placeholder={t('command-palette-settings-alias-example')}
           className="rounded-md border border-white/10 bg-black/30 px-3 py-1 text-xs text-textPrimary font-mono w-32"
         />
-        <span className="text-[10px] text-textMuted">Type this in the palette to instantly match this snippet.</span>
+        <span className="text-[10px] text-textMuted">{t('command-palette-settings-alias-hint')}</span>
       </div>
       <div className="flex justify-end gap-2">
         <button
@@ -504,14 +532,14 @@ function AddCustomForm({ onDone }: { onDone: () => void }) {
           onClick={onDone}
           className="rounded-md px-3 py-1.5 text-sm text-textSecondary hover:text-textPrimary"
         >
-          Cancel
+          {t('common-cancel')}
         </button>
         <button
           type="button"
           onClick={submit}
           className="rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-background hover:bg-accent-hover transition-colors"
         >
-          Add snippet
+          {t('command-palette-settings-add-snippet')}
         </button>
       </div>
     </div>

@@ -22,6 +22,7 @@ import chatleeLogo from '../assets/chatlee-logo.png';
 import { Logger } from '../utils/logger';
 import { openBadgeSpotlight } from '../stores/badgeSpotlightStore';
 import { thirdPartyBadgeRef } from '../utils/badgeSpotlight';
+import { useT } from '../i18n';
 
 export type ChatClientProvider =
   | 'ffz'
@@ -55,7 +56,7 @@ interface ProviderMeta {
   key: Exclude<ChatClientProvider, 'bttv'>;
   label: string;
   /** One line under the name: who gets these and from where. */
-  blurb: string;
+  blurbKey: string;
   homepage: string;
   logo: string;
 }
@@ -66,84 +67,84 @@ const PROVIDERS: ProviderMeta[] = [
   {
     key: 'chatterino',
     label: 'Chatterino',
-    blurb: 'Developers, contributors and supporters of the Chatterino desktop client.',
+    blurbKey: 'chat-clients-gallery-blurb-chatterino',
     homepage: 'https://chatterino.com/',
     logo: chatterinoLogo,
   },
   {
     key: 'homies',
     label: 'Homies',
-    blurb: 'The Chatterino Homies fork: its developers, founders and supporters.',
+    blurbKey: 'chat-clients-gallery-blurb-homies',
     homepage: 'https://chatterinohomies.com/',
     logo: homiesLogo,
   },
   {
     key: 'moltorino',
     label: 'Moltorino',
-    blurb: 'Supporter tiers from the Moltorino fork of Chatterino.',
+    blurbKey: 'chat-clients-gallery-blurb-moltorino',
     homepage: 'https://moltorino.com/',
     logo: moltorinoLogo,
   },
   {
     key: 'limerino',
     label: 'Limerino',
-    blurb: 'A native Twitch chat app for iPhone.',
+    blurbKey: 'chat-clients-gallery-blurb-limerino',
     homepage: 'https://limerino.com/',
     logo: limerinoLogo,
   },
   {
     key: 'jilchat',
     label: 'JilChat',
-    blurb: 'A Twitch chat app for iPhone, and a Chatterino fork.',
+    blurbKey: 'chat-clients-gallery-blurb-jilchat',
     homepage: 'https://jil.chat/',
     logo: jilchatLogo,
   },
   {
     key: 'bchat',
     label: 'bChat',
-    blurb: 'Admins and supporters of the bChat stream chat overlay.',
+    blurbKey: 'chat-clients-gallery-blurb-bchat',
     homepage: 'https://bchat.itsbr0dyy.dev/',
     logo: bchatLogo,
   },
   {
     key: 'ffz',
     label: 'FrankerFaceZ',
-    blurb: 'FrankerFaceZ developer, supporter and bot badges.',
+    blurbKey: 'chat-clients-gallery-blurb-ffz',
     homepage: 'https://www.frankerfacez.com/badges',
     logo: ffzLogo,
   },
   {
     key: 'dankchat',
     label: 'DankChat',
-    blurb: 'Badges from the DankChat Android client.',
+    blurbKey: 'chat-clients-gallery-blurb-dankchat',
     homepage: 'https://github.com/flex3r/DankChat',
     logo: dankchatLogo,
   },
   {
     key: 'chatsen',
     label: 'Chatsen',
-    blurb: 'Patreon tiers from the Chatsen mobile client.',
+    blurbKey: 'chat-clients-gallery-blurb-chatsen',
     homepage: 'https://chatsen.app',
     logo: chatsenLogo,
   },
   {
     key: 'chatty',
     label: 'Chatty',
-    blurb: 'Chatty supporter colours, plus the FrankerFaceZ badges it re-hosts.',
+    blurbKey: 'chat-clients-gallery-blurb-chatty',
     homepage: 'https://chatty.github.io',
     logo: chattyLogo,
   },
   {
     key: 'badgehq',
     label: 'BadgeHQ',
-    blurb: 'Supporter, seasonal and community badges from BadgeHQ.',
+    blurbKey: 'chat-clients-gallery-blurb-badgehq',
     homepage: 'https://www.badgehq.xyz',
     logo: badgehqLogo,
   },
   {
     key: 'chatlee',
     label: 'Chatlee',
-    blurb: 'Supporter and event badges from the Chatlee client.',
+    blurbKey: 'chat-clients-gallery-blurb-chatlee',
     homepage: 'https://chatlee.lol',
     logo: chatleeLogo,
   },
@@ -176,6 +177,7 @@ function ProviderMark({ meta }: { meta: ProviderMeta }) {
 }
 
 function BadgeTile({ badge }: { badge: ChatClientBadge }) {
+  const t = useT();
   const sources = [badge.image_4x, badge.image_2x, badge.image_1x].filter(
     (url, idx, arr): url is string => Boolean(url) && arr.indexOf(url) === idx,
   );
@@ -183,13 +185,13 @@ function BadgeTile({ badge }: { badge: ChatClientBadge }) {
   const currentSrc = sources[srcIndex];
   const holders =
     badge.user_count > 0
-      ? `${badge.user_count.toLocaleString()} holder${badge.user_count === 1 ? '' : 's'}`
+      ? t('badge-spotlight-holders', { count: badge.user_count })
       : null;
   return (
     <Tooltip
       content={
         <div className="text-center">
-          <div className="font-semibold">{badge.title}{badge.owned ? ' · Yours' : ''}</div>
+          <div className="font-semibold">{badge.title}{badge.owned ? ` · ${t('chat-clients-gallery-yours')}` : ''}</div>
           {holders && <div className="mt-0.5 text-[11px] text-textSecondary">{holders}</div>}
         </div>
       }
@@ -241,6 +243,7 @@ function BadgeTile({ badge }: { badge: ChatClientBadge }) {
 }
 
 function ProviderSection({ meta, badges }: { meta: ProviderMeta; badges: ChatClientBadge[] }) {
+  const t = useT();
   const owned = badges.filter((b) => b.owned).length;
   return (
     <section className="glass-panel p-4">
@@ -250,22 +253,22 @@ function ProviderSection({ meta, badges }: { meta: ProviderMeta; badges: ChatCli
           <div className="flex items-baseline gap-2">
             <h3 className="text-sm font-semibold text-textPrimary">{meta.label}</h3>
             <span className="text-[11px] tabular-nums text-textMuted">
-              {badges.length} badge{badges.length === 1 ? '' : 's'}
+              {t('chat-clients-gallery-badge-count', { count: badges.length })}
             </span>
           </div>
-          <p className="truncate text-xs text-textSecondary">{meta.blurb}</p>
+          <p className="truncate text-xs text-textSecondary">{t(meta.blurbKey)}</p>
         </div>
         {owned > 0 && (
           <span className="glass-badge flex flex-shrink-0 items-center gap-1 px-2 py-1 text-[11px] tabular-nums text-accent">
             <Check size={12} />
-            {owned} yours
+            {t('chat-clients-gallery-owned-count', { count: owned })}
           </span>
         )}
-        <Tooltip content={`Open ${meta.label}`} side="top">
+        <Tooltip content={t('chat-clients-gallery-open', { name: meta.label })} side="top">
           <button
             onClick={() => openExternal(meta.homepage)}
             className="glass-button flex h-8 w-8 flex-shrink-0 items-center justify-center text-textSecondary hover:text-textPrimary"
-            aria-label={`Open ${meta.label}`}
+            aria-label={t('chat-clients-gallery-open', { name: meta.label })}
           >
             <ExternalLink size={14} />
           </button>
@@ -281,12 +284,13 @@ function ProviderSection({ meta, badges }: { meta: ProviderMeta; badges: ChatCli
 }
 
 export function ChatClientsGallery({ badges, query, loading, error, onRetry }: ChatClientsGalleryProps) {
+  const t = useT();
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center">
         <div className="text-center">
           <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-b-2 border-accent" />
-          <p className="text-textSecondary">Loading chat-client badges...</p>
+          <p className="text-textSecondary">{t('chat-clients-gallery-loading')}</p>
         </div>
       </div>
     );
@@ -298,7 +302,7 @@ export function ChatClientsGallery({ badges, query, loading, error, onRetry }: C
         <div className="text-center">
           <p className="mb-4 text-red-400">{error}</p>
           <button onClick={onRetry} className="glass-button px-4 py-2 text-accent">
-            Retry
+            {t('common-retry')}
           </button>
         </div>
       </div>
@@ -316,7 +320,7 @@ export function ChatClientsGallery({ badges, query, loading, error, onRetry }: C
     return (
       <div className="flex h-full items-center justify-center">
         <p className="text-textSecondary">
-          {q ? `No chat-client badges match "${query.trim()}"` : 'No chat-client badges found'}
+          {q ? t('chat-clients-gallery-no-match', { query: query.trim() }) : t('chat-clients-gallery-none')}
         </p>
       </div>
     );
@@ -325,8 +329,7 @@ export function ChatClientsGallery({ badges, query, loading, error, onRetry }: C
   return (
     <div className="mx-auto max-w-5xl space-y-4">
       <p className="px-1 text-xs text-textMuted">
-        Badges other chat clients award their developers and supporters. When a holder chats, the
-        badge shows beside their name in StreamNook.
+        {t('chat-clients-gallery-intro')}
       </p>
       {sections.map(({ meta, badges: shown }) => (
         <ProviderSection key={meta.key} meta={meta} badges={shown} />

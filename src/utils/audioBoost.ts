@@ -18,6 +18,7 @@
 // it unmounts. A shared context kept every player the app ever built alive,
 // with its whole DOM subtree, for the rest of the session.
 
+import { t as translate, type TranslateFn } from '../i18n';
 import { Logger } from './logger';
 import { IS_MAC } from './platform';
 import type { AudioBoostSettings } from '../types';
@@ -40,8 +41,7 @@ import { DEFAULT_AUDIO_BOOST } from '../types';
  */
 export const AUDIO_GRAPH_SUPPORTED = !IS_MAC;
 
-export const AUDIO_GRAPH_REFUSAL =
-  "Not available on macOS: the system's video engine won't share stream audio with the app.";
+export const AUDIO_GRAPH_REFUSAL_KEY = 'audio-boost-macos-refusal';
 
 interface MediaGraph {
   ctx: AudioContext;
@@ -283,7 +283,7 @@ export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> 
 /** How long a capture waits for the audio context to wake, and then for its
  *  tap to load, before it gives up. */
 export const CAPTURE_START_MS = 3000;
-export const CAPTURE_FAILED = 'Could not capture the stream audio.';
+export const CAPTURE_FAILED_KEY = 'audio-boost-capture-failed';
 const ABORTED = Symbol('aborted');
 const TIMED_OUT = Symbol('timed out');
 
@@ -371,7 +371,7 @@ export async function captureStreamSamples(
     if (woke === ABORTED) return null;
     if (woke === TIMED_OUT) {
       Logger.warn('[AudioBoost] the audio context did not wake for the capture');
-      throw new Error(CAPTURE_FAILED);
+      throw new Error(translate(CAPTURE_FAILED_KEY));
     }
   }
   if (signal?.aborted) return null;
@@ -388,7 +388,7 @@ export async function captureStreamSamples(
   if (loaded === TIMED_OUT) {
     captureWorkletReady.delete(ctx);
     Logger.warn('[AudioBoost] the capture worklet did not load');
-    throw new Error(CAPTURE_FAILED);
+    throw new Error(translate(CAPTURE_FAILED_KEY));
   }
   if (signal?.aborted) return null;
 
@@ -452,102 +452,91 @@ export interface AudioBoostFaderDef {
   apply: (v: number) => Partial<AudioBoostSettings>;
 }
 
-export const audioBoostFaderDefs = (b: AudioBoostSettings): AudioBoostFaderDef[] => [
+export const audioBoostFaderDefs = (b: AudioBoostSettings, t: TranslateFn): AudioBoostFaderDef[] => [
   {
     key: 'gain',
-    label: 'Boost',
+    label: t('audio-boost-gain-label'),
     value: b.gain,
     display: `${Math.round(b.gain * 100)}%`,
     min: 1,
     max: 3,
     step: 0.05,
-    hint: 'How much louder to make the stream after compression. 100% is no extra boost; higher is louder.',
+    hint: t('audio-boost-gain-hint'),
     apply: (v) => ({ gain: v }),
   },
   {
     key: 'threshold',
-    label: 'Threshold',
+    label: t('audio-boost-threshold-label'),
     value: b.threshold,
     display: `${Math.round(b.threshold)} dB`,
     min: -100,
     max: 0,
     step: 1,
-    hint: 'The level where compression kicks in. Lower catches more of the audio.',
+    hint: t('audio-boost-threshold-hint'),
     apply: (v) => ({ threshold: v }),
   },
   {
     key: 'ratio',
-    label: 'Ratio',
+    label: t('audio-boost-ratio-label'),
     value: b.ratio,
     display: `${b.ratio.toFixed(1)}:1`,
     min: 1,
     max: 20,
     step: 0.5,
-    hint: 'How hard to compress once over the threshold. Higher is more aggressive leveling.',
+    hint: t('audio-boost-ratio-hint'),
     apply: (v) => ({ ratio: v }),
   },
   {
     key: 'knee',
-    label: 'Knee',
+    label: t('audio-boost-knee-label'),
     value: b.knee,
     display: `${Math.round(b.knee)} dB`,
     min: 0,
     max: 40,
     step: 1,
-    hint: 'How gradually compression eases in around the threshold. Higher is smoother.',
+    hint: t('audio-boost-knee-hint'),
     apply: (v) => ({ knee: v }),
   },
   {
     key: 'attack',
-    label: 'Attack',
+    label: t('audio-boost-attack-label'),
     value: Math.round(b.attack * 1000),
     display: `${Math.round(b.attack * 1000)} ms`,
     min: 0,
     max: 200,
     step: 1,
-    hint: 'How quickly it clamps down on a sudden loud sound.',
+    hint: t('audio-boost-attack-hint'),
     apply: (v) => ({ attack: v / 1000 }),
   },
   {
     key: 'release',
-    label: 'Release',
+    label: t('audio-boost-release-label'),
     value: Math.round(b.release * 1000),
     display: `${Math.round(b.release * 1000)} ms`,
     min: 0,
     max: 1000,
     step: 10,
-    hint: 'How quickly it eases back off once things get quieter.',
+    hint: t('audio-boost-release-hint'),
     apply: (v) => ({ release: v / 1000 }),
   },
 ];
 
-export const AUDIO_BOOST_BUTTON_HTML = `
+const AUDIO_BOOST_HTML_HEAD = `
   <svg class="plyr__icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2"></path>
   </svg>
-  <span class="plyr__tooltip" role="tooltip">Audio Boost</span>
-`;
+  <span class="plyr__tooltip" role="tooltip">`;
+const AUDIO_BOOST_HTML_TAIL = '</span>\n';
 
-export function paintAudioBoostButton(btn: Element | null, on: boolean): void {
+export const audioBoostButtonHtml = (t: TranslateFn): string =>
+  `${AUDIO_BOOST_HTML_HEAD}${t('audio-boost-title')}${AUDIO_BOOST_HTML_TAIL}`;
+
+export function paintAudioBoostButton(btn: Element | null, on: boolean, t: TranslateFn): void {
   if (!btn) return;
   const tip = btn.querySelector('.plyr__tooltip');
-
-  // Shown but inert where the audio graph cannot run, the same way the overlay
-  // buttons refuse a platform they cannot serve. A control that simply vanishes
-  // reads as a missing feature; a dimmed one with the reason reads as a limit.
-  if (!AUDIO_GRAPH_SUPPORTED) {
-    btn.classList.remove('is-active');
-    btn.setAttribute('aria-pressed', 'false');
-    btn.setAttribute('aria-disabled', 'true');
-    (btn as HTMLElement).style.opacity = '0.4';
-    (btn as HTMLElement).style.cursor = 'var(--sn-cursor-default, default)';
-    if (tip) tip.textContent = 'Audio Boost: unavailable on macOS';
-    return;
-  }
-
   btn.classList.toggle('is-active', on);
   btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-  if (tip) tip.textContent = on ? 'Audio Boost: On' : 'Audio Boost: Off';
+  if (tip) tip.textContent = on ? t('audio-boost-tooltip-on') : t('audio-boost-tooltip-off');
 }
 
 export const audioBoostResetPatch = (): Partial<AudioBoostSettings> => ({

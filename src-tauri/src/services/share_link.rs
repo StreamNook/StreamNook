@@ -151,15 +151,33 @@ pub fn parse(url: &url::Url) -> Option<WatchLink> {
             }
         }
         "https" | "http" => {
-            let host = url.host_str().unwrap_or("");
-            if host != "streamnook.app" && host != "www.streamnook.app" {
-                return None;
+            let host = url.host_str().unwrap_or("").to_ascii_lowercase();
+            match host.as_str() {
+                "streamnook.app" | "www.streamnook.app" => {
+                    let mut path = path.into_iter();
+                    if path.next().as_deref() != Some("w") {
+                        return None;
+                    }
+                    path.collect()
+                }
+                // Direct Twitch channel URLs opened via Android "Open with" (SN-872).
+                "twitch.tv" | "www.twitch.tv" | "m.twitch.tv" => {
+                    let channel = path.first()?.trim();
+                    if channel.is_empty() || is_reserved_twitch_segment(channel) {
+                        return None;
+                    }
+                    // Skip sub-pages like /<channel>/clip/... or /<channel>/videos/...
+                    // where the user is opening a specific clip/VOD rather than a channel.
+                    if path.len() > 1 {
+                        return None;
+                    }
+                    return Some(WatchLink {
+                        provider: "twitch",
+                        channel: clean_channel("twitch", channel)?,
+                    });
+                }
+                _ => return None,
             }
-            let mut path = path.into_iter();
-            if path.next().as_deref() != Some("w") {
-                return None;
-            }
-            path.collect()
         }
         _ => return None,
     };
@@ -172,6 +190,42 @@ pub fn parse(url: &url::Url) -> Option<WatchLink> {
         provider,
         channel: clean_channel(provider, raw)?,
     })
+}
+
+fn is_reserved_twitch_segment(seg: &str) -> bool {
+    matches!(
+        seg.to_ascii_lowercase().as_str(),
+        "directory"
+            | "videos"
+            | "clips"
+            | "settings"
+            | "downloads"
+            | "login"
+            | "signup"
+            | "subscriptions"
+            | "drops"
+            | "inventory"
+            | "u"
+            | "popout"
+            | "search"
+            | "following"
+            | "jobs"
+            | "p"
+            | "turbo"
+            | "prime"
+            | "wallet"
+            | "team"
+            | "store"
+            | "friends"
+            | "messages"
+            | "moderator"
+            | "broadcast"
+            | "embed"
+            | "activate"
+            | "products"
+            | "bits"
+            | "subs"
+    )
 }
 
 /// The stream a link should open on this build: `parse`, then nothing for a
@@ -207,9 +261,17 @@ pub fn share_channel(provider: &str, channel: &str, stream_id: Option<&str>) -> 
     if let Some(id) = stream_id.map(str::trim).filter(|id| is_video_id(id)) {
         return id.to_string();
     }
-    super::providers::youtube::channel_meta(channel)
+    if let Some(id) = super::providers::youtube::channel_meta(channel)
         .filter(|meta| meta.is_live)
         .and_then(|meta| meta.video_id)
+        .filter(|id| is_video_id(id))
+    {
+        return id;
+    }
+    // Fall back to the active video ID youtube_media already resolved for this
+    // channel when channel_meta is missing or stale (SN-715).
+    super::providers::youtube_media::served_broadcast(channel)
+        .map(|(video_id, _)| video_id)
         .filter(|id| is_video_id(id))
         .unwrap_or_else(|| channel.to_string())
 }
@@ -387,5 +449,15 @@ mod tests {
         assert_eq!(parse_str("streamnook://category"), link("twitch", "category"));
         assert_eq!(parse_str("streamnook://category/509658"), link("twitch", "category"));
         assert_eq!(parse_str("https://streamnook.app/c/509658/just-chatting?d=1114"), None);
+    }
+
+    #[test]
+    fn direct_twitch_channel_urls_parse_for_android_open_with() {
+        assert_eq!(parse_str("https://twitch.tv/ludwig"), link("twitch", "ludwig"));
+        assert_eq!(parse_str("https://www.twitch.tv/Ludwig/"), link("twitch", "ludwig"));
+        assert_eq!(parse_str("https://m.twitch.tv/xqc?referrer=raid"), link("twitch", "xqc"));
+        assert_eq!(parse_str("https://www.twitch.tv/directory"), None);
+        assert_eq!(parse_str("https://www.twitch.tv/ludwig/videos"), None);
+        assert_eq!(parse_str("https://www.twitch.tv/drops/inventory"), None);
     }
 }

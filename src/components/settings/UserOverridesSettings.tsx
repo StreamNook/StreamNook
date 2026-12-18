@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Trash2 } from 'lucide-react';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import { clearUserOverride } from '../../utils/userChatOverrides';
 import { SettingsSection } from './_primitives';
@@ -7,6 +8,7 @@ import type { UserChatOverride } from '../../types';
 import { IS_MOBILE } from '../../utils/platform';
 
 const UserOverridesSettings = () => {
+  const t = useT();
   const overrides = useAppStore((s) => s.settings.chat_customization?.user_overrides);
 
   const entries = useMemo<UserChatOverride[]>(() => {
@@ -27,7 +29,7 @@ const UserOverridesSettings = () => {
       {entries.length === 0 ? (
         <div className="bg-glass/30 rounded-lg px-4 py-6 text-center">
           <p className="text-sm text-textSecondary">
-            No overrides yet. {IS_MOBILE ? 'Tap' : 'Click'} any user's name in chat to open their profile card, then set a nickname.
+            {IS_MOBILE ? t('user-overrides-settings-empty-tap') : t('user-overrides-settings-empty-click')}
           </p>
         </div>
       ) : (
@@ -39,7 +41,7 @@ const UserOverridesSettings = () => {
             >
               <div className="flex-1 min-w-0">
                 <div className="text-sm text-textPrimary truncate">
-                  <span className="font-medium">{override.nickname || '(no nickname)'}</span>
+                  <span className="font-medium">{override.nickname || t('user-overrides-settings-no-nickname')}</span>
                   <span className="text-textSecondary"> · </span>
                   <span className="text-textSecondary text-xs">@{override.username ?? override.user_id}</span>
                 </div>
@@ -56,7 +58,7 @@ const UserOverridesSettings = () => {
               <button
                 onClick={() => clearUserOverride(override.user_id)}
                 className="p-1.5 text-textSecondary hover:text-red-400 transition-colors flex-shrink-0"
-                aria-label={`Clear override for ${override.username ?? override.user_id}`}
+                aria-label={t('user-overrides-settings-clear', { name: override.username ?? override.user_id })}
               >
                 <Trash2 size={14} />
               </button>

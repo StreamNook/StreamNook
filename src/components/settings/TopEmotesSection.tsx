@@ -2,6 +2,8 @@ import { useContext, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Smile } from 'lucide-react';
 import { Tooltip } from '../ui/Tooltip';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 import { getEmoteUsageSummary, type EmoteUsageSummary } from '../../services/supabaseService';
 import { ProfileAccentContext, ProfileCompactContext } from './profileAccentContext';
 
@@ -12,6 +14,8 @@ const itemV = {
 };
 
 const TopEmotesSection = ({ userId }: { userId: string }) => {
+  const t = useT();
+  const fmt = useFormat();
   const [summary, setSummary] = useState<EmoteUsageSummary | null>(null);
 
   useEffect(() => {
@@ -36,19 +40,24 @@ const TopEmotesSection = ({ userId }: { userId: string }) => {
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h4 className="text-[15px] font-semibold leading-tight text-textPrimary">
-            Top emotes
+            {t('top-emotes-section-title')}
           </h4>
           <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] tabular-nums text-textMuted">
             {summary && summary.uniqueCount > 0
-              ? `${summary.uniqueCount.toLocaleString()} emotes · ${summary.totalCount.toLocaleString()} used`
-              : 'most used in chat'}
+              ? t('top-emotes-section-summary', {
+                  unique: summary.uniqueCount,
+                  total: summary.totalCount,
+                  uniqueShown: fmt.number(summary.uniqueCount),
+                  totalShown: fmt.number(summary.totalCount),
+                })
+              : t('top-emotes-section-most-used')}
           </span>
         </div>
       </div>
 
       {summary === null ? null : summary.top.length === 0 ? (
         <p className="text-sm italic text-textSecondary">
-          Start chatting to track your most-used emotes.
+          {t('top-emotes-section-empty')}
         </p>
       ) : (
         <motion.div
@@ -60,7 +69,7 @@ const TopEmotesSection = ({ userId }: { userId: string }) => {
           {summary.top.map((e, i) => (
             <Tooltip
               key={e.emote_id}
-              content={`${e.emote_name} · ${e.count.toLocaleString()} · ${e.provider.toUpperCase()}`}
+              content={`${e.emote_name} · ${fmt.number(e.count)} · ${e.provider.toUpperCase()}`}
               side="top"
             >
               <motion.div
@@ -82,7 +91,7 @@ const TopEmotesSection = ({ userId }: { userId: string }) => {
                   )}
                 </div>
                 <span className="font-mono text-[11px] font-semibold tabular-nums text-textPrimary">
-                  {e.count.toLocaleString()}
+                  {fmt.number(e.count)}
                 </span>
               </motion.div>
             </Tooltip>

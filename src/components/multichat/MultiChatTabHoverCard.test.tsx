@@ -238,7 +238,9 @@ describe('MultiChatTabHoverCard', () => {
     vi.stubGlobal('ResizeObserver', MockResizeObserver);
 
     const lateFetch = deferred<TwitchStream | null>();
-    vi.mocked(invoke).mockReturnValueOnce(lateFetch.promise);
+    vi.mocked(invoke).mockImplementation(async (cmd) =>
+      cmd === 'provider_channel_meta' ? lateFetch.promise : null,
+    );
 
     await act(async () => {
       root.render(

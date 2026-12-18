@@ -13,6 +13,7 @@ import {
   SevenTVSessionExpired, SevenTVGraphQLError,
   type DirectoryEmote, type SortBy, type DirectoryFilters,
 } from '../../services/seventvEditorService';
+import { t as translate, useT } from '../../i18n';
 
 interface Props {
   setId: string;
@@ -22,13 +23,14 @@ interface Props {
   onOpenDetail: (e: DirectoryEmote) => void;
 }
 
-const SORTS: { label: string; value: SortBy }[] = [
-  { label: 'Trending', value: 'TRENDING_WEEKLY' },
-  { label: 'Top', value: 'TOP_ALL_TIME' },
-  { label: 'Newest', value: 'UPLOAD_DATE' },
+const SORTS: { labelKey: string; value: SortBy }[] = [
+  { labelKey: 'add-emotes-drawer-sort-trending', value: 'TRENDING_WEEKLY' },
+  { labelKey: 'add-emotes-drawer-sort-top', value: 'TOP_ALL_TIME' },
+  { labelKey: 'add-emotes-drawer-sort-newest', value: 'UPLOAD_DATE' },
 ];
 
 export default function AddEmotesDrawer({ setId, setName, onClose, onAdded, onOpenDetail }: Props) {
+  const t = useT();
   const addToast = useAppStore((s) => s.addToast);
   const [query, setQuery] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
@@ -58,7 +60,7 @@ export default function AddEmotesDrawer({ setId, setName, onClose, onAdded, onOp
     } catch (e) {
       if (myReq !== reqIdRef.current) return;
       if (e instanceof SevenTVSessionExpired) {
-        addToast('Your 7TV session expired. Reconnect your 7TV account.', 'error');
+        addToast(translate('emote-sets-session-expired'), 'error');
       }
       setError(e instanceof Error ? e.message : String(e));
       setResults([]);
@@ -93,11 +95,11 @@ export default function AddEmotesDrawer({ setId, setName, onClose, onAdded, onOp
         onAdded();
       } catch (e) {
         if (e instanceof SevenTVSessionExpired) {
-          addToast('Your 7TV session expired. Reconnect your 7TV account.', 'error');
+          addToast(translate('emote-sets-session-expired'), 'error');
         } else if (e instanceof SevenTVGraphQLError) {
-          addToast(e.message || 'Could not add emote (name may already be in the set)', 'error');
+          addToast(e.message || translate('add-emotes-drawer-add-failed-name'), 'error');
         } else {
-          addToast(e instanceof Error ? e.message : 'Could not add emote', 'error');
+          addToast(e instanceof Error ? e.message : translate('add-emotes-drawer-add-failed'), 'error');
         }
       } finally {
         setAddingId(null);
@@ -113,13 +115,13 @@ export default function AddEmotesDrawer({ setId, setName, onClose, onAdded, onOp
     try {
       const emote = await resolveEmote(query);
       if (!emote) {
-        addToast('Could not find that emote', 'warning');
+        addToast(translate('add-emotes-drawer-not-found'), 'warning');
         return;
       }
       setResults([emote]);
       setActiveQuery('');
     } catch (e) {
-      addToast(e instanceof Error ? e.message : 'Could not resolve emote', 'error');
+      addToast(e instanceof Error ? e.message : translate('add-emotes-drawer-resolve-failed'), 'error');
     } finally {
       setLoading(false);
     }
@@ -142,8 +144,8 @@ export default function AddEmotesDrawer({ setId, setName, onClose, onAdded, onOp
       >
         <div className="flex items-center justify-between px-4 py-3 border-b border-borderSubtle shrink-0">
           <div className="min-w-0">
-            <div className="text-sm font-semibold text-textPrimary">Add emotes</div>
-            <div className="text-[11px] text-textMuted truncate">to {setName}</div>
+            <div className="text-sm font-semibold text-textPrimary">{t('add-emotes-drawer-title')}</div>
+            <div className="text-[11px] text-textMuted truncate">{t('add-emotes-drawer-to-set', { name: setName })}</div>
           </div>
           <button
             onClick={onClose}
@@ -160,7 +162,7 @@ export default function AddEmotesDrawer({ setId, setName, onClose, onAdded, onOp
               autoFocus
               value={query}
               onChange={(e) => onQueryChange(e.target.value)}
-              placeholder="Search 7TV emotes, or paste a 7tv.app link"
+              placeholder={t('add-emotes-drawer-search-placeholder')}
               className="w-full pl-8 pr-3 py-2 rounded-lg bg-glass text-sm text-textPrimary placeholder:text-textMuted outline-none focus:ring-1 focus:ring-accent/40"
             />
           </div>
@@ -170,7 +172,7 @@ export default function AddEmotesDrawer({ setId, setName, onClose, onAdded, onOp
               onClick={addByRef}
               className="w-full glass-button rounded px-3 py-1.5 text-sm text-textPrimary flex items-center justify-center gap-1.5"
             >
-              <Link2 size={14} /> Resolve this link / id
+              <Link2 size={14} /> {t('add-emotes-drawer-resolve')}
             </button>
           )}
 
@@ -184,13 +186,13 @@ export default function AddEmotesDrawer({ setId, setName, onClose, onAdded, onOp
                     sort === s.value ? 'bg-glass-active text-textPrimary' : 'text-textSecondary hover:text-textPrimary'
                   }`}
                 >
-                  {s.label}
+                  {t(s.labelKey)}
                 </button>
               ))}
             </div>
-            <FilterChip label="Animated" on={!!filters.animated} onClick={() => toggleFilter('animated')} />
-            <FilterChip label="Zero-width" on={!!filters.defaultZeroWidth} onClick={() => toggleFilter('defaultZeroWidth')} />
-            <FilterChip label="Exact" on={!!filters.exactMatch} onClick={() => toggleFilter('exactMatch')} />
+            <FilterChip label={t('add-emotes-drawer-filter-animated')} on={!!filters.animated} onClick={() => toggleFilter('animated')} />
+            <FilterChip label={t('add-emotes-drawer-filter-zero-width')} on={!!filters.defaultZeroWidth} onClick={() => toggleFilter('defaultZeroWidth')} />
+            <FilterChip label={t('add-emotes-drawer-filter-exact')} on={!!filters.exactMatch} onClick={() => toggleFilter('exactMatch')} />
           </div>
         </div>
 
@@ -202,7 +204,7 @@ export default function AddEmotesDrawer({ setId, setName, onClose, onAdded, onOp
           ) : error ? (
             <p className="text-sm text-textSecondary text-center mt-6 px-4">{error}</p>
           ) : results.length === 0 ? (
-            <p className="text-sm text-textMuted text-center mt-6">No emotes found.</p>
+            <p className="text-sm text-textMuted text-center mt-6">{t('add-emotes-drawer-none')}</p>
           ) : (
             <div className="grid grid-cols-3 gap-2">
               {results.map((e) => {
@@ -248,7 +250,7 @@ export default function AddEmotesDrawer({ setId, setName, onClose, onAdded, onOp
                       <div className="mt-1 flex items-center gap-1">
                         {added ? (
                           <span className="text-[11px] text-emerald-400 flex items-center gap-1">
-                            <Check size={12} /> Added
+                            <Check size={12} /> {t('add-emotes-drawer-added')}
                           </span>
                         ) : (
                           <>
@@ -258,14 +260,14 @@ export default function AddEmotesDrawer({ setId, setName, onClose, onAdded, onOp
                               className="glass-button rounded px-2 py-1 text-[11px] text-textPrimary flex items-center gap-1 disabled:opacity-60"
                             >
                               {adding ? <Loader2 size={11} className="animate-spin" /> : <Plus size={11} />}
-                              Add
+                              {t('common-add')}
                             </button>
-                            <Tooltip content="Add with custom name" side="top" delay={200}>
+                            <Tooltip content={t('add-emotes-drawer-add-custom-name')} side="top" delay={200}>
                               <button
                                 onClick={() => { setAliasFor(e.id); setAliasDraft(e.defaultName); }}
                                 className="px-1.5 py-1 rounded text-[11px] text-textSecondary hover:text-textPrimary hover:bg-glass"
                               >
-                                aA
+                                {t('add-emotes-drawer-alias-mark')}
                               </button>
                             </Tooltip>
                           </>
@@ -286,7 +288,7 @@ export default function AddEmotesDrawer({ setId, setName, onClose, onAdded, onOp
             className="w-full text-left text-[11px] text-textMuted hover:text-textSecondary flex items-center gap-1.5"
           >
             <Upload size={12} />
-            Can't find it? Upload a new emote on 7tv.app, then search for it here.
+            {t('add-emotes-drawer-upload')}
           </button>
         </div>
       </motion.div>

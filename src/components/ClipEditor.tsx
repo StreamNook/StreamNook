@@ -13,6 +13,7 @@ import {
 import { drag, gripAt, selectionLabel, titleCut, clipTitle, type Grip } from '../utils/clipTrim';
 import { isMainWindow } from '../utils/platform';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from './ui/glazeButtons';
+import { useT } from '../i18n';
 
 // The clip trim editor. Rust's clip session (`services/clip_session.rs`) owns the
 // footage, limits, selection, title and making the clip. This window draws the
@@ -28,7 +29,6 @@ function fmt(t: number): string {
 
 /** A preview that has not loaded by now says so (the timeline still works). */
 const PREVIEW_LOAD_MS = 10_000;
-const PREVIEW_FAILED = "The preview didn't load. You can still trim by the times.";
 /** How far beyond the selection a grip still takes the pointer (the shared rule's zone). */
 const GRIP_REACH_PX = 36;
 
@@ -39,6 +39,7 @@ export default function ClipEditor() {
 }
 
 function ClipEditorInner({ view }: { view: ClipSessionView }) {
+  const t = useT();
   const addToast = useAppStore((s) => s.addToast);
   const openClipModal = useAppStore((s) => s.openClipModal);
   const rev = useClipSessionStore((s) => s.state.rev);
@@ -264,10 +265,10 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
     </p>
   ) : making ? (
     <p className="text-[12px] leading-snug text-textSecondary">
-      You can close this. If Twitch makes it, it shows up on your Twitch clips page.
+      {t('clip-editor-making-note')}
     </p>
   ) : editing && !clipTitle(title) ? (
-    <p className="text-[12px] leading-snug text-textSecondary">Add a title to create your clip.</p>
+    <p className="text-[12px] leading-snug text-textSecondary">{t('clip-editor-needs-title')}</p>
   ) : null;
 
   return createPortal(
@@ -289,7 +290,7 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Create clip"
+        aria-label={t('clip-editor-create')}
         tabIndex={-1}
         data-clip-editor=""
         className="liquid-glass-panel relative max-h-[calc(100vh-3rem)] w-full max-w-5xl overflow-y-auto rounded-2xl outline-none"
@@ -303,14 +304,14 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
           <Scissors size={18} className="flex-shrink-0 text-accent" />
           <div className="min-w-0 flex-1">
             <div className="text-sm font-semibold text-textPrimary">
-              {view.phase === 'failed' ? "Couldn't make a clip" : 'Create clip'}
+              {view.phase === 'failed' ? t('clip-editor-failed') : t('clip-editor-create')}
             </div>
             <div className="truncate text-xs text-textSecondary">{view.channelName}</div>
           </div>
           <button
             type="button"
             onClick={close}
-            aria-label="Close"
+            aria-label={t('common-close')}
             className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
           >
             <X size={18} />
@@ -326,7 +327,7 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
               <p className="max-w-md break-words text-sm text-white/85">{view.error}</p>
               <div className="mt-1 flex gap-2">
                 <button type="button" onClick={close} className={`${GLAZE_PILL} h-9 px-4 text-[13px] !bg-white/[0.12] !text-white`}>
-                  Close
+                  {t('common-close')}
                 </button>
                 {view.restartable && (
                   <button
@@ -339,7 +340,7 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
                     className={`${ACCENT_BUTTON} h-9 px-4`}
                     style={ACCENT_FILL}
                   >
-                    Try again
+                    {t('common-try-again')}
                   </button>
                 )}
               </div>
@@ -360,7 +361,7 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
               />
               {previewBroken ? (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center">
-                  <p className="max-w-md text-sm text-white/75">{PREVIEW_FAILED}</p>
+                  <p className="max-w-md text-sm text-white/75">{t('clip-editor-preview-failed')}</p>
                 </div>
               ) : !playing ? (
                 // glass-exempt: a dark scrim control over the footage, not a surface.
@@ -368,7 +369,7 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
                   type="button"
                   onClick={toggleSelection}
                   disabled={making}
-                  aria-label="Play the selection"
+                  aria-label={t('clip-editor-play-selection')}
                   className="absolute inset-0 m-auto flex h-12 w-12 items-center justify-center rounded-full bg-black/55 text-white transition-transform hover:scale-105 disabled:opacity-60"
                 >
                   <Play size={20} fill="currentColor" />
@@ -378,7 +379,7 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
                 <button
                   type="button"
                   onClick={toggleSelection}
-                  aria-label="Pause"
+                  aria-label={t('clip-editor-pause')}
                   className="absolute bottom-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white"
                 >
                   <Pause size={15} fill="currentColor" />
@@ -388,7 +389,7 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
           ) : (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
               <Loader2 size={28} className="animate-spin text-white/70" />
-              <p className="text-xs text-white/75">Getting the footage</p>
+              <p className="text-xs text-white/75">{t('clip-editor-getting-footage')}</p>
             </div>
           )}
         </div>
@@ -450,7 +451,7 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
                 className={`${GLAZE_PILL} inline-flex h-8 items-center gap-1.5 px-3 text-[12.5px]`}
               >
                 {playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
-                {playing ? 'Pause' : 'Preview selection'}
+                {playing ? t('clip-editor-pause') : t('clip-editor-preview-selection')}
               </button>
               <div className="font-semibold tabular-nums text-textPrimary">
                 {hasFootage ? selectionLabel(start, end) : ''}
@@ -468,12 +469,12 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
                     if (e.key === 'Enter' && !e.nativeEvent.isComposing) void create();
                   }}
                   disabled={!editing}
-                  placeholder="Clip title (required)"
-                  aria-label="Clip title"
+                  placeholder={t('clip-editor-title-placeholder')}
+                  aria-label={t('clip-editor-title-label')}
                   className="glass-input min-w-0 flex-1 rounded-lg px-3 py-2 text-sm text-textPrimary placeholder:text-textSecondary disabled:opacity-60"
                 />
                 <button type="button" onClick={close} className={`${GLAZE_PILL} h-9 px-4 text-[13.5px]`}>
-                  {making ? 'Close' : 'Cancel'}
+                  {making ? t('common-close') : t('common-cancel')}
                 </button>
                 <button
                   type="button"
@@ -484,7 +485,7 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
                   style={ACCENT_FILL}
                 >
                   {making ? <Loader2 size={15} className="animate-spin" /> : <Scissors size={15} />}
-                  {making ? 'Making your clip' : 'Create clip'}
+                  {making ? t('clip-editor-making') : t('clip-editor-create')}
                 </button>
               </div>
               {/* The note's room is kept in every phase, so nothing above it moves. */}

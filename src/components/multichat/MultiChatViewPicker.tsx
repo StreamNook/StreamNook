@@ -17,6 +17,8 @@ import { Tooltip } from '../ui/Tooltip';
 import { Toggle } from '../ui/Toggle';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import type { MultiChatView } from './multiChatView';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 export type { MultiChatView };
 type ColumnCount = 2 | 3 | 4;
@@ -84,13 +86,13 @@ function ViewIcon({ view, columns }: { view: MultiChatView; columns: ColumnCount
 const MENU_WIDTH = 320;
 const MENU_MARGIN = 8;
 
-const VIEW_NAME: Record<MultiChatView, string> = {
-  tabs: 'Tabs',
-  columns: 'Columns',
-  splits: 'Custom splits',
-  blend: 'Blended',
-  mentions: 'Inbox',
-  modroom: 'Mod room',
+const VIEW_NAME_KEY: Record<MultiChatView, string> = {
+  tabs: 'multi-chat-view-picker-tabs',
+  columns: 'multi-chat-view-picker-columns',
+  splits: 'multi-chat-view-picker-splits',
+  blend: 'multi-chat-view-picker-blend',
+  mentions: 'multi-chat-view-picker-inbox',
+  modroom: 'multi-chat-view-picker-mod-room',
 };
 
 interface ViewRowProps {
@@ -249,6 +251,8 @@ export default function MultiChatViewPicker({
   watching = null,
   actions,
 }: MultiChatViewPickerProps) {
+  const t = useT();
+  const fmt = useFormat();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -292,12 +296,12 @@ export default function MultiChatViewPicker({
   const showModUnread = !!modRoom && view !== 'modroom' && modRoom.unread > 0;
   const unreadSummary = showModUnread
     ? modRoom.mentions > 0
-      ? `${modRoom.unread} unread in Mod room (${modRoom.mentions} ${modRoom.mentions === 1 ? 'mention' : 'mentions'})`
-      : `${modRoom.unread} unread in Mod room`
+      ? t('multi-chat-view-picker-unread-mentions', { unread: modRoom.unread, mentions: modRoom.mentions })
+      : t('multi-chat-view-picker-unread', { unread: modRoom.unread })
     : null;
   const triggerLabel = unreadSummary
-    ? `View: ${VIEW_NAME[view]} (${unreadSummary})`
-    : `View: ${VIEW_NAME[view]}`;
+    ? t('multi-chat-view-picker-trigger-unread', { name: t(VIEW_NAME_KEY[view]), summary: unreadSummary })
+    : t('multi-chat-view-picker-trigger', { name: t(VIEW_NAME_KEY[view]) });
 
   return (
     <div ref={wrapRef} onPointerDownCapture={markInside} className="chrome-glaze chrome-glaze--flat titlebar-icon-group" data-tauri-drag-region="false">
@@ -332,41 +336,41 @@ export default function MultiChatViewPicker({
       {open && pos && createPortal(
         <div
           role="dialog"
-          aria-label="View"
+          aria-label={t('multi-chat-view-picker-view')}
           className="glass-flyout fixed z-[1001] overflow-y-auto scrollbar-thin !p-2"
           style={{ top: pos.top, left: pos.left, width: pos.width, maxHeight: `calc(100vh - ${pos.top + MENU_MARGIN}px)` }}
         >
           <div className="flex items-baseline justify-between px-2.5 pb-1 pt-1">
-            <p className="text-[13px] font-semibold text-textPrimary">View</p>
+            <p className="text-[13px] font-semibold text-textPrimary">{t('multi-chat-view-picker-view')}</p>
             <span className="flex items-center gap-1.5 text-[12px] tabular-nums text-textMuted">
-              {chatCount} {chatCount === 1 ? 'chat' : 'chats'}
+              {t('multi-chat-view-picker-chat-count', { count: chatCount })}
               {watching != null && (
                 <>
                   <span aria-hidden>·</span>
                   <span className="h-1.5 w-1.5 rounded-full bg-red-500" aria-hidden />
-                  {watching.toLocaleString()} watching
+                  {t('multi-chat-view-picker-watching', { shown: fmt.number(watching) })}
                 </>
               )}
             </span>
           </div>
 
-          <div role="radiogroup" aria-label="View">
-            <p className="px-2.5 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wider text-textMuted">Layout</p>
+          <div role="radiogroup" aria-label={t('multi-chat-view-picker-view')}>
+            <p className="px-2.5 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wider text-textMuted">{t('multi-chat-view-picker-layout')}</p>
             <ViewRow
               icon={<ColumnsIcon cols={1} />}
-              label="Tabs"
-              detail="One chat at a time"
+              label={t('multi-chat-view-picker-tabs')}
+              detail={t('multi-chat-view-picker-tabs-detail')}
               on={view === 'tabs'}
               onPick={pick(onTabs)}
             />
             <ViewRow
               icon={<ColumnsIcon cols={columns} />}
-              label="Columns"
-              detail="Chats side by side"
+              label={t('multi-chat-view-picker-columns')}
+              detail={t('multi-chat-view-picker-columns-detail')}
               on={view === 'columns'}
               onPick={pick(() => onColumns(columns))}
               accessory={
-                <span className="flex flex-shrink-0 items-center gap-1" role="group" aria-label="Number of columns">
+                <span className="flex flex-shrink-0 items-center gap-1" role="group" aria-label={t('multi-chat-view-picker-column-count')}>
                   {([2, 3, 4] as const).map((n) => {
                     const chosen = view === 'columns' && columns === n;
                     return (
@@ -375,7 +379,7 @@ export default function MultiChatViewPicker({
                         type="button"
                         onClick={pick(() => onColumns(n))}
                         aria-pressed={chosen}
-                        aria-label={`${n} columns`}
+                        aria-label={t('multi-chat-view-picker-n-columns', { count: n })}
                         className={`h-7 w-7 rounded-md text-[12px] font-semibold tabular-nums transition-colors ${
                           chosen
                             ? 'bg-accent/20 text-accent'
@@ -391,37 +395,37 @@ export default function MultiChatViewPicker({
             />
             <ViewRow
               icon={<SplitsIcon />}
-              label="Custom splits"
-              detail="Split any pane, drag the dividers"
+              label={t('multi-chat-view-picker-splits')}
+              detail={t('multi-chat-view-picker-splits-detail')}
               on={view === 'splits'}
               onPick={pick(onSplits)}
             />
 
             <div className="mx-2.5 my-2 h-px bg-white/[0.06]" />
 
-            <p className="px-2.5 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-textMuted">One feed</p>
+            <p className="px-2.5 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-textMuted">{t('multi-chat-view-picker-one-feed')}</p>
             <ViewRow
               icon={<BlendIcon />}
-              label="Blended"
-              detail="Every chat merged into one"
+              label={t('multi-chat-view-picker-blend')}
+              detail={t('multi-chat-view-picker-blend-detail')}
               on={view === 'blend'}
               onPick={pick(onBlend)}
             />
             <ViewRow
               icon={<MentionsIcon />}
-              label="Inbox"
-              detail="Mentions, replies and whispers"
+              label={t('multi-chat-view-picker-inbox')}
+              detail={t('multi-chat-view-picker-inbox-detail')}
               on={view === 'mentions'}
               onPick={pick(onMentions)}
             />
             {modRoom && (
               <ViewRow
                 icon={<Lock size={15} aria-hidden />}
-                label="Mod room"
+                label={t('multi-chat-view-picker-mod-room')}
                 detail={
                   modRoom.channelCount > 1
-                    ? `Encrypted chat across ${modRoom.channelCount} rooms`
-                    : 'Encrypted mod chat'
+                    ? t('multi-chat-view-picker-mod-room-detail-many', { count: modRoom.channelCount })
+                    : t('multi-chat-view-picker-mod-room-detail')
                 }
                 on={view === 'modroom'}
                 onPick={pick(modRoom.onPick)}
@@ -446,18 +450,18 @@ export default function MultiChatViewPicker({
           {splitTools && (
             <>
               <div className="mx-2.5 my-2 h-px bg-white/[0.06]" />
-              <p className="px-2.5 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-textMuted">Split tools</p>
+              <p className="px-2.5 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-textMuted">{t('multi-chat-view-picker-split-tools')}</p>
               <PanelRow
                 icon={<ChatText size={17} aria-hidden />}
-                label="Shared composer"
-                detail="One chat box for all split panes"
+                label={t('multi-chat-view-picker-shared-composer')}
+                detail={t('multi-chat-view-picker-shared-composer-detail')}
                 on={splitTools.sharedInput}
                 onToggle={splitTools.onToggleSharedInput}
               />
               <PanelRow
                 icon={<ArrowsDownUp size={17} aria-hidden />}
-                label="Sync scroll"
-                detail="Scrolling one chat scrolls the others to the same moment"
+                label={t('multi-chat-view-picker-sync-scroll')}
+                detail={t('multi-chat-view-picker-sync-scroll-detail')}
                 on={splitTools.syncScroll}
                 onToggle={splitTools.onToggleSyncScroll}
               />
@@ -467,18 +471,18 @@ export default function MultiChatViewPicker({
           {panels && (
             <>
               <div className="mx-2.5 my-2 h-px bg-white/[0.06]" />
-              <p className="px-2.5 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-textMuted">Panels</p>
+              <p className="px-2.5 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-textMuted">{t('multi-chat-view-picker-panels')}</p>
               <PanelRow
                 icon={<ShieldCheck size={17} />}
-                label="Mod logs"
-                detail="Bans, timeouts and deletions"
+                label={t('multi-chat-view-picker-mod-logs')}
+                detail={t('multi-chat-view-picker-mod-logs-detail')}
                 on={panels.modLogs}
                 onToggle={panels.onToggleModLogs}
               />
               <PanelRow
                 icon={<Activity size={17} />}
-                label="Activity"
-                detail="Subs, gifts and raids"
+                label={t('multi-chat-view-picker-activity')}
+                detail={t('multi-chat-view-picker-activity-detail')}
                 on={panels.activity}
                 onToggle={panels.onToggleActivity}
               />
@@ -488,7 +492,7 @@ export default function MultiChatViewPicker({
           {actions && actions.length > 0 && (
             <>
               <div className="mx-2.5 my-2 h-px bg-white/[0.06]" />
-              <p className="px-2.5 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-textMuted">Window</p>
+              <p className="px-2.5 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-textMuted">{t('multi-chat-view-picker-window')}</p>
               <div className="grid grid-cols-2 gap-0.5">
                 {actions.map((a) => (
                   <ActionButton key={a.id} action={a} onPick={pick(a.onPick)} />

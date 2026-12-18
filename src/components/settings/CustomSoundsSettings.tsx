@@ -14,8 +14,10 @@ import { IS_MOBILE } from '../../utils/platform';
 import { SettingsSection } from './_primitives';
 import { Tooltip } from '../ui/Tooltip';
 import type { CustomSound } from '../../types';
+import { useT } from '../../i18n';
 
 const CustomSoundsSettings = () => {
+  const t = useT();
   const sounds = useAppStore((s) => s.settings.chat_highlights?.custom_sounds) ?? [];
 
   const add = async () => {
@@ -23,13 +25,13 @@ const CustomSoundsSettings = () => {
       const picked = await open({
         multiple: false,
         directory: false,
-        filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'ogg', 'oga', 'opus', 'flac', 'm4a', 'aac', 'webm'] }],
+        filters: [{ name: t('custom-sounds-settings-audio-files'), extensions: ['mp3', 'wav', 'ogg', 'oga', 'opus', 'flac', 'm4a', 'aac', 'webm'] }],
       });
       const path = typeof picked === 'string' ? picked : null;
       if (!path) return;
       await invoke<CustomSound>('add_custom_sound', { path });
     } catch (err) {
-      useAppStore.getState().addToast(typeof err === 'string' ? err : 'Could not add that sound.', 'error');
+      useAppStore.getState().addToast(typeof err === 'string' ? err : t('custom-sounds-settings-add-failed'), 'error');
     }
   };
 
@@ -69,7 +71,7 @@ const CustomSoundsSettings = () => {
                 save={(name) => rename(s.id, name)}
                 className="w-full bg-transparent text-sm font-medium text-textPrimary outline-none"
                 spellCheck={false}
-                aria-label="Sound name"
+                aria-label={t('custom-sounds-settings-sound-name')}
               />
               <Tooltip content={s.path}>
                 <div className="truncate text-[11px] text-textSecondary">
@@ -77,22 +79,22 @@ const CustomSoundsSettings = () => {
                 </div>
               </Tooltip>
             </div>
-            <Tooltip content="Play" side="top">
+            <Tooltip content={t('custom-sounds-settings-play')} side="top">
               <button
                 type="button"
                 onClick={() => playSound(s.id)}
                 className="glass-button grid h-7 w-7 place-items-center text-textSecondary hover:text-textPrimary"
-                aria-label="Play sound"
+                aria-label={t('custom-sounds-settings-play-sound')}
               >
                 <Play size={13} />
               </button>
             </Tooltip>
-            <Tooltip content="Remove" side="top">
+            <Tooltip content={t('common-remove')} side="top">
               <button
                 type="button"
                 onClick={() => remove(s)}
                 className="glass-button grid h-7 w-7 place-items-center text-textSecondary hover:text-error"
-                aria-label="Remove sound"
+                aria-label={t('custom-sounds-settings-remove-sound')}
               >
                 <Trash2 size={13} />
               </button>
@@ -107,7 +109,7 @@ const CustomSoundsSettings = () => {
           }`}
         >
           <FolderOpen size={14} />
-          Add sound file
+          {t('custom-sounds-settings-add-file')}
         </button>
       </div>
     </SettingsSection>

@@ -54,6 +54,8 @@ import { SevenTvAvatar } from '../SevenTvAvatar';
 import { LiveDot } from '../ui/LiveDot';
 import { sevenTvIdForStream } from '../../services/sevenTvPictures';
 import { isImeComposing } from '../../utils/imeComposing';
+import { useT } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 
 /** A docked chat's 7TV id. Kick is left out: a docked chat's `channel_id` is
  *  not guaranteed to be the broadcaster's user id 7TV keys Kick on. */
@@ -117,17 +119,18 @@ export function Avatar({
 
 /** A mention count, or a quiet dot for new messages. */
 function Mark({ mentions, fresh, className = '' }: { mentions: number; fresh: boolean; className?: string }) {
+  const t = useT();
   if (mentions > 0) {
     return (
       <span
         className={`grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none tabular-nums text-background ${className}`}
-        aria-label={`${mentions} mention${mentions === 1 ? '' : 's'}`}
+        aria-label={t('chat-dock-mark-mentions', { count: mentions })}
       >
         {mentions > 99 ? '99+' : mentions}
       </span>
     );
   }
-  if (fresh) return <span className={`h-1.5 w-1.5 rounded-full bg-textPrimary/70 ${className}`} aria-label="New messages" />;
+  if (fresh) return <span className={`h-1.5 w-1.5 rounded-full bg-textPrimary/70 ${className}`} aria-label={t('chat-dock-mark-new')} />;
   return null;
 }
 
@@ -141,6 +144,7 @@ function Mark({ mentions, fresh, className = '' }: { mentions: number; fresh: bo
  * with the list closed.
  */
 export function ChatDockSwitcher() {
+  const t = useT();
   const { held, shown, others, live } = useDockView();
   const stream = useAppStore((s) => s.currentStream);
   const open = useChatDockStore((s) => s.panelOpen);
@@ -164,7 +168,7 @@ export function ChatDockSwitcher() {
   const total = others.length + (live ? 1 : 0);
 
   return (
-    <Tooltip content={`${total} chats open`} side="bottom">
+    <Tooltip content={t('chat-dock-switcher-open-count', { count: total })} side="bottom">
       <button
         type="button"
         onClick={(e) => {
@@ -173,7 +177,7 @@ export function ChatDockSwitcher() {
         }}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`Chat list: ${name}, ${total} chats`}
+        aria-label={t('chat-dock-switcher-list-label', { name, count: total })}
         data-dock-capsule
         className="chrome-glaze chrome-glaze--flat chat-header-capsule pointer-events-auto min-w-0 max-w-full"
       >
@@ -231,6 +235,7 @@ function useDockedLine(chat: DockedChat) {
 }
 
 function DockRow({ chat, active, focused, showPlatform, draggable, onShow, onDragStart, onDropOn }: RowProps) {
+  const t = useT();
   const line = useDockedLine(chat);
   // An offline Twitch chat says when it was last live, as everywhere else.
   const lastLiveAt = useAppStore((s) =>
@@ -245,9 +250,9 @@ function DockRow({ chat, active, focused, showPlatform, draggable, onShow, onDra
   // Until the first answer lands, the mark (or, in a list of one platform, the
   // name of it) says where the chat is.
   const sub = live
-    ? line?.category || line?.title || 'Live'
+    ? line?.category || line?.title || t('chat-dock-live')
     : offline
-      ? lastLiveLabel(lastLiveAt)
+      ? lastLiveLabel(lastLiveAt, t)
       : showPlatform
         ? NBSP
         : PROVIDERS[chat.provider]?.label ?? '';
@@ -278,8 +283,12 @@ function DockRow({ chat, active, focused, showPlatform, draggable, onShow, onDra
         // Middle click closes, as on a tab.
         if (e.button === 1) void undockChat(chatKey(chat));
       }}
-      className={`group relative mx-1.5 flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors ${
-        active ? 'bg-white/[0.08]' : focused ? 'bg-white/[0.05]' : 'hover:bg-white/[0.04]'
+      className={`group relative mx-1.5 flex cursor-pointer items-center gap-2.5 rounded-lg border-l-2 px-2 py-1.5 transition-colors ${
+        active
+          ? 'border-accent hover:bg-white/[0.04]'
+          : focused
+            ? 'border-transparent bg-white/[0.05]'
+            : 'border-transparent hover:bg-white/[0.04]'
       } ${offline ? 'opacity-60' : ''}`}
     >
       {over && <span aria-hidden className="absolute -top-px left-3 right-3 h-0.5 rounded-full bg-accent" />}
@@ -298,7 +307,7 @@ function DockRow({ chat, active, focused, showPlatform, draggable, onShow, onDra
         )}
         <Mark mentions={mentions} fresh={fresh} className="group-hover:hidden" />
         <span className="hidden items-center gap-0.5 group-hover:flex">
-          <Tooltip content={chat.light_on_new ? 'Mark new messages (on). Click for mentions only' : 'Mentions only. Click to mark new messages too'} side="top">
+          <Tooltip content={chat.light_on_new ? t('chat-dock-row-light-on-tip') : t('chat-dock-row-light-off-tip')} side="top">
             <button
               type="button"
               onClick={(e) => {
@@ -306,12 +315,12 @@ function DockRow({ chat, active, focused, showPlatform, draggable, onShow, onDra
                 void setDockedChatLight(chatKey(chat), !chat.light_on_new);
               }}
               className="grid h-6 w-6 place-items-center rounded-md text-textSecondary transition-colors hover:bg-white/10 hover:text-textPrimary"
-              aria-label={chat.light_on_new ? 'Mark mentions only' : 'Mark new messages'}
+              aria-label={chat.light_on_new ? t('chat-dock-row-mark-mentions-only') : t('chat-dock-row-mark-new')}
             >
               {chat.light_on_new ? <Bell size={13} /> : <BellSlash size={13} />}
             </button>
           </Tooltip>
-          <Tooltip content="Close this chat" side="top">
+          <Tooltip content={t('chat-dock-row-close-tip')} side="top">
             <button
               type="button"
               onClick={(e) => {
@@ -319,7 +328,7 @@ function DockRow({ chat, active, focused, showPlatform, draggable, onShow, onDra
                 void undockChat(chatKey(chat));
               }}
               className="grid h-6 w-6 place-items-center rounded-md text-textSecondary transition-colors hover:bg-white/10 hover:text-error"
-              aria-label={`Close ${name}`}
+              aria-label={t('chat-dock-close-name', { name })}
             >
               <X size={13} />
             </button>
@@ -342,6 +351,7 @@ function WatchingRow({
   showPlatform: boolean;
   onShow: () => void;
 }) {
+  const t = useT();
   const stream = useAppStore((s) => s.currentStream);
   const provider: ProviderId = stream ? streamProvider(stream) : 'twitch';
   const activity = useChannelHeldActivity(provider, stream?.user_login);
@@ -353,8 +363,12 @@ function WatchingRow({
       role="option"
       aria-selected={active}
       onClick={onShow}
-      className={`mx-1.5 flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors ${
-        active ? 'bg-white/[0.08]' : focused ? 'bg-white/[0.05]' : 'hover:bg-white/[0.04]'
+      className={`mx-1.5 flex cursor-pointer items-center gap-2.5 rounded-lg border-l-2 px-2 py-1.5 transition-colors ${
+        active
+          ? 'border-accent hover:bg-white/[0.04]'
+          : focused
+            ? 'border-transparent bg-white/[0.05]'
+            : 'border-transparent hover:bg-white/[0.04]'
       }`}
     >
       <Avatar src={stream.profile_image_url} name={name} size={26} live provider={showPlatform ? provider : undefined} sevenTvId={sevenTvIdForStream(stream)} />
@@ -362,7 +376,7 @@ function WatchingRow({
         <span className={`block truncate text-[13px] font-semibold ${active || activity > 0 ? 'text-textPrimary' : 'text-textSecondary'}`}>
           {name}
         </span>
-        <span className="block truncate text-[11px] text-textMuted">{stream.game_name || 'Live'}</span>
+        <span className="block truncate text-[11px] text-textMuted">{stream.game_name || t('chat-dock-live')}</span>
       </span>
       {stream.viewer_count != null && (
         <span className="text-[11px] tabular-nums text-textSecondary">{formatViewerCount(stream.viewer_count)}</span>
@@ -403,8 +417,9 @@ function ResultRow({
   showPlatform: boolean;
   onAdd: () => void;
 }) {
+  const t = useT();
   const provider = item.provider ?? 'twitch';
-  const sub = item.isLive ? item.gameName || 'Live' : lastLiveLabel(item.lastLiveAt);
+  const sub = item.isLive ? item.gameName || t('chat-dock-live') : lastLiveLabel(item.lastLiveAt, t);
   return (
     <div
       role="option"
@@ -478,6 +493,7 @@ export function ChatDockPanel({ top }: { top: number }) {
 }
 
 function PanelBody({ top }: { top: number }) {
+  const t = useT();
   const { shown, others, live } = useDockView();
   const liveName = useAppStore((s) => s.currentStream?.user_name ?? '');
   // The app's channel finder (MultiNook's Add Stream, the preset and reminder
@@ -514,9 +530,9 @@ function PanelBody({ top }: { top: number }) {
     const ro = new ResizeObserver(() => {
       const r = root.getBoundingClientRect();
       const cap = root.querySelector<HTMLElement>('[data-dock-capsule]')?.getBoundingClientRect();
-      const t = cap ? cap.bottom - r.top + 6 : top + 6;
+      const placeTop = cap ? cap.bottom - r.top + 6 : top + 6;
       const left = Math.max(8, Math.min(cap ? cap.left - r.left : 8, r.width - el.offsetWidth - 8));
-      setPlace({ left, top: t, maxHeight: Math.max(160, Math.min(r.height * 0.7, r.height - t - 8)) });
+      setPlace({ left, top: placeTop, maxHeight: Math.max(160, Math.min(r.height * 0.7, r.height - placeTop - 8)) });
     });
     ro.observe(root);
     return () => ro.disconnect();
@@ -568,11 +584,11 @@ function PanelBody({ top }: { top: number }) {
     const chat = await resolveTyped(query);
     setBusy(false);
     if (!chat) {
-      setError('No channel by that name. Try a Twitch name or a channel link.');
+      setError(t('chat-dock-panel-not-found'));
       return;
     }
     if (live && chatKey(chat) === chatKey(live)) {
-      setError('That is the stream you are watching.');
+      setError(t('chat-dock-panel-is-watching'));
       return;
     }
     await dockChat(chat, false);
@@ -608,7 +624,7 @@ function PanelBody({ top }: { top: number }) {
       ref={panelRef}
       onPointerDownCapture={markInside}
       role="listbox"
-      aria-label="Open chats"
+      aria-label={t('chat-dock-open-chats')}
       initial={{ opacity: 0, y: -4, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -4, scale: 0.98 }}
@@ -650,17 +666,17 @@ function PanelBody({ top }: { top: number }) {
             setFocus(0);
             setError(null);
           }}
-          placeholder="Find or add a chat"
+          placeholder={t('chat-dock-panel-find-placeholder')}
           spellCheck={false}
           className="min-w-0 flex-1 bg-transparent text-[13px] text-textPrimary outline-none placeholder:text-textSecondary/60"
-          aria-label="Find a chat, or type a channel to add"
+          aria-label={t('chat-dock-panel-find-label')}
         />
       </label>
 
       <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto">
         {showWatching && (
           <>
-            <div className={SECTION_LABEL}>Watching</div>
+            <div className={SECTION_LABEL}>{t('chat-dock-panel-watching')}</div>
             <WatchingRow active={!shown} focused={focused === 0} showPlatform={openMixed} onShow={() => show(null)} />
           </>
         )}
@@ -668,7 +684,7 @@ function PanelBody({ top }: { top: number }) {
         {docked.length > 0 && (
           <>
             <div className={`${SECTION_LABEL} ${showWatching ? 'mt-2 border-t border-white/[0.06] pt-3' : ''}`}>
-              Docked
+              {t('chat-dock-panel-docked')}
             </div>
             {docked.map((chat, i) => {
               const key = chatKey(chat);
@@ -693,13 +709,13 @@ function PanelBody({ top }: { top: number }) {
 
         {others.length === 0 && !q && (
           <p className="px-3.5 pb-1 pt-2.5 text-[12px] leading-relaxed text-textSecondary">
-            Dock a chat to keep it open beside the stream, live or offline. Type a channel above, or pick Dock this chat in any chat&apos;s menu.
+            {t('chat-dock-panel-empty')}
           </p>
         )}
 
         {following.length > 0 && (
           <>
-            <div className={`${SECTION_LABEL} ${docked.length > 0 ? SECTION_RULE : ''}`}>Following · live</div>
+            <div className={`${SECTION_LABEL} ${docked.length > 0 ? SECTION_RULE : ''}`}>{t('chat-dock-panel-following-live')}</div>
             {following.map((item, i) => (
               <ResultRow
                 key={`f-${item.provider ?? 'twitch'}:${item.login}`}
@@ -714,7 +730,7 @@ function PanelBody({ top }: { top: number }) {
 
         {offline.length > 0 && (
           <>
-            <div className={`${SECTION_LABEL} ${docked.length + following.length > 0 ? SECTION_RULE : ''}`}>Offline</div>
+            <div className={`${SECTION_LABEL} ${docked.length + following.length > 0 ? SECTION_RULE : ''}`}>{t('chat-dock-panel-offline')}</div>
             {offline.map((item, i) => (
               <ResultRow
                 key={`o-${item.provider ?? 'twitch'}:${item.login}`}
@@ -730,7 +746,7 @@ function PanelBody({ top }: { top: number }) {
         {q && (channels.length > 0 || search.isSearching) && (
           <>
             <div className={`${SECTION_LABEL} ${docked.length + following.length + offline.length > 0 ? SECTION_RULE : ''} flex items-center gap-1.5`}>
-              All channels
+              {t('chat-dock-panel-all-channels')}
               {search.isSearching && <CircleNotch size={11} className="animate-spin text-textSecondary" />}
             </div>
             {channels.map((item, i) => (
@@ -742,7 +758,7 @@ function PanelBody({ top }: { top: number }) {
                 onAdd={() => void addResult(item)}
               />
             ))}
-            {channels.length === 0 && <p className="px-3.5 pb-1 text-[11px] text-textMuted">Searching</p>}
+            {channels.length === 0 && <p className="px-3.5 pb-1 text-[11px] text-textMuted">{t('chat-dock-panel-searching')}</p>}
           </>
         )}
 
@@ -755,7 +771,11 @@ function PanelBody({ top }: { top: number }) {
           >
             <Plus size={14} className="flex-shrink-0" />
             <span className="min-w-0 truncate">
-              Dock <span className="font-semibold text-textPrimary">{query.trim()}</span>
+              <Rich
+                id="chat-dock-panel-dock-typed"
+                args={{ name: query.trim() }}
+                tags={{ name: (c) => <span className="font-semibold text-textPrimary">{c}</span> }}
+              />
             </span>
           </button>
         )}
@@ -819,6 +839,7 @@ function DockTab({
   onDragStart: () => void;
   onDropOn: () => void;
 }) {
+  const t = useT();
   const activity = useChannelHeldActivity(chat.provider, chat.login);
   const mentions = useChannelHeldMentions(chat.provider, chat.login);
   const fresh = chat.light_on_new && activity >= 1;
@@ -827,11 +848,11 @@ function DockTab({
   const key = chatKey(chat);
   const live = !!useDockedLine(chat)?.live;
   return (
-    <Tooltip content={`${name} on ${platformName(chat.provider)}`}>
+    <Tooltip content={t('chat-dock-tab-on-platform', { name, platform: platformName(chat.provider) })}>
       <div
         role="tab"
         aria-selected={active}
-        aria-label={`${name} on ${platformName(chat.provider)}`}
+        aria-label={t('chat-dock-tab-on-platform', { name, platform: platformName(chat.provider) })}
         data-tab-key={key}
         draggable
         onDragStart={(e) => {
@@ -876,7 +897,7 @@ function DockTab({
               void undockChat(key);
             }}
             className="hidden h-4 w-4 place-items-center rounded-full text-textSecondary hover:bg-white/10 hover:text-error group-hover:grid"
-            aria-label={`Close ${name}`}
+            aria-label={t('chat-dock-close-name', { name })}
           >
             <X size={10} weight="bold" />
           </button>
@@ -888,6 +909,7 @@ function DockTab({
 
 /** The watched stream's chat, first in the row. */
 function WatchingTab({ active, showPlatform }: { active: boolean; showPlatform: boolean }) {
+  const t = useT();
   const stream = useAppStore((s) => s.currentStream);
   const provider: ProviderId = stream ? streamProvider(stream) : 'twitch';
   const activity = useChannelHeldActivity(provider, stream?.user_login);
@@ -895,12 +917,12 @@ function WatchingTab({ active, showPlatform }: { active: boolean; showPlatform: 
   if (!stream) return null;
   const name = stream.user_name || stream.user_login;
   return (
-    <Tooltip content={`${name} on ${platformName(provider)}, the stream you are watching`}>
+    <Tooltip content={t('chat-dock-tab-watching', { name, platform: platformName(provider) })}>
       <div
         role="tab"
         aria-selected={active}
         data-tab-key="watching"
-        aria-label={`${name} on ${platformName(provider)}, the stream you are watching`}
+        aria-label={t('chat-dock-tab-watching', { name, platform: platformName(provider) })}
         onClick={() => void showDockedChat(null)}
         className={`${TAB} ${tabTone(active, activity >= 1 || mentions > 0)}`}
       >
@@ -921,6 +943,7 @@ function WatchingTab({ active, showPlatform }: { active: boolean; showPlatform: 
 const UNFOLD_PAD = 6;
 
 export function ChatDockTabs() {
+  const t = useT();
   const { held, shown, others, live } = useDockView();
   const open = useChatDockStore((s) => s.panelOpen);
   const dragKey = useRef<string | null>(null);
@@ -996,7 +1019,7 @@ export function ChatDockTabs() {
         >
           <div
             role="tablist"
-            aria-label="Open chats"
+            aria-label={t('chat-dock-open-chats')}
             className={`flex items-center gap-1 ${unfold ? 'flex-wrap shadow-[0_12px_24px_-12px_rgba(0,0,0,0.7)]' : 'min-w-max'}`}
             style={
               unfold
@@ -1015,8 +1038,8 @@ export function ChatDockTabs() {
             }
             onClick={(e) => {
               // Picking a tab from the unfolded row folds it away.
-              const t = e.target as Element;
-              if (unfold && t.closest('[role="tab"]') && !t.closest('button')) setUnfoldRaw(null);
+              const target = e.target as Element;
+              if (unfold && target.closest('[role="tab"]') && !target.closest('button')) setUnfoldRaw(null);
             }}
           >
             {live && <WatchingTab active={!shown} showPlatform={mixed} />}
@@ -1036,7 +1059,7 @@ export function ChatDockTabs() {
         </TabScroller>
       </div>
       {overflowing && (
-        <Tooltip content={unfold === 'pinned' ? 'Fold the tabs' : 'Show every tab'} side="bottom">
+        <Tooltip content={unfold === 'pinned' ? t('chat-dock-tabs-fold') : t('chat-dock-tabs-show-all')} side="bottom">
           <button
             type="button"
             onClick={(e) => {
@@ -1045,7 +1068,7 @@ export function ChatDockTabs() {
               setUnfoldRaw(unfold === 'pinned' ? null : 'pinned');
             }}
             aria-expanded={!!unfold}
-            aria-label="Show every tab"
+            aria-label={t('chat-dock-tabs-show-all')}
             className={`grid h-[26px] w-[26px] flex-shrink-0 place-items-center rounded-full transition-colors hover:bg-white/[0.06] hover:text-textPrimary ${
               unfold === 'pinned' ? 'text-textPrimary' : 'text-textSecondary'
             }`}
@@ -1054,7 +1077,7 @@ export function ChatDockTabs() {
           </button>
         </Tooltip>
       )}
-      <Tooltip content="Add a chat" side="bottom">
+      <Tooltip content={t('chat-dock-tabs-add')} side="bottom">
         <button
           type="button"
           onClick={(e) => {
@@ -1063,7 +1086,7 @@ export function ChatDockTabs() {
           }}
           aria-haspopup="listbox"
           aria-expanded={open}
-          aria-label="Add a chat"
+          aria-label={t('chat-dock-tabs-add')}
           data-dock-capsule
           className="grid h-[26px] w-[26px] flex-shrink-0 place-items-center rounded-full text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
         >

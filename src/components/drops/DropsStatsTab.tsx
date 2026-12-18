@@ -3,6 +3,8 @@ import { Pause, Pickaxe, Gift, TrendingUp, Clock, Award } from 'lucide-react';
 import type { DropsStatistics, DropProgressStatus } from '../../types';
 import ChannelPointsLeaderboard from '../ChannelPointsLeaderboard';
 import { useAppStore } from '../../stores/AppStore';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 interface DropsStatsTabProps {
     statistics: DropsStatistics | null;
@@ -17,6 +19,8 @@ export default function DropsStatsTab({
     onStopAutomation,
     onStreamClick
 }: DropsStatsTabProps) {
+    const t = useT();
+    const fmt = useFormat();
     // Stop only applies when a provider is driving; native watch-to-earn stops
     // by not watching.
     const externalDropsProvider = useAppStore((s) => s.externalDropsProvider);
@@ -29,9 +33,9 @@ export default function DropsStatsTab({
             <div className="flex items-center justify-center h-full">
                 <div className="text-center glass-panel p-8">
                     <Gift size={48} className="mx-auto text-textSecondary opacity-40 mb-4" />
-                    <h3 className="text-lg font-bold text-textPrimary mb-2">No Statistics Yet</h3>
+                    <h3 className="text-lg font-bold text-textPrimary mb-2">{t('drops-stats-tab-empty-title')}</h3>
                     <p className="text-sm text-textSecondary">
-                        Start collecting drops to see your statistics here.
+                        {t('drops-stats-tab-empty-body')}
                     </p>
                 </div>
             </div>
@@ -45,25 +49,25 @@ export default function DropsStatsTab({
                     <StatCard
                         icon={<Gift size={20} />}
                         value={statistics.total_drops_claimed}
-                        label="Drops Claimed"
+                        label={t('drops-stats-tab-drops-claimed')}
                         color="accent"
                     />
                     <StatCard
                         icon={<Award size={20} />}
-                        value={(channelPointsTotal ?? statistics.total_channel_points_earned).toLocaleString()}
-                        label="Channel Points"
+                        value={fmt.number(channelPointsTotal ?? statistics.total_channel_points_earned)}
+                        label={t('drops-stats-tab-channel-points')}
                         color="purple"
                     />
                     <StatCard
                         icon={<TrendingUp size={20} />}
                         value={statistics.active_campaigns}
-                        label="Available Campaigns"
+                        label={t('drops-stats-tab-available-campaigns')}
                         color="green"
                     />
                     <StatCard
                         icon={<Clock size={20} />}
                         value={statistics.drops_in_progress}
-                        label="In Progress"
+                        label={t('drops-stats-tab-in-progress')}
                         color="blue"
                     />
                 </div>
@@ -79,12 +83,12 @@ export default function DropsStatsTab({
                                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75"></span>
                                 <span className="relative inline-flex rounded-full h-3 w-3 bg-success"></span>
                             </span>
-                            Currently Collecting
+                            {t('drops-stats-tab-collecting')}
                         </h4>
 
                         <div className="space-y-3 text-sm relative z-10">
                             <div className="flex justify-between items-center border-b border-success/10 pb-3">
-                                <span className="text-textSecondary">Channel</span>
+                                <span className="text-textSecondary">{t('drops-stats-tab-channel')}</span>
                                 <span className="text-textPrimary font-medium font-mono">
                                     {dropProgress.current_channel.display_name || dropProgress.current_channel.name}
                                 </span>
@@ -92,7 +96,7 @@ export default function DropsStatsTab({
 
                             {dropProgress.current_campaign && (
                                 <div className="flex justify-between items-center border-b border-success/10 pb-3">
-                                    <span className="text-textSecondary">Campaign</span>
+                                    <span className="text-textSecondary">{t('drops-stats-tab-campaign')}</span>
                                     <span className="text-textPrimary font-medium font-mono truncate max-w-[200px]">
                                         {dropProgress.current_campaign}
                                     </span>
@@ -102,7 +106,7 @@ export default function DropsStatsTab({
                             {dropProgress.current_drop && (
                                 <>
                                     <div className="flex justify-between items-center border-b border-success/10 pb-3">
-                                        <span className="text-textSecondary">Current Drop</span>
+                                        <span className="text-textSecondary">{t('drops-stats-tab-current-drop')}</span>
                                         <span className="text-textPrimary font-medium font-mono truncate max-w-[200px]">
                                             {dropProgress.current_drop.drop_name}
                                         </span>
@@ -110,7 +114,7 @@ export default function DropsStatsTab({
 
                                     <div className="pt-2">
                                         <div className="flex justify-between text-xs text-textSecondary mb-2">
-                                            <span>Progress</span>
+                                            <span>{t('drops-stats-tab-progress')}</span>
                                             <span className="font-mono text-success">
                                                 {dropProgress.current_drop.current_minutes}/{dropProgress.current_drop.required_minutes}m
                                             </span>
@@ -138,7 +142,7 @@ export default function DropsStatsTab({
                                 className="glass-button px-4 py-2 text-xs font-semibold text-error flex items-center gap-2"
                             >
                                 <Pause size={14} />
-                                Stop
+                                {t('common-stop')}
                             </button>
                         </div>
                         )}
@@ -149,7 +153,7 @@ export default function DropsStatsTab({
                     <div className="glass-panel p-6 border border-dashed border-borderLight text-center">
                         <Pickaxe size={32} className="mx-auto text-textSecondary opacity-40 mb-3" />
                         <p className="text-sm text-textSecondary">
-                            Not currently earning any drops. Pick a game and watch to earn.
+                            {t('drops-stats-tab-idle')}
                         </p>
                     </div>
                 )}

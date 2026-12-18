@@ -6,10 +6,11 @@
 // click handlers). Both the preview and the live overlay mount THIS component,
 // so what a streamer sees while editing is exactly what viewers get.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { KNOWN_BOTS, isChatBotBadge } from '../../utils/knownBots';
 import type { CSSProperties, HTMLAttributeReferrerPolicy, ReactNode } from 'react';
-import { Gift, Star, Users, Megaphone, DollarSign, Flame, Heart, Sparkles } from 'lucide-react';
+import { Gift, Star, Users, Megaphone, DollarSign, Flame, Heart, Sparkles, Gem } from 'lucide-react';
+import { usePrimitiveLocale, usePrimitiveT, type PrimitiveTranslateFn } from '../settings/_primitives';
 import { computePaintStyle } from '../../services/paintStyle';
 import { PROVIDERS, type ProviderId } from '../../types/providers';
 import type { MessageSegment } from '../../services/twitchChat';
@@ -34,7 +35,7 @@ import { ProviderIcon } from './ProviderIcon';
 import { isTrustedSender, isUploadedImage } from './uploadedImage';
 import { AtmosphereChatWash } from './AtmosphereChatWash';
 import { convertMoneyInText, loadRates, ratesReady } from './currency';
-import { giftBombOriginOf, isGiftBombAnnouncement, isGiftBombChild } from '../../utils/giftBombCollapse';
+import { effectiveMsgType, giftBombOriginOf, isGiftBombAnnouncement, isGiftBombChild } from '../../utils/giftBombCollapse';
 import { adjustNameColor } from '../../utils/nameColor';
 import { badgeFoldLimit, foldBadges, foldKind, type FoldKind } from '../../utils/badgeFold';
 import { fitCount } from '../../utils/fitNumber';
@@ -46,6 +47,50 @@ import { cachedBadgeUrl, emoteCandidates, gifLineIndex, hiResBadgeUrl, isLinkOnl
 // hosted page — and carried on the message; this is the fallback when a member has
 // no equipped cosmetic. Absolute so it loads both in-app and on the overlay page.
 const SN_DEFAULT_LOGO = 'https://streamnook.app/cosmetics/streamnook-logo.png';
+
+const numberFormatters = new Map<string, Intl.NumberFormat>();
+const formatOverlayNumber = (value: number, locale: string): string => {
+  let fmt = numberFormatters.get(locale);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale);
+    numberFormatters.set(locale, fmt);
+  }
+  return fmt.format(value);
+};
+
+const RICH_TOKEN = /<([a-zA-Z][\w-]*)>([\s\S]*?)<\/\1>/g;
+const RICH_SLOT = /\uE000(\d+)\uE001/g;
+
+function slotRichArgs<K extends string>(args: Record<K, string>): { slotted: Record<K, string>; values: string[] } {
+  const values: string[] = [];
+  const slotted = {} as Record<K, string>;
+  for (const [k, v] of Object.entries(args) as [K, string][]) {
+    slotted[k] = `\uE000${values.length}\uE001`;
+    values.push(v);
+  }
+  return { slotted, values };
+}
+
+function renderRichNodes(
+  message: string,
+  tags: Record<string, (content: ReactNode) => ReactNode>,
+  values: string[],
+): ReactNode[] {
+  const put = (s: string) => (s.includes('\uE000') ? s.replace(RICH_SLOT, (_, i: string) => values[Number(i)] ?? '') : s);
+  const nodes: ReactNode[] = [];
+  let last = 0;
+  let index = 0;
+  for (const match of message.matchAll(RICH_TOKEN)) {
+    const start = match.index ?? 0;
+    if (start > last) nodes.push(put(message.slice(last, start)));
+    const render = tags[match[1]];
+    const inner = put(match[2]);
+    nodes.push(<Fragment key={`${match[1]}-${index++}`}>{render ? render(inner) : inner}</Fragment>);
+    last = start + match[0].length;
+  }
+  if (last < message.length) nodes.push(put(message.slice(last)));
+  return nodes;
+}
 
 // The streamer's one shadow, from their color / size / strength, in the two forms
 // the overlay draws it. Text takes a text-shadow: a hard drop plus a soft halo at
@@ -383,6 +428,7 @@ const CATEGORY_OF: Record<string, EventCategory> = {
   viewermilestone: 'milestone', watchstreak: 'milestone', bitsbadgetier: 'milestone',
   charitydonation: 'cheer', cheer: 'cheer', bits: 'cheer', superchat: 'cheer', superticker: 'cheer', supersticker: 'cheer',
   tiktok_follow: 'follow', tiktok_share: 'follow', follow: 'follow', kick_follow: 'follow',
+  emotelevelingchestshare: 'legendary',
 };
 
 const categoryOf = (msgType?: string): EventCategory =>
@@ -467,10 +513,12 @@ const eventFrame = (
   };
 };
 
-const SEVENTV_CHANGE_LABEL: Record<SeventvEmoteChange['action'], string> = {
-  added: 'Added Emote',
-  removed: 'Removed Emote',
-  renamed: 'Renamed Emote',
+const seventvChangeLabel = (action: SeventvEmoteChange['action'], pt: PrimitiveTranslateFn): string => {
+  switch (action) {
+    case 'added': return pt('overlay-chat-seventv-added-label', 'Added Emote');
+    case 'removed': return pt('overlay-chat-seventv-removed-label', 'Removed Emote');
+    case 'renamed': return pt('overlay-chat-seventv-renamed-label', 'Renamed Emote');
+  }
 };
 
 // Twitch's own animated gem for the tier, matching the in-app cheer card.
@@ -482,6 +530,7 @@ const cheerGemUrl = (bits: number): string => {
 const CATEGORY_ICON: Record<EventCategory, typeof Gift> = {
   subscription: Star, gift: Gift, raid: Users, cheer: DollarSign,
   milestone: Flame, redemption: Sparkles, follow: Heart, announcement: Megaphone,
+  legendary: Gem,
 };
 
 // StreamNook event style — each category gets the app's own signature wash, so a
@@ -499,21 +548,55 @@ const CATEGORY_GRADIENT: Record<EventCategory, string> = {
   redemption: 'sn-ev-redemption',
   follow: 'sn-ev-follow',
   announcement: 'sn-ev-announcement',
+  legendary: 'sn-ev-subscription',
 };
 
 // Fallback text only when the platform sent no system-msg (rare — every provider
 // event carries one). Category-appropriate, so it never mislabels a type.
-const eventFallback = (category: EventCategory, name: string): string => {
+const eventFallback = (category: EventCategory, name: string, pt: PrimitiveTranslateFn): string => {
   switch (category) {
-    case 'subscription': return `${name} subscribed!`;
-    case 'gift': return `${name} gifted a subscription!`;
-    case 'raid': return `${name} is raiding!`;
-    case 'cheer': return `${name} cheered!`;
-    case 'milestone': return `${name} hit a milestone!`;
-    case 'redemption': return `${name} redeemed a reward`;
-    case 'follow': return `${name} followed!`;
-    default: return `${name} — event`;
+    case 'subscription': return pt('overlay-chat-event-sub', `${name} subscribed!`, { name });
+    case 'gift': return pt('overlay-chat-event-gift', `${name} gifted a subscription!`, { name });
+    case 'raid': return pt('overlay-chat-event-raid', `${name} is raiding!`, { name });
+    case 'cheer': return pt('overlay-chat-event-cheer', `${name} cheered!`, { name });
+    case 'milestone': return pt('overlay-chat-event-milestone', `${name} hit a milestone!`, { name });
+    case 'redemption': return pt('overlay-chat-event-redemption', `${name} redeemed a reward`, { name });
+    case 'follow': return pt('overlay-chat-event-follow', `${name} followed!`, { name });
+    default: return pt('overlay-chat-event-generic', `${name} — event`, { name });
   }
+};
+
+type OverlayLegendaryPull = NonNullable<NonNullable<OverlayMessage['metadata']>['legendary_pulls']>[number];
+type OverlayLegendaryTier = OverlayLegendaryPull['tier'];
+
+const LEGENDARY_TIER_INK: Record<'dark' | 'light', Record<OverlayLegendaryTier, string>> = {
+  dark: { uncommon: '#86efac', rare: '#a5d0fe', epic: '#dcbcfe', divine: '#fcd34d' },
+  light: { uncommon: '#125029', rare: '#1e40af', epic: '#6b21a8', divine: '#733608' },
+};
+
+const legendaryTierLabel = (tier: OverlayLegendaryTier, pt: PrimitiveTranslateFn): string => {
+  switch (tier) {
+    case 'uncommon': return pt('legendary-tier-uncommon', 'Uncommon');
+    case 'rare': return pt('legendary-tier-rare', 'Rare');
+    case 'epic': return pt('legendary-tier-epic', 'Epic');
+    case 'divine': return pt('legendary-tier-divine', 'Divine');
+  }
+};
+
+const LEGENDARY_TIER_RANK: Record<OverlayLegendaryTier, number> = { uncommon: 1, rare: 2, epic: 3, divine: 4 };
+
+const legendaryPullsOf = (message: OverlayMessage): OverlayLegendaryPull[] =>
+  (message.metadata?.legendary_pulls ?? [])
+    .filter((pull) => !!pull?.id && Object.prototype.hasOwnProperty.call(LEGENDARY_TIER_RANK, pull.tier))
+    .map((pull, at) => ({ pull, at }))
+    .sort((a, b) => LEGENDARY_TIER_RANK[b.pull.tier] - LEGENDARY_TIER_RANK[a.pull.tier] || a.at - b.at)
+    .map(({ pull }) => pull);
+
+const legendaryTokensOf = (message: OverlayMessage): string | undefined => {
+  const tokens = legendaryPullsOf(message)
+    .map((pull) => pull.token)
+    .filter((token) => !!token);
+  return tokens.length > 0 ? tokens.join(' ') : undefined;
 };
 
 // ── Unicode emoji → one consistent style ────────────────────────────────────
@@ -735,7 +818,7 @@ const drawsUploadedImages = (style: OverlayStyle, m: OverlayMessage): boolean =>
 const collapseGiftBombs = (messages: OverlayMessage[]): OverlayMessage[] => {
   const bombs = new Set<string>();
   for (const m of messages) {
-    const mt = m.metadata?.msg_type || m.tags?.['msg-id'];
+    const mt = effectiveMsgType(m);
     if (isGiftBombAnnouncement(mt)) {
       const o = giftBombOriginOf(m.tags);
       if (o) bombs.add(o);
@@ -743,7 +826,7 @@ const collapseGiftBombs = (messages: OverlayMessage[]): OverlayMessage[] => {
   }
   if (bombs.size === 0) return messages;
   return messages.filter((m) => {
-    const mt = m.metadata?.msg_type || m.tags?.['msg-id'];
+    const mt = effectiveMsgType(m);
     if (isGiftBombChild(mt)) {
       const o = giftBombOriginOf(m.tags);
       if (o && bombs.has(o)) return false;
@@ -805,14 +888,14 @@ const tagText = (raw?: string): string | undefined => {
 // Twitch sends a charity donation as an integer in the currency's smallest unit
 // plus the exponent to shift by (1234 + exponent 2 = 12.34). Formatted here so a
 // template gets "$12.34" rather than a number it would have to caption itself.
-const charityAmount = (t: Record<string, string>): string | undefined => {
+const charityAmount = (t: Record<string, string>, locale: string): string | undefined => {
   const raw = Number.parseInt(t['msg-param-donation-amount'] ?? '', 10);
   if (!Number.isFinite(raw)) return undefined;
   const exponent = Number.parseInt(t['msg-param-exponent'] ?? '2', 10);
   const value = raw / Math.pow(10, Number.isFinite(exponent) ? exponent : 2);
   const currency = t['msg-param-donation-currency'] || 'USD';
   try {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(value);
+    return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(value);
   } catch {
     // An unrecognized currency code throws rather than degrading, so fall back
     // to the bare number instead of losing the token entirely.
@@ -828,12 +911,14 @@ const eventTemplateContext = (
   category: EventCategory,
   bits: number,
   platformAction: string,
+  locale: string,
 ): EventTemplateContext => {
   const t = message.tags ?? {};
   const plan = t['msg-param-sub-plan'];
   const provider = (message.provider ?? 'twitch') as ProviderId;
   const months = tagCount(t['msg-param-cumulative-months']) ?? tagCount(t['msg-param-months']);
   const tierDigit = plan && /^[123]000$/.test(plan) ? Number.parseInt(plan.charAt(0), 10) : undefined;
+  const rewardCost = tagCount(t['sn-reward-cost']);
   return {
     username: message.display_name || message.username || undefined,
     userLogin: message.username || undefined,
@@ -860,14 +945,15 @@ const eventTemplateContext = (
 
     bits: bits > 0 ? bits : undefined,
     charity: tagText(t['msg-param-charity-name']),
-    amount: charityAmount(t),
+    amount: charityAmount(t, locale),
 
     viewers: tagCount(t['msg-param-viewerCount']),
 
     points: tagCount(t['msg-param-copoReward']),
 
     reward: tagText(t['sn-reward-title']),
-    cost: tagCount(t['sn-reward-cost'])?.toLocaleString(),
+    cost: rewardCost !== undefined ? formatOverlayNumber(rewardCost, locale) : undefined,
+    emotes: category === 'legendary' ? legendaryTokensOf(message) : undefined,
 
     // The channel key is composite off Twitch ("youtube:slug"), so show the part
     // a viewer would recognize.
@@ -879,6 +965,8 @@ const eventTemplateContext = (
 };
 
 const OverlayRow = ({ message, style, expiring, enterDelay }: { message: OverlayMessage; style: OverlayStyle; expiring?: boolean; enterDelay?: number }) => {
+  const pt = usePrimitiveT();
+  const locale = usePrimitiveLocale();
   // Undefined: the row does not play its entrance (catch-up, or mounting again
   // later); otherwise how long it waits behind the rows that arrived with it.
   const enterVar = enterDelay ? ({ '--sn-ov-enter-delay': `${enterDelay}ms` } as CSSProperties) : undefined;
@@ -1085,7 +1173,7 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
         key,
         kind: 'seventv',
         url: message.seventvBadgeUrl,
-        node: <BadgeImg key={key} src={message.seventvBadgeUrl} alt={message.seventvBadgeTitle || '7TV badge'} boxPx={badgePx} style={{ height: badgeSize, width: badgeSize }} />,
+        node: <BadgeImg key={key} src={message.seventvBadgeUrl} alt={message.seventvBadgeTitle || pt('overlay-chat-seventv-badge-alt', '7TV badge')} boxPx={badgePx} style={{ height: badgeSize, width: badgeSize }} />,
       });
     }
     if (showExtraBadges) {
@@ -1101,7 +1189,7 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
             <BadgeImg
               key={key}
               src={b.url}
-              alt={b.title || 'badge'}
+              alt={b.title || pt('overlay-chat-badge-alt', 'badge')}
               boxPx={badgePx}
               style={{ height: badgeSize, width: badgeSize, ...(b.backdrop ? { backgroundColor: b.backdrop, borderRadius: `calc(${badgeSize} / 9)` } : null) }}
             />
@@ -1219,11 +1307,38 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
           ...(emoteChange.isUnlisted ? { is_unlisted: true } : {}),
         }
       : null;
-    const strong = (text: string) => <span style={{ fontWeight: 700 }}>{text}</span>;
-    const outcome =
-      emoteChange.action === 'renamed' && emoteChange.oldName
-        ? <>{strong(emoteChange.oldName)} is now {strong(emoteChange.name)}</>
-        : <>{strong(emoteChange.name)} was {emoteChange.action === 'removed' ? 'removed from' : 'added to'} the set</>;
+    const strong = (text: ReactNode) => <span style={{ fontWeight: 700 }}>{text}</span>;
+    const headerSlots = slotRichArgs({
+      action: seventvChangeLabel(emoteChange.action, pt),
+      actor: emoteChange.actor,
+    });
+    const header = renderRichNodes(
+      pt('overlay-chat-seventv-header', `<action>${headerSlots.slotted.action}</action> <by>by</by> <actor>${headerSlots.slotted.actor}</actor>`, headerSlots.slotted),
+      {
+        action: (c) => <span style={{ fontWeight: 700, color: SEVENTV_BLUE }}>{c}</span>,
+        by: (c) => <span style={{ opacity: 0.75 }}>{c}</span>,
+        actor: strong,
+      },
+      headerSlots.values,
+    );
+    const outcome = (() => {
+      if (emoteChange.action === 'renamed' && emoteChange.oldName) {
+        const s = slotRichArgs({ old: emoteChange.oldName, name: emoteChange.name });
+        return renderRichNodes(
+          pt('overlay-chat-seventv-renamed', `<b>${s.slotted.old}</b> is now <b>${s.slotted.name}</b>`, s.slotted),
+          { b: strong },
+          s.values,
+        );
+      }
+      const s = slotRichArgs({ name: emoteChange.name });
+      return renderRichNodes(
+        emoteChange.action === 'removed'
+          ? pt('overlay-chat-seventv-removed', `<b>${s.slotted.name}</b> was removed from the set`, s.slotted)
+          : pt('overlay-chat-seventv-added', `<b>${s.slotted.name}</b> was added to the set`, s.slotted),
+        { b: strong },
+        s.values,
+      );
+    })();
     return (
       <div className={`sn-ov-row ${entranceClass}${retractedClass}`} style={{ ...enterVar, flexShrink: 0, lineHeight: style.lineHeight, textShadow: rowTextShadow(style), display: 'flex', alignItems: 'flex-start', gap: '0.35em' }} data-provider={provider} data-ov-row="" data-ov-7tv={emoteChange.action}>
         {style.sourceTag !== 'none' && (
@@ -1237,9 +1352,7 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
           </span>
           <div style={{ minWidth: 0, color: style.bodyTextColor }}>
             <div className="min-w-0">
-              <span style={{ fontWeight: 700, color: SEVENTV_BLUE }}>{SEVENTV_CHANGE_LABEL[emoteChange.action]}</span>
-              <span style={{ opacity: 0.75 }}> by </span>
-              {strong(emoteChange.actor)}
+              {header}
             </div>
             <div style={{ display: 'flex', gap: '0.5em', marginTop: '0.2em', opacity: emoteChange.action === 'removed' ? 0.85 : 0.95 }}>
               <span aria-hidden="true" style={{ flexShrink: 0, width: '2px', borderRadius: '1px', background: 'color-mix(in srgb, currentColor 45%, transparent)' }} />
@@ -1268,11 +1381,12 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
   const rewardTitle = rewardTitleOf(message);
   if (systemMessage || asCheerEvent || rewardTitle || (msgType && !!CATEGORY_OF[msgType])) {
     const category: EventCategory = asCheerEvent ? 'cheer' : rewardTitle ? 'redemption' : categoryOf(msgType);
+    const shownCheerBits = asCheerEvent ? formatOverlayNumber(cheerBits, locale) : '';
     const rawEventText = asCheerEvent
-      ? `cheered ${cheerBits.toLocaleString()} ${cheerBits === 1 ? 'bit' : 'bits'}`
+      ? pt('overlay-chat-event-cheered-bits', cheerBits === 1 ? `cheered ${shownCheerBits} bit` : `cheered ${shownCheerBits} bits`, { count: cheerBits, shown: shownCheerBits })
       : rewardTitle
-        ? `redeemed ${rewardTitle}`
-        : systemMessage || eventFallback(category, message.display_name || message.username);
+        ? pt('overlay-chat-event-redeemed-plain', `redeemed ${rewardTitle}`, { reward: rewardTitle })
+        : systemMessage || eventFallback(category, message.display_name || message.username, pt);
     const converted = style.superchatCurrency && (msgType === 'superchat' || msgType === 'supersticker')
       ? convertMoneyInText(rawEventText, style.superchatCurrency)
       : rawEventText;
@@ -1286,7 +1400,7 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
     const platformAction = stripLeadingName(converted, [message.display_name, message.username]);
     const templated = renderEventTemplate(
       style.eventTemplates?.[category] ?? '',
-      eventTemplateContext(message, category, cheerBits, platformAction),
+      eventTemplateContext(message, category, cheerBits, platformAction, locale),
     );
     const text = templated ?? converted;
     // TikTok stamps the action itself as the message body (e.g. "sent Team Power",
@@ -1325,8 +1439,15 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
       const cumulative = message.tags?.['msg-param-cumulative-months'] || message.tags?.['msg-param-months'];
       const months = cumulative ? parseInt(cumulative, 10) : 0;
       if (plan) {
-        const planStr = /prime/i.test(plan) ? 'with Prime' : `at Tier ${plan.charAt(0)}`;
-        return `subscribed ${planStr}${months > 1 ? ` for ${months} months` : ''}`;
+        if (/prime/i.test(plan)) {
+          return months > 1
+            ? pt('overlay-chat-sub-prime-months', `subscribed with Prime for ${months} months`, { months })
+            : pt('overlay-chat-sub-prime', 'subscribed with Prime');
+        }
+        const tier = plan.charAt(0);
+        return months > 1
+          ? pt('overlay-chat-sub-tier-months', `subscribed at Tier ${tier} for ${months} months`, { tier, months })
+          : pt('overlay-chat-sub-tier', `subscribed at Tier ${tier}`, { tier });
       }
       const first = action.split(/\.\s+/)[0];
       const m = action.match(/(\d+)\s*months?/i);
@@ -1339,8 +1460,18 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
     const streakValue = isWatchStreak ? parseInt(message.tags?.['msg-param-value'] || '0', 10) : 0;
     const streakPoints = isWatchStreak ? parseInt(message.tags?.['msg-param-copoReward'] || '0', 10) : 0;
     const finalAction = !templated && isWatchStreak && streakValue > 0
-      ? `watched ${streakValue} consecutive streams and sparked a watch streak!`
-      : shownAction;
+      ? pt(
+          'overlay-chat-event-watch-streak',
+          streakValue === 1
+            ? 'watched 1 consecutive stream and sparked a watch streak!'
+            : `watched ${streakValue} consecutive streams and sparked a watch streak!`,
+          { count: streakValue },
+        )
+      : !templated && category === 'legendary'
+        ? pt('overlay-chat-event-opened-chest', 'opened an Emote Chest')
+        : shownAction;
+    const legendaryPulls = category === 'legendary' ? legendaryPullsOf(message) : [];
+    const legendaryInk = LEGENDARY_TIER_INK[style.eventStyle === 'streamnook' || overlayBackdropIsDark(style) ? 'dark' : 'light'];
     // TikTok gifts carry the gift's own (often animated) image as an emote segment.
     // We drop TikTok's redundant TEXT body, but keep that image — it's the gift's
     // design — and render it inline on the event line.
@@ -1406,28 +1537,61 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
               {nameAndBadges}
               {/* Weight comes from the container (style.fontWeight), so event text
                   tracks the streamer's choice alongside message text. */}
-              {rewardTitle && !templated ? (
+              {rewardTitle && !templated ? (() => {
                 // Twitch's own wording, with the reward named in bold as Twitch chat does.
-                <span> redeemed <span style={{ fontWeight: 700 }}>{rewardTitle}</span></span>
-              ) : (
+                const s = slotRichArgs({ reward: rewardTitle });
+                return (
+                  <span>{' '}
+                    {renderRichNodes(
+                      pt('overlay-chat-event-redeemed', `redeemed <b>${s.slotted.reward}</b>`, s.slotted),
+                      { b: (c) => <span style={{ fontWeight: 700 }}>{c}</span> },
+                      s.values,
+                    )}
+                  </span>
+                );
+              })() : (
                 <span> {finalAction}</span>
               )}
               {streakPoints > 0 && (
                 <span style={{ color: '#fb923c', fontWeight: 700, marginLeft: '0.35em', whiteSpace: 'nowrap' }}>
                   <PointsGlyph />
-                  +{streakPoints.toLocaleString()}
+                  +{formatOverlayNumber(streakPoints, locale)}
                 </span>
               )}
               {rewardCost > 0 && !templated && (
                 <span style={{ opacity: 0.7, fontWeight: 600, marginLeft: '0.35em', whiteSpace: 'nowrap' }}>
                   <PointsGlyph />
-                  {rewardCost.toLocaleString()}
+                  {formatOverlayNumber(rewardCost, locale)}
                 </span>
               )}
               {giftSegments.map((seg, i) => (
                 <OverlaySegment key={`gift-${i}`} segment={seg} style={style} emoteScale={Math.max(style.emoteScale, 1)} />
               ))}
             </div>
+            {legendaryPulls.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '0.3em 0.7em', marginTop: '0.3em' }}>
+                {legendaryPulls.map((pull, i) => (
+                  <span
+                    key={`${pull.id}-${i}`}
+                    style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: '0.15em', minWidth: 0 }}
+                  >
+                    <EmoteImg segment={{ type: 'emote', content: pull.token, emote_id: pull.id, emote_url: '' }} emoteScale={style.emoteScale} />
+                    <span
+                      style={{
+                        fontSize: '0.62em',
+                        fontWeight: 800,
+                        letterSpacing: '0.06em',
+                        textTransform: 'uppercase',
+                        lineHeight: 1,
+                        color: legendaryInk[pull.tier],
+                      }}
+                    >
+                      {legendaryTierLabel(pull.tier, pt)}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            )}
             {hasBody && (
               // The message the subscriber typed WITH the event — a "drop" line: the
               // accent bar is pinned to the FAR LEFT (not flush against the text), with
@@ -1655,22 +1819,30 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
               marginBottom: '0.25em',
             }}
           >
-            First time chat
+            {pt('overlay-chat-first-time-twitch', 'First time chat')}
           </div>
         )}
         {firstTime === 'streamnook' && (
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <span style={{ fontSize: '0.72em', opacity: 0.6, color: ftAccent }}>
-              First message in chat
+              {pt('chat-message-event-first', 'First message in chat')}
             </span>
           </div>
         )}
-        {reply && (
-          <div style={{ fontSize: '0.82em', opacity: 0.7, marginBottom: '0.1em' }}>
-            <span aria-hidden="true" style={{ marginRight: '0.3em' }}>↳</span>
-            Replying to <span style={{ fontWeight: 700 }}>{showAt ? '@' : ''}<bdi>{stripAt(reply.parent_display_name)}</bdi></span>: <bdi>{renderReplyBody(reply.parent_msg_body)}</bdi>
-          </div>
-        )}
+        {reply && (() => {
+          const replySlots = slotRichArgs({ name: stripAt(reply.parent_display_name) });
+          return (
+            <div style={{ fontSize: '0.82em', opacity: 0.7, marginBottom: '0.1em' }}>
+              <span aria-hidden="true" style={{ marginRight: '0.3em' }}>↳</span>
+              {renderRichNodes(
+                pt('overlay-chat-replying-to', `Replying to <name>${replySlots.slotted.name}</name>:`, replySlots.slotted),
+                { name: (c) => <span style={{ fontWeight: 700 }}>{showAt ? '@' : ''}<bdi>{c}</bdi></span> },
+                replySlots.values,
+              )}{' '}
+              <bdi>{renderReplyBody(reply.parent_msg_body)}</bdi>
+            </div>
+          );
+        })()}
         {atmosphereFrost ? (
           // The app's .atm-frost, inline: the overlay page has no app stylesheet.
           // Its side padding is paid back with a negative margin so the text
@@ -1717,417 +1889,7 @@ function ensureLocalFontAlias(family: string): void {
   el.textContent = localFontAliases.map(localFontFaceCss).join('\n');
 }
 
-/**
- * Renders the overlay chat. Filters by selected sources, orders by direction, and
- * mounts ONLY the messages that currently fit the canvas — an overlay is not a
- * scrollback, so a message that scrolls off the edge is unmounted, not retained.
- * Self-contained styling (no app chat CSS) so it is portable to the hosted
- * overlay page unchanged.
- */
-/** How long after arriving a row may still play its entrance; a row that mounts
- *  again later (the fit pass growing the window) appears without one. */
-const ENTRANCE_FRESH_MS = 1200;
-/** Rows that arrive together enter this far apart, at most ENTRANCE_STAGGER_MAX steps. */
-const ENTRANCE_STAGGER_MS = 30;
-const ENTRANCE_STAGGER_MAX = 8;
-
-/** Which rows play their entrance now, and their delay. Catch-up rows
- *  (history, restored chat, a reconnect's refill: `from_backfill`) never do,
- *  the way the app's own chat shows its backfill. */
-export function entranceDelays(
-  list: OverlayMessage[],
-  seenAt: Map<string, number>,
-  arrival: Map<string, number>,
-  nowMs: number,
-): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const m of list) {
-    if (m.metadata?.from_backfill) continue;
-    const at = seenAt.get(m.id);
-    if (at === undefined || nowMs - at > ENTRANCE_FRESH_MS) continue;
-    out.set(m.id, Math.min(arrival.get(m.id) ?? 0, ENTRANCE_STAGGER_MAX) * ENTRANCE_STAGGER_MS);
-  }
-  return out;
-}
-
-export const OverlayChat = ({ messages, style: rawStyle, superSample = 1 }: { messages: OverlayMessage[]; style: OverlayStyle; superSample?: number }) => {
-  const style = clampOverlayStyle(rawStyle);
-  // Supersampling for crisp text in OBS. OBS's browser renders at devicePixelRatio
-  // 1, so text is softer than on a HiDPI monitor (which the design site shows at
-  // 2×). We render the whole chat at `ss`× the pixel size — font, gap, padding all
-  // multiplied — then scale the container back down by 1/ss with a transform. The
-  // glyphs rasterize at ss× density and downsample to the canvas, so the captured
-  // frame is supersampled. Layout is IDENTICAL (same rows, same wrapping) — only the
-  // raster density changes — so it stays 1:1 with the builder preview.
-  const ss = Math.max(1, Math.min(4, Math.round(superSample) || 1));
-  const fontPx = style.fontSize * ss;
-  const gapPx = style.messageGap * ss;
-  const padY = CONTAINER_PAD_Y * ss;
-  const padXpx = 10 * ss;
-  const padYpx = 8 * ss;
-  const sourcesKey = style.sources.join(',');
-  // Load the chosen font when it isn't a generic/system family, so a custom font
-  // (or a preset that isn't installed locally) renders in OBS and on the hosted
-  // page. Served via Bunny Fonts, a drop-in Google Fonts mirror with the same css2
-  // API and catalog: unlike fonts.googleapis.com it isn't on browser tracking-
-  // prevention lists, so it loads inside the app's WebView2 too (the in-app builder
-  // preview), not just in a plain browser. If the name isn't a real font the request
-  // no-ops and the browser falls back to the family stack, where the installed-
-  // font alias (overlayFontStack) picks up a font on the streaming PC.
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const fam = primaryFontFamily(style.fontFamily);
-    if (!isCustomFontFamily(fam)) return;
-    // One reusable <link> whose href is swapped, debounced. The builder's font
-    // box fires on every keystroke, and the previous per-family id appended a
-    // fresh stylesheet (and a wasted request) for every prefix typed, none of
-    // which were ever removed.
-    const timer = setTimeout(() => {
-      ensureLocalFontAlias(fam);
-      const id = 'sn-ov-webfont';
-      let link = document.getElementById(id) as HTMLLinkElement | null;
-      if (!link) {
-        link = document.createElement('link');
-        link.id = id;
-        link.rel = 'stylesheet';
-        document.head.appendChild(link);
-      }
-      // Ask for the whole 300-700 range and both slants, so the weight control and the
-      // italic toggle get REAL faces instead of the browser faking them. Bunny is lenient
-      // where Google's css2 is strict: it answers 200 and silently drops faces a family
-      // does not have (a single-weight font like Bebas Neue returns just its 400), so a
-      // wider request can never break the stylesheet. The browser downloads only the
-      // faces actually used, so this costs one slightly larger CSS response and no extra
-      // font fetches.
-      link.href = `https://fonts.bunny.net/css2?family=${encodeURIComponent(fam).replace(/%20/g, '+')}:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,500;1,600;1,700&display=swap`;
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [style.fontFamily]);
-  const containerRef = useRef<HTMLDivElement>(null);
-  // How many of the newest messages to mount. Driven by measurement below, not a
-  // fixed cap: it grows to fill the canvas and shrinks so nothing off-screen stays
-  // mounted. Direction only flips the render order/anchor — either way we keep the
-  // newest and drop the oldest.
-  const [count, setCount] = useState(24);
-  const [, forceMeasure] = useState(0);
-  const hiddenKey = (style.hiddenEvents ?? []).join(',');
-  const hiddenProviderKey = (style.hiddenProviderEvents ?? []).join(',');
-  // Manual per-source username blocklist. Stored keyed `provider:channel`, but we
-  // union it per PROVIDER so a name the streamer blocked reliably disappears from
-  // that platform regardless of channel-string drift — the whole point is that a
-  // bot the auto-hider misses actually gets hidden.
-  const blockedKey = JSON.stringify(style.blockedUsers ?? {});
-  const blockedByProvider = useMemo(() => {
-    const map = new Map<string, Set<string>>();
-    const bu = style.blockedUsers ?? {};
-    for (const key of Object.keys(bu)) {
-      const provider = (key.split(':')[0] || 'twitch').toLowerCase();
-      const set = map.get(provider) ?? new Set<string>();
-      for (const name of bu[key] ?? []) {
-        const n = name.trim().toLowerCase().replace(/^@+/, '');
-        if (n) set.add(n);
-      }
-      if (set.size) map.set(provider, set);
-    }
-    return map;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blockedKey]);
-  const isBlockedUser = (m: OverlayMessage): boolean => {
-    const set = blockedByProvider.get((m.provider ?? 'twitch').toLowerCase());
-    if (!set || set.size === 0) return false;
-    const u = (m.username || '').trim().toLowerCase().replace(/^@+/, '');
-    const d = (m.display_name || '').trim().toLowerCase().replace(/^@+/, '');
-    return (!!u && set.has(u)) || (!!d && set.has(d));
-  };
-  // Load FX rates when a Super Chat target currency is set, then re-render so the
-  // converted amounts appear once rates land (convertMoneyInText reads the cache).
-  const [, bumpRates] = useState(0);
-  useEffect(() => {
-    if (!style.superchatCurrency || ratesReady()) return;
-    let cancelled = false;
-    void loadRates().then(() => { if (!cancelled) bumpRates((v) => v + 1); });
-    return () => { cancelled = true; };
-  }, [style.superchatCurrency]);
-  // Safety valve: bound how many times the measure pass may adjust `count` within one
-  // epoch. Convergence normally takes a handful of steps; if some future row ever
-  // renders untagged (breaking the 1:1 row↔message mapping) this stops the renderer
-  // from thrashing into React's "max update depth" crash — the overlay just ends up
-  // slightly mis-sized instead of taking down the whole settings dialog.
-  const settleRef = useRef<{ epoch: unknown; tries: number }>({ epoch: null, tries: 0 });
-
-  // Chronological (oldest → newest), fully filtered: gift-bomb dedup, source
-  // platform, hidden bots, and hidden event categories. ALL exclusions happen here
-  // (not by an OverlayRow returning null) so every mounted message is exactly one
-  // DOM row — the measure pass below relies on that 1:1 mapping to stay stable. No
-  // cap here; the measure pass decides how many actually render.
-  // Command filters. Each entry is either a PREFIX (all-symbol, e.g. '!' / '#' →
-  // matches the message start) or a SPECIFIC command (has letters/digits, e.g.
-  // '!title' → matches the first word exactly), so a streamer can nuke all commands
-  // or hide just a few.
-  const cmdFilterKey = (style.commandFilters ?? []).map((f) => `${f.mode}:${f.value}`).join('|');
-  const cmdFilters = useMemo(
-    () =>
-      (style.commandFilters ?? [])
-        .map((f) => ({ value: (f.value ?? '').trim().toLowerCase(), mode: f.mode }))
-        .filter((f) => f.value),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cmdFilterKey],
-  );
-  // Phrase filter: hide chat messages containing any listed word/phrase
-  // (case-insensitive substring). Never applied to events.
-  const phraseKey = JSON.stringify(style.hidePhrases ?? []);
-  const phrases = useMemo(
-    () => (style.hidePhrases ?? []).map((p) => String(p ?? '').trim().toLowerCase()).filter(Boolean),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [phraseKey],
-  );
-  // Age expiry: a message older than maxMessageAgeSec (counted from when THIS
-  // renderer first saw it, so every provider and the builder samples behave the
-  // same) fades out and is dropped. The half-second tick only runs while the
-  // feature is on, so a default overlay does no timer work.
-  const ageSec = Math.round(style.maxMessageAgeSec ?? 0);
-  // Longer than the 260ms fade so, with the 500ms tick granularity, an expiring
-  // row is guaranteed to render at least one full ticked frame in its fading
-  // state before removal.
-  const EXPIRE_FADE_MS = 900;
-  const seenAtRef = useRef<Map<string, number>>(new Map());
-  // Where each row came in among the rows that arrived with it (entranceDelays).
-  const arrivalRef = useRef<Map<string, number>>(new Map());
-  const [expireTick, setExpireTick] = useState(0);
-  useEffect(() => {
-    if (ageSec <= 0) return;
-    const t = setInterval(() => setExpireTick((v) => v + 1), 500);
-    return () => clearInterval(t);
-  }, [ageSec]);
-
-  const { ordered, expiringIds, enterDelays } = useMemo(() => {
-    void expireTick;
-    const allowed = new Set(style.sources);
-    const seen = seenAtRef.current;
-    const nowMs = Date.now();
-    const expiring = new Set<string>();
-    const arrival = arrivalRef.current;
-    let arrivals = 0;
-    const list = collapseGiftBombs(messages).filter((m) => {
-      if (!seen.has(m.id)) {
-        seen.set(m.id, nowMs);
-        arrival.set(m.id, arrivals++);
-      }
-
-      if (ageSec > 0) {
-        const elapsed = nowMs - (seen.get(m.id) ?? nowMs);
-        if (elapsed > ageSec * 1000 + EXPIRE_FADE_MS) return false;
-        if (elapsed > ageSec * 1000) expiring.add(m.id);
-      }
-      if (!allowed.has((m.provider ?? 'twitch') as ProviderId)) return false;
-      // A 7TV emote set row is the channel's, not a chatter's: only its own
-      // switch (and the age and platform rules above) apply to it.
-      if (m.seventvEmoteChange) return style.seventvEmoteChanges !== false;
-      if (style.hideBots && isBotMessage(m)) return false;
-      if (isBlockedUser(m)) return false;
-      const mt = m.metadata?.msg_type || m.tags?.['msg-id'];
-      const isRedemption = !!rewardTitleOf(m);
-      const isEvent = isRedemption || !!(m.metadata?.system_message || m.tags?.['system-msg']) || (mt ? !!CATEGORY_OF[mt] : false);
-      // A cheer joins events for the category hide ONLY. It stays subject to the command
-      // and phrase filters below, in both display modes, because unlike a sub — whose
-      // text is Twitch's own system-msg — a cheer body is arbitrary user-typed text, and
-      // exempting it would punch a hole in the streamer's phrase filter.
-      const isCheer = isCheerMessage(m);
-      // Hide command messages (never events): prefix entries match the message
-      // start; specific entries match the first word exactly.
-      if (!isEvent && style.hideCommands && cmdFilters.length) {
-        const body = (m.content ?? '').replace(/^\s+/, '').toLowerCase();
-        if (body) {
-          const firstWord = body.split(/\s+/)[0];
-          for (const f of cmdFilters) {
-            if (f.mode === 'prefix' ? body.startsWith(f.value) : firstWord === f.value) return false;
-          }
-        }
-      }
-      // Phrase filter (never events).
-      if (!isEvent && phrases.length) {
-        const body = (m.content ?? '').toLowerCase();
-        if (body && phrases.some((p) => body.includes(p))) return false;
-      }
-      if (!isEvent && style.hideLinkOnly) {
-        const pictures = drawsUploadedImages(style, m);
-        if (isLinkOnlyMessage(m.segments, (url) => pictures && isUploadedImage(url))) return false;
-      }
-      if (isEvent || isCheer) {
-        // Deliberately not gated on cheerDisplay: the Bits & Super Chats toggle doing
-        // nothing for Twitch cheers was a plain bug, and "hiding bits only works if you
-        // also display them as cards" would be indefensible. Display mode is rendering
-        // only.
-        const cat = isRedemption ? 'redemption' : isEvent ? categoryOf(mt) : 'cheer';
-        if (style.hiddenEvents?.includes(cat)) return false;
-        // Per-platform hide: e.g. 'tiktok:follow' hides follows on TikTok only.
-        const prov = m.provider ?? 'twitch';
-        if (style.hiddenProviderEvents?.includes(`${prov}:${cat}`)) return false;
-      }
-      return true;
-    });
-    // Bound the first-seen map on long streams: drop ids no longer in the feed.
-    if (seen.size > 2000) {
-      const keep = new Set(messages.map((m) => m.id));
-      for (const k of Array.from(seen.keys())) if (!keep.has(k)) seen.delete(k);
-      for (const k of Array.from(arrival.keys())) if (!keep.has(k)) arrival.delete(k);
-    }
-    return { ordered: list, expiringIds: expiring, enterDelays: entranceDelays(list, seen, arrival, nowMs) };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages, sourcesKey, style.hideBots, style.seventvEmoteChanges, hiddenKey, hiddenProviderKey, blockedKey, style.hideCommands, cmdFilterKey, phraseKey, style.hideLinkOnly, style.showUploadedImages, style.uploadedImagesFrom, ageSec, expireTick]);
-
-  const windowMsgs = ordered.slice(-count);
-  const rendered = style.direction === 'newTop' ? windowMsgs.slice().reverse() : windowMsgs;
-
-  // After every render, measure real row heights (offsetHeight, so entrance
-  // transforms/opacity don't corrupt the reading) from the anchored edge and keep
-  // only the rows that touch the canvas. Converges in a frame (before paint) and
-  // stops once `count` matches what fits, so there's no visible reflow.
-  // Intentionally runs every render (no dep array): row heights change for reasons
-  // beyond the obvious style props — emote/badge images loading, font swaps, text
-  // wrapping at a new width — and re-measuring every render catches them all. The
-  // `target !== count` guard makes it converge and stop, so it can't loop.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const avail = el.clientHeight - padY;
-    if (avail <= 0) return;
-    const gap = gapPx;
-    const domRows = Array.from(el.querySelectorAll<HTMLElement>('[data-ov-row]'));
-    if (domRows.length === 0) return;
-    // Reset the adjust-budget whenever the message set changes (a new epoch); bail if
-    // we've already adjusted too many times this epoch without settling. Key on the
-    // set's IDENTITY, not its length: the feed buffer saturates at its cap, so on a
-    // busy channel the length pins there forever, the epoch never resets, and after 30
-    // adjustments this pass switches itself off for the rest of the session — the row
-    // count freezes and the canvas stops filling (short chat, exit fade never reached).
-    // `ordered` is a fresh array whenever the rows could have changed, which is exactly
-    // what "a new epoch" was always meant to mean.
-    const settle = settleRef.current;
-    if (settle.epoch !== ordered) { settle.epoch = ordered; settle.tries = 0; }
-    if (settle.tries > 30) return;
-    // Newest → older, so we count from the anchored edge outward. `fit` = rows up to
-    // and including the first that crosses the edge; `overflowed` = we mounted enough
-    // to actually reach the edge.
-    const seq = style.direction === 'newTop' ? domRows : domRows.slice().reverse();
-    let acc = 0;
-    let fit = 0;
-    let overflowed = false;
-    for (const r of seq) {
-      acc += r.offsetHeight + (fit > 0 ? gap : 0);
-      fit++;
-      if (acc >= avail) { overflowed = true; break; }
-    }
-    if (!overflowed && count < ordered.length) {
-      // Mounted rows don't fill the canvas and older messages exist: we can't know
-      // the true fit without mounting more. Grow by DOUBLING (bounded, ~log2 steps to
-      // MAX_ROWS) so it reaches the edge fast instead of creeping row-by-row.
-      const next = Math.min(ordered.length, Math.max(count + 4, count * 2), MAX_ROWS);
-      if (next !== count) { settle.tries++; setCount(next); }
-      return;
-    }
-    // Enough mounted (edge reached, or showing every message): keep exactly the rows
-    // that touch the canvas. `fit` rows overflow by construction, so re-measuring
-    // this same set yields `fit` again — a stable fixed point, no oscillation.
-    const target = Math.min(fit, ordered.length, MAX_ROWS);
-    if (target !== count) { settle.tries++; setCount(target); }
-  });
-
-  // Force the measure pass to run again when nothing re-rendered. Clearing the
-  // adjust-budget is part of it: an external nudge is precisely the case the `tries`
-  // cap must not swallow, or the rescue arrives at a pass that has already bailed.
-  const remeasure = useCallback(() => {
-    settleRef.current.tries = 0;
-    forceMeasure((n) => n + 1);
-  }, []);
-
-  // Re-measure when the canvas itself resizes (height slider, window resize) even
-  // if no new message arrived.
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(remeasure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [remeasure]);
-
-  // Row heights change after mount when text re-wraps — a webfont swapping in, or a
-  // lazy emote/badge image resolving its width. Neither causes a React render, so the
-  // measure pass never sees it and the row count stays latched at the pre-swap fit.
-  useEffect(() => {
-    const fonts = document.fonts;
-    if (!fonts) return;
-    let alive = true;
-    const bump = () => { if (alive) remeasure(); };
-    // `ready` can resolve before the stylesheet link is even injected (it's on a 250ms
-    // debounce), so `loadingdone` is the load-bearing one. Keep both.
-    void fonts.ready.then(bump);
-    fonts.addEventListener('loadingdone', bump);
-    return () => { alive = false; fonts.removeEventListener('loadingdone', bump); };
-  }, [remeasure]);
-
-  // OBS loads a browser source sitting in an inactive scene while it is hidden: timers
-  // are throttled and lazy images don't load, so the first measure can run against rows
-  // that aren't laid out yet. Re-measure the moment it's shown. The obs* events are
-  // dispatched by obs-browser and are simply never fired anywhere else.
-  useEffect(() => {
-    const targets: Array<[EventTarget, string]> = [
-      [document, 'visibilitychange'],
-      [window, 'resize'],
-      [window, 'obsSourceActiveChanged'],
-      [window, 'obsSourceVisibleChanged'],
-    ];
-    for (const [t, e] of targets) t.addEventListener(e, remeasure);
-    return () => { for (const [t, e] of targets) t.removeEventListener(e, remeasure); };
-  }, [remeasure]);
-
-  // Soft exit edge: a message reaching the edge where old ones age out should
-  // DISSOLVE, never show a hard half-row. This gradient mask fades the last ~1.5
-  // lines at that edge to transparent (top for newBottom, bottom for newTop);
-  // combined with the measure pass unmounting fully-off rows, an old message
-  // fades out and then vanishes — it's never sliced in half.
-  const fadePx = Math.round(fontPx * 2.4);
-  const maskImage =
-    style.direction === 'newTop'
-      ? `linear-gradient(to top, transparent 0, #000 ${fadePx}px, #000 100%)`
-      : `linear-gradient(to bottom, transparent 0, #000 ${fadePx}px, #000 100%)`;
-
-  const containerStyle: CSSProperties = {
-    fontFamily: overlayFontStack(style.fontFamily),
-    fontSize: `${fontPx}px`,
-    color: style.bodyTextColor,
-    // Set once here so both reach messages, event cards, reply context, timestamps and
-    // the source tag. The bits that must stay bold (names, labels) set their own weight.
-    // The giant emote block is flex, so it ignores textAlign and keeps its own control.
-    textAlign: style.textAlign ?? 'left',
-    fontWeight: style.fontWeight ?? 400,
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: style.direction === 'newBottom' ? 'flex-end' : 'flex-start',
-    gap: `${gapPx}px`,
-    // At ss=1 the container fills its parent. When supersampling, it renders at ss×
-    // the canvas in px (so glyphs rasterize dense) and is scaled back to fit below.
-    height: ss === 1 ? '100%' : `${style.height * ss}px`,
-    width: ss === 1 ? '100%' : `${style.width * ss}px`,
-    // NB: deliberately NO will-change/backface hints here — those let the compositor
-    // pick a post-transform raster scale (rasterizing at the small size = no gain).
-    // A plain transform rasterizes the layer at its true ss× size, then the compositor
-    // downsamples → genuine supersampling.
-    ...(ss === 1 ? null : { transform: `scale(${1 / ss})`, transformOrigin: 'top left' }),
-    padding: `${padYpx}px ${padXpx}px`,
-    overflow: 'hidden',
-    maskImage,
-    WebkitMaskImage: maskImage,
-    background:
-      style.background === 'solid'
-        ? `color-mix(in srgb, ${style.backgroundColor} ${Math.round(style.backgroundOpacity * 100)}%, transparent)`
-        : 'transparent',
-  };
-
-  const inner = (
-    <div ref={containerRef} style={containerStyle}>
-      <style>{`
+const OVERLAY_STYLESHEET = `
         @keyframes snOvFade { from { opacity: 0 } to { opacity: 1 } }
         @keyframes snOvSlide { 0% { opacity: 0; transform: translateX(-44px) } 55% { opacity: 1 } 100% { opacity: 1; transform: none } }
         @keyframes snOvDrift { from { opacity: 0; transform: translate(20px, 9px) } to { opacity: 1; transform: none } }
@@ -2323,7 +2085,463 @@ export const OverlayChat = ({ messages, style: rawStyle, superSample = 1 }: { me
         .sn-nook-chat-snow--far { top: -120px; left: 0; right: 0; bottom: 0; background-size: 120px 120px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cg font-family='Consolas,monospace' font-size='11' fill='%23f8fafc'%3E%3Ctext x='16' y='24' fill-opacity='0.34'%3E.%3C/text%3E%3Ctext x='56' y='12' fill-opacity='0.28'%3E%C2%B7%3C/text%3E%3Ctext x='96' y='36' fill-opacity='0.38'%3E.%3C/text%3E%3Ctext x='32' y='72' fill-opacity='0.32'%3E%C2%B7%3C/text%3E%3Ctext x='80' y='84' fill-opacity='0.36'%3E.%3C/text%3E%3Ctext x='104' y='108' fill-opacity='0.30'%3E.%3C/text%3E%3Ctext x='8' y='108' fill-opacity='0.32'%3E%C2%B7%3C/text%3E%3C/g%3E%3C/svg%3E"); animation: sn-nook-snow-far 7.5s steps(10, end) infinite; }
         .sn-nook-chat-snow--near { top: -160px; left: -80px; right: 0; bottom: 0; background-size: 80px 160px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='160'%3E%3Cg font-family='Consolas,monospace' font-size='13' fill='%23ffffff'%3E%3Ctext x='8' y='32' fill-opacity='0.62'%3E*%3C/text%3E%3Ctext x='48' y='48' fill-opacity='0.52'%3E%C2%B7%3C/text%3E%3Ctext x='24' y='96' fill-opacity='0.58'%3E+%3C/text%3E%3Ctext x='64' y='112' fill-opacity='0.66'%3E*%3C/text%3E%3Ctext x='16' y='144' fill-opacity='0.50'%3E%C2%B7%3C/text%3E%3C/g%3E%3C/svg%3E"); animation: sn-nook-snow-near 5.5s steps(10, end) infinite; }
         @media (prefers-reduced-motion: reduce) { .sn-nook-chat-snow { animation: none; } }
-      `}</style>
+      `;
+
+/**
+ * Renders the overlay chat. Filters by selected sources, orders by direction, and
+ * mounts ONLY the messages that currently fit the canvas — an overlay is not a
+ * scrollback, so a message that scrolls off the edge is unmounted, not retained.
+ * Self-contained styling (no app chat CSS) so it is portable to the hosted
+ * overlay page unchanged.
+ */
+/** How long after arriving a row may still play its entrance; a row that mounts
+ *  again later (the fit pass growing the window) appears without one. */
+const ENTRANCE_FRESH_MS = 1200;
+/** Rows that arrive together enter this far apart, at most ENTRANCE_STAGGER_MAX steps. */
+const ENTRANCE_STAGGER_MS = 30;
+const ENTRANCE_STAGGER_MAX = 8;
+/** A moderated row fades for this long (the 260 ms retract fade plus a beat), then leaves the list. */
+const RETRACT_FADE_MS = 400;
+
+/** A row sent longer ago than this is catch-up even when nothing flagged it:
+ *  a renderer that mounts onto a chat already holding rows (a YouTube source
+ *  joined mid-stream, the builder preview, a refreshed OBS page) sees them all
+ *  for the first time in one render, and playing the entrance on each is the
+ *  "all messages replay at once" burst. A live row is never this old on arrival
+ *  (a YouTube poll is at most ~2 s behind its newest row). */
+const CATCH_UP_AGE_MS = 15_000;
+const MIN_REAL_SENT_MS = 1_000_000_000_000;
+
+export function sentAtMs(m: OverlayMessage): number | null {
+  const tmi = Number(m.tags?.['tmi-sent-ts']);
+  const parsed = Number.isFinite(tmi) && tmi > 0 ? tmi : Date.parse(m.timestamp ?? '');
+  return Number.isFinite(parsed) && parsed >= MIN_REAL_SENT_MS ? parsed : null;
+}
+
+/** Which rows play their entrance now, and their delay. Catch-up rows
+ *  (history, restored chat, a reconnect's refill: `from_backfill`, or a row
+ *  sent long before it showed up) never do, the way the app's own chat shows
+ *  its backfill. */
+export function entranceDelays(
+  list: OverlayMessage[],
+  seenAt: Map<string, number>,
+  arrival: Map<string, number>,
+  nowMs: number,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  const catchUpArrivals: number[] = [];
+  for (const m of list) {
+    const sent = sentAtMs(m);
+    if (m.metadata?.from_backfill || (sent !== null && nowMs - sent > CATCH_UP_AGE_MS)) {
+      const at = seenAt.get(m.id);
+      if (at !== undefined && nowMs - at <= ENTRANCE_FRESH_MS) catchUpArrivals.push(arrival.get(m.id) ?? 0);
+      continue;
+    }
+    const at = seenAt.get(m.id);
+    if (at === undefined || nowMs - at > ENTRANCE_FRESH_MS) continue;
+    const own = arrival.get(m.id) ?? 0;
+    const place = own - catchUpArrivals.filter((a) => a < own).length;
+    out.set(m.id, Math.min(Math.max(place, 0), ENTRANCE_STAGGER_MAX) * ENTRANCE_STAGGER_MS);
+  }
+  return out;
+}
+
+export const OverlayChat = ({ messages, style: rawStyle, superSample = 1 }: { messages: OverlayMessage[]; style: OverlayStyle; superSample?: number }) => {
+  const style = clampOverlayStyle(rawStyle);
+  // Supersampling for crisp text in OBS. OBS's browser renders at devicePixelRatio
+  // 1, so text is softer than on a HiDPI monitor (which the design site shows at
+  // 2×). We render the whole chat at `ss`× the pixel size — font, gap, padding all
+  // multiplied — then scale the container back down by 1/ss with a transform. The
+  // glyphs rasterize at ss× density and downsample to the canvas, so the captured
+  // frame is supersampled. Layout is IDENTICAL (same rows, same wrapping) — only the
+  // raster density changes — so it stays 1:1 with the builder preview.
+  const ss = Math.max(1, Math.min(4, Math.round(superSample) || 1));
+  const fontPx = style.fontSize * ss;
+  const gapPx = style.messageGap * ss;
+  const padY = CONTAINER_PAD_Y * ss;
+  const padXpx = 10 * ss;
+  const padYpx = 8 * ss;
+  const sourcesKey = style.sources.join(',');
+  // Load the chosen font when it isn't a generic/system family, so a custom font
+  // (or a preset that isn't installed locally) renders in OBS and on the hosted
+  // page. Served via Bunny Fonts, a drop-in Google Fonts mirror with the same css2
+  // API and catalog: unlike fonts.googleapis.com it isn't on browser tracking-
+  // prevention lists, so it loads inside the app's WebView2 too (the in-app builder
+  // preview), not just in a plain browser. If the name isn't a real font the request
+  // no-ops and the browser falls back to the family stack, where the installed-
+  // font alias (overlayFontStack) picks up a font on the streaming PC.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const fam = primaryFontFamily(style.fontFamily);
+    if (!isCustomFontFamily(fam)) return;
+    // One reusable <link> whose href is swapped, debounced. The builder's font
+    // box fires on every keystroke, and the previous per-family id appended a
+    // fresh stylesheet (and a wasted request) for every prefix typed, none of
+    // which were ever removed.
+    const timer = setTimeout(() => {
+      ensureLocalFontAlias(fam);
+      const id = 'sn-ov-webfont';
+      let link = document.getElementById(id) as HTMLLinkElement | null;
+      if (!link) {
+        link = document.createElement('link');
+        link.id = id;
+        link.rel = 'stylesheet';
+        document.head.appendChild(link);
+      }
+      // Ask for the whole 300-700 range and both slants, so the weight control and the
+      // italic toggle get REAL faces instead of the browser faking them. Bunny is lenient
+      // where Google's css2 is strict: it answers 200 and silently drops faces a family
+      // does not have (a single-weight font like Bebas Neue returns just its 400), so a
+      // wider request can never break the stylesheet. The browser downloads only the
+      // faces actually used, so this costs one slightly larger CSS response and no extra
+      // font fetches.
+      link.href = `https://fonts.bunny.net/css2?family=${encodeURIComponent(fam).replace(/%20/g, '+')}:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,500;1,600;1,700&display=swap`;
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [style.fontFamily]);
+  const containerRef = useRef<HTMLDivElement>(null);
+  // How many of the newest messages to mount. Driven by measurement below, not a
+  // fixed cap: it grows to fill the canvas and shrinks so nothing off-screen stays
+  // mounted. Direction only flips the render order/anchor — either way we keep the
+  // newest and drop the oldest.
+  const [count, setCount] = useState(24);
+  const [, forceMeasure] = useState(0);
+  const hiddenKey = (style.hiddenEvents ?? []).join(',');
+  const hiddenProviderKey = (style.hiddenProviderEvents ?? []).join(',');
+  // Manual per-source username blocklist. Stored keyed `provider:channel`, but we
+  // union it per PROVIDER so a name the streamer blocked reliably disappears from
+  // that platform regardless of channel-string drift — the whole point is that a
+  // bot the auto-hider misses actually gets hidden.
+  const blockedKey = JSON.stringify(style.blockedUsers ?? {});
+  const blockedByProvider = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    const bu = style.blockedUsers ?? {};
+    for (const key of Object.keys(bu)) {
+      const provider = (key.split(':')[0] || 'twitch').toLowerCase();
+      const set = map.get(provider) ?? new Set<string>();
+      for (const name of bu[key] ?? []) {
+        const n = name.trim().toLowerCase().replace(/^@+/, '');
+        if (n) set.add(n);
+      }
+      if (set.size) map.set(provider, set);
+    }
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blockedKey]);
+  const isBlockedUser = (m: OverlayMessage): boolean => {
+    const set = blockedByProvider.get((m.provider ?? 'twitch').toLowerCase());
+    if (!set || set.size === 0) return false;
+    const u = (m.username || '').trim().toLowerCase().replace(/^@+/, '');
+    const d = (m.display_name || '').trim().toLowerCase().replace(/^@+/, '');
+    return (!!u && set.has(u)) || (!!d && set.has(d));
+  };
+  // Load FX rates when a Super Chat target currency is set, then re-render so the
+  // converted amounts appear once rates land (convertMoneyInText reads the cache).
+  const [, bumpRates] = useState(0);
+  useEffect(() => {
+    if (!style.superchatCurrency || ratesReady()) return;
+    let cancelled = false;
+    void loadRates().then(() => { if (!cancelled) bumpRates((v) => v + 1); });
+    return () => { cancelled = true; };
+  }, [style.superchatCurrency]);
+  // Safety valve: bound how many times the measure pass may adjust `count` within one
+  // epoch. Convergence normally takes a handful of steps; if some future row ever
+  // renders untagged (breaking the 1:1 row↔message mapping) this stops the renderer
+  // from thrashing into React's "max update depth" crash — the overlay just ends up
+  // slightly mis-sized instead of taking down the whole settings dialog.
+  const settleRef = useRef<{ epoch: unknown; tries: number }>({ epoch: null, tries: 0 });
+
+  // Chronological (oldest → newest), fully filtered: gift-bomb dedup, source
+  // platform, hidden bots, and hidden event categories. ALL exclusions happen here
+  // (not by an OverlayRow returning null) so every mounted message is exactly one
+  // DOM row — the measure pass below relies on that 1:1 mapping to stay stable. No
+  // cap here; the measure pass decides how many actually render.
+  // Command filters. Each entry is either a PREFIX (all-symbol, e.g. '!' / '#' →
+  // matches the message start) or a SPECIFIC command (has letters/digits, e.g.
+  // '!title' → matches the first word exactly), so a streamer can nuke all commands
+  // or hide just a few.
+  const cmdFilterKey = (style.commandFilters ?? []).map((f) => `${f.mode}:${f.value}`).join('|');
+  const cmdFilters = useMemo(
+    () =>
+      (style.commandFilters ?? [])
+        .map((f) => ({ value: (f.value ?? '').trim().toLowerCase(), mode: f.mode }))
+        .filter((f) => f.value),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cmdFilterKey],
+  );
+  // Phrase filter: hide chat messages containing any listed word/phrase
+  // (case-insensitive substring). Never applied to events.
+  const phraseKey = JSON.stringify(style.hidePhrases ?? []);
+  const phrases = useMemo(
+    () => (style.hidePhrases ?? []).map((p) => String(p ?? '').trim().toLowerCase()).filter(Boolean),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [phraseKey],
+  );
+  // Age expiry: a message older than maxMessageAgeSec (counted from when THIS
+  // renderer first saw it, so every provider and the builder samples behave the
+  // same) fades out and is dropped. The half-second tick only runs while the
+  // feature is on, so a default overlay does no timer work.
+  const ageSec = Math.round(style.maxMessageAgeSec ?? 0);
+  // Longer than the 260ms fade so, with the 500ms tick granularity, an expiring
+  // row is guaranteed to render at least one full ticked frame in its fading
+  // state before removal.
+  const EXPIRE_FADE_MS = 900;
+  const seenAtRef = useRef<Map<string, number>>(new Map());
+  // Where each row came in among the rows that arrived with it (entranceDelays).
+  const arrivalRef = useRef<Map<string, number>>(new Map());
+  const retractedAtRef = useRef<Map<string, number>>(new Map());
+  const [expireTick, setExpireTick] = useState(0);
+  useEffect(() => {
+    if (ageSec <= 0) return;
+    const t = setInterval(() => setExpireTick((v) => v + 1), 500);
+    return () => clearInterval(t);
+  }, [ageSec]);
+
+  const { ordered, expiringIds, enterDelays, retracting } = useMemo(() => {
+    void expireTick;
+    const allowed = new Set(style.sources);
+    const seen = seenAtRef.current;
+    const nowMs = Date.now();
+    const expiring = new Set<string>();
+    const arrival = arrivalRef.current;
+    const retractedAt = retractedAtRef.current;
+    let retractingNow = false;
+    let arrivals = 0;
+    const list = collapseGiftBombs(messages).filter((m) => {
+      if (!seen.has(m.id)) {
+        seen.set(m.id, nowMs);
+        arrival.set(m.id, arrivals++);
+      }
+      if (m.retracted) {
+        if (!retractedAt.has(m.id)) retractedAt.set(m.id, nowMs);
+        if (nowMs - (retractedAt.get(m.id) ?? nowMs) > RETRACT_FADE_MS) return false;
+        retractingNow = true;
+      }
+
+      if (ageSec > 0) {
+        const elapsed = nowMs - (seen.get(m.id) ?? nowMs);
+        if (elapsed > ageSec * 1000 + EXPIRE_FADE_MS) return false;
+        if (elapsed > ageSec * 1000) expiring.add(m.id);
+      }
+      if (!allowed.has((m.provider ?? 'twitch') as ProviderId)) return false;
+      // A 7TV emote set row is the channel's, not a chatter's: only its own
+      // switch (and the age and platform rules above) apply to it.
+      if (m.seventvEmoteChange) return style.seventvEmoteChanges !== false;
+      if (style.hideBots && isBotMessage(m)) return false;
+      if (isBlockedUser(m)) return false;
+      const mt = m.metadata?.msg_type || m.tags?.['msg-id'];
+      const isRedemption = !!rewardTitleOf(m);
+      const isEvent = isRedemption || !!(m.metadata?.system_message || m.tags?.['system-msg']) || (mt ? !!CATEGORY_OF[mt] : false);
+      // A cheer joins events for the category hide ONLY. It stays subject to the command
+      // and phrase filters below, in both display modes, because unlike a sub — whose
+      // text is Twitch's own system-msg — a cheer body is arbitrary user-typed text, and
+      // exempting it would punch a hole in the streamer's phrase filter.
+      const isCheer = isCheerMessage(m);
+      // Hide command messages (never events): prefix entries match the message
+      // start; specific entries match the first word exactly.
+      if (!isEvent && style.hideCommands && cmdFilters.length) {
+        const body = (m.content ?? '').replace(/^\s+/, '').toLowerCase();
+        if (body) {
+          const firstWord = body.split(/\s+/)[0];
+          for (const f of cmdFilters) {
+            if (f.mode === 'prefix' ? body.startsWith(f.value) : firstWord === f.value) return false;
+          }
+        }
+      }
+      // Phrase filter (never events).
+      if (!isEvent && phrases.length) {
+        const body = (m.content ?? '').toLowerCase();
+        if (body && phrases.some((p) => body.includes(p))) return false;
+      }
+      if (!isEvent && style.hideLinkOnly) {
+        const pictures = drawsUploadedImages(style, m);
+        if (isLinkOnlyMessage(m.segments, (url) => pictures && isUploadedImage(url))) return false;
+      }
+      if (isEvent || isCheer) {
+        // Deliberately not gated on cheerDisplay: the Bits & Super Chats toggle doing
+        // nothing for Twitch cheers was a plain bug, and "hiding bits only works if you
+        // also display them as cards" would be indefensible. Display mode is rendering
+        // only.
+        const cat = isRedemption ? 'redemption' : isEvent ? categoryOf(mt) : 'cheer';
+        if (style.hiddenEvents?.includes(cat)) return false;
+        // Per-platform hide: e.g. 'tiktok:follow' hides follows on TikTok only.
+        const prov = m.provider ?? 'twitch';
+        if (style.hiddenProviderEvents?.includes(`${prov}:${cat}`)) return false;
+      }
+      return true;
+    });
+    // Bound the first-seen map on long streams: drop ids no longer in the feed.
+    if (seen.size > 2000) {
+      const keep = new Set(messages.map((m) => m.id));
+      for (const k of Array.from(seen.keys())) if (!keep.has(k)) seen.delete(k);
+      for (const k of Array.from(arrival.keys())) if (!keep.has(k)) arrival.delete(k);
+    }
+    if (retractedAt.size > 2000) {
+      const keep = new Set(messages.map((m) => m.id));
+      for (const k of Array.from(retractedAt.keys())) if (!keep.has(k)) retractedAt.delete(k);
+    }
+    return { ordered: list, expiringIds: expiring, enterDelays: entranceDelays(list, seen, arrival, nowMs), retracting: retractingNow };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, sourcesKey, style.hideBots, style.seventvEmoteChanges, hiddenKey, hiddenProviderKey, blockedKey, style.hideCommands, cmdFilterKey, phraseKey, style.hideLinkOnly, style.showUploadedImages, style.uploadedImagesFrom, ageSec, expireTick]);
+
+  useEffect(() => {
+    if (!retracting) return;
+    const t = setTimeout(() => setExpireTick((v) => v + 1), RETRACT_FADE_MS + 60);
+    return () => clearTimeout(t);
+  }, [retracting, expireTick]);
+
+  const windowMsgs = ordered.slice(-count);
+  const rendered = style.direction === 'newTop' ? windowMsgs.slice().reverse() : windowMsgs;
+
+  // After every render, measure real row heights (offsetHeight, so entrance
+  // transforms/opacity don't corrupt the reading) from the anchored edge and keep
+  // only the rows that touch the canvas. Converges in a frame (before paint) and
+  // stops once `count` matches what fits, so there's no visible reflow.
+  // Intentionally runs every render (no dep array): row heights change for reasons
+  // beyond the obvious style props — emote/badge images loading, font swaps, text
+  // wrapping at a new width — and re-measuring every render catches them all. The
+  // `target !== count` guard makes it converge and stop, so it can't loop.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const avail = el.clientHeight - padY;
+    if (avail <= 0) return;
+    const gap = gapPx;
+    const domRows = Array.from(el.querySelectorAll<HTMLElement>('[data-ov-row]'));
+    if (domRows.length === 0) return;
+    // Reset the adjust-budget whenever the message set changes (a new epoch); bail if
+    // we've already adjusted too many times this epoch without settling. Key on the
+    // set's IDENTITY, not its length: the feed buffer saturates at its cap, so on a
+    // busy channel the length pins there forever, the epoch never resets, and after 30
+    // adjustments this pass switches itself off for the rest of the session — the row
+    // count freezes and the canvas stops filling (short chat, exit fade never reached).
+    // `ordered` is a fresh array whenever the rows could have changed, which is exactly
+    // what "a new epoch" was always meant to mean.
+    const settle = settleRef.current;
+    if (settle.epoch !== ordered) { settle.epoch = ordered; settle.tries = 0; }
+    if (settle.tries > 30) return;
+    // Newest → older, so we count from the anchored edge outward. `fit` = rows up to
+    // and including the first that crosses the edge; `overflowed` = we mounted enough
+    // to actually reach the edge.
+    const seq = style.direction === 'newTop' ? domRows : domRows.slice().reverse();
+    let acc = 0;
+    let fit = 0;
+    let overflowed = false;
+    for (const r of seq) {
+      acc += r.offsetHeight + (fit > 0 ? gap : 0);
+      fit++;
+      if (acc >= avail) { overflowed = true; break; }
+    }
+    if (!overflowed && count < ordered.length) {
+      // Mounted rows don't fill the canvas and older messages exist: we can't know
+      // the true fit without mounting more. Grow by DOUBLING (bounded, ~log2 steps to
+      // MAX_ROWS) so it reaches the edge fast instead of creeping row-by-row.
+      const next = Math.min(ordered.length, Math.max(count + 4, count * 2), MAX_ROWS);
+      if (next !== count) { settle.tries++; setCount(next); }
+      return;
+    }
+    // Enough mounted (edge reached, or showing every message): keep exactly the rows
+    // that touch the canvas. `fit` rows overflow by construction, so re-measuring
+    // this same set yields `fit` again — a stable fixed point, no oscillation.
+    const target = Math.min(fit, ordered.length, MAX_ROWS);
+    if (target !== count) { settle.tries++; setCount(target); }
+  });
+
+  // Force the measure pass to run again when nothing re-rendered. Clearing the
+  // adjust-budget is part of it: an external nudge is precisely the case the `tries`
+  // cap must not swallow, or the rescue arrives at a pass that has already bailed.
+  const remeasure = useCallback(() => {
+    settleRef.current.tries = 0;
+    forceMeasure((n) => n + 1);
+  }, []);
+
+  // Re-measure when the canvas itself resizes (height slider, window resize) even
+  // if no new message arrived.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(remeasure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [remeasure]);
+
+  // Row heights change after mount when text re-wraps — a webfont swapping in, or a
+  // lazy emote/badge image resolving its width. Neither causes a React render, so the
+  // measure pass never sees it and the row count stays latched at the pre-swap fit.
+  useEffect(() => {
+    const fonts = document.fonts;
+    if (!fonts) return;
+    let alive = true;
+    const bump = () => { if (alive) remeasure(); };
+    // `ready` can resolve before the stylesheet link is even injected (it's on a 250ms
+    // debounce), so `loadingdone` is the load-bearing one. Keep both.
+    void fonts.ready.then(bump);
+    fonts.addEventListener('loadingdone', bump);
+    return () => { alive = false; fonts.removeEventListener('loadingdone', bump); };
+  }, [remeasure]);
+
+  // OBS loads a browser source sitting in an inactive scene while it is hidden: timers
+  // are throttled and lazy images don't load, so the first measure can run against rows
+  // that aren't laid out yet. Re-measure the moment it's shown. The obs* events are
+  // dispatched by obs-browser and are simply never fired anywhere else.
+  useEffect(() => {
+    const targets: Array<[EventTarget, string]> = [
+      [document, 'visibilitychange'],
+      [window, 'resize'],
+      [window, 'obsSourceActiveChanged'],
+      [window, 'obsSourceVisibleChanged'],
+    ];
+    for (const [t, e] of targets) t.addEventListener(e, remeasure);
+    return () => { for (const [t, e] of targets) t.removeEventListener(e, remeasure); };
+  }, [remeasure]);
+
+  // Soft exit edge: a message reaching the edge where old ones age out should
+  // DISSOLVE, never show a hard half-row. This gradient mask fades the last ~1.5
+  // lines at that edge to transparent (top for newBottom, bottom for newTop);
+  // combined with the measure pass unmounting fully-off rows, an old message
+  // fades out and then vanishes — it's never sliced in half.
+  const fadePx = Math.round(fontPx * 2.4);
+  const maskImage =
+    style.direction === 'newTop'
+      ? `linear-gradient(to top, transparent 0, #000 ${fadePx}px, #000 100%)`
+      : `linear-gradient(to bottom, transparent 0, #000 ${fadePx}px, #000 100%)`;
+
+  const containerStyle: CSSProperties = {
+    fontFamily: overlayFontStack(style.fontFamily),
+    fontSize: `${fontPx}px`,
+    color: style.bodyTextColor,
+    // Set once here so both reach messages, event cards, reply context, timestamps and
+    // the source tag. The bits that must stay bold (names, labels) set their own weight.
+    // The giant emote block is flex, so it ignores textAlign and keeps its own control.
+    textAlign: style.textAlign ?? 'left',
+    fontWeight: style.fontWeight ?? 400,
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: style.direction === 'newBottom' ? 'flex-end' : 'flex-start',
+    gap: `${gapPx}px`,
+    // At ss=1 the container fills its parent. When supersampling, it renders at ss×
+    // the canvas in px (so glyphs rasterize dense) and is scaled back to fit below.
+    height: ss === 1 ? '100%' : `${style.height * ss}px`,
+    width: ss === 1 ? '100%' : `${style.width * ss}px`,
+    // NB: deliberately NO will-change/backface hints here — those let the compositor
+    // pick a post-transform raster scale (rasterizing at the small size = no gain).
+    // A plain transform rasterizes the layer at its true ss× size, then the compositor
+    // downsamples → genuine supersampling.
+    ...(ss === 1 ? null : { transform: `scale(${1 / ss})`, transformOrigin: 'top left' }),
+    padding: `${padYpx}px ${padXpx}px`,
+    overflow: 'hidden',
+    maskImage,
+    WebkitMaskImage: maskImage,
+    background:
+      style.background === 'solid'
+        ? `color-mix(in srgb, ${style.backgroundColor} ${Math.round(style.backgroundOpacity * 100)}%, transparent)`
+        : 'transparent',
+  };
+
+  const inner = (
+    <div ref={containerRef} style={containerStyle}>
+      <style>{OVERLAY_STYLESHEET}</style>
       {rendered.map((m) => (
         <OverlayRow key={m.id} message={m} style={style} expiring={expiringIds.has(m.id)} enterDelay={enterDelays.get(m.id)} />
       ))}

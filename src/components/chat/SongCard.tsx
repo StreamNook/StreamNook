@@ -1,5 +1,6 @@
 import { memo, useSyncExternalStore } from 'react';
 import { ListMusic, Music } from 'lucide-react';
+import { useT } from '../../i18n';
 import { Tooltip } from '../ui/Tooltip';
 // The one song link opener: the music app on this computer when one is
 // installed, else the browser; on the phones the system's own opener (the
@@ -19,6 +20,7 @@ const noSurface = () => false;
 // song in Your songs, where it is kept, in windows that can show that list (it
 // appears once that list's surface is mounted).
 export const SongCard = memo(function SongCard({ card }: { card: SongMatch }) {
+  const t = useT();
   const { links, search } = cardLinks(card);
   const canOpen = useSyncExternalStore(subscribeSongsSurface, hasSongsSurface, noSurface);
   const kept = card.key && canOpen ? card.key : null;
@@ -46,10 +48,10 @@ export const SongCard = memo(function SongCard({ card }: { card: SongMatch }) {
             </div>
           </Tooltip>
           {kept && (
-            <Tooltip content="Open in Your songs">
+            <Tooltip content={t('song-card-open-tip')}>
               <button
                 type="button"
-                aria-label="Open in Your songs"
+                aria-label={t('song-card-open-tip')}
                 onClick={() => openSongs(kept)}
                 className="ml-auto -my-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-textMuted transition-colors hover:text-textPrimary"
               >
@@ -65,7 +67,7 @@ export const SongCard = memo(function SongCard({ card }: { card: SongMatch }) {
 
         {links.length > 0 && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1.5">
-            {search && <span className="text-xs text-textMuted">Search on</span>}
+            {search && <span className="text-xs text-textMuted">{t('song-card-search-on')}</span>}
             {links.map((l) => (
               <Tooltip key={l.url} content={l.url} side="top">
                 <button

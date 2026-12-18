@@ -825,7 +825,20 @@ export const useChatUserStore = create<ChatUserStore>((set, get) => ({
     // inside a message wants, since `@bob` in Twitch chat means the Twitch bob.
     if (provider) {
       const id = usernameToId.get(provider === 'twitch' ? name : `${provider}:${name}`);
-      return id ? users.get(id) : undefined;
+      if (id) return users.get(id);
+      // Localized/non-Latin display names (e.g. CJK Twitch names) aren't in
+      // usernameToId; scan seen chatters on this platform so @DisplayName
+      // clicks still resolve the real userId and ASCII login (SN-739).
+      if (!/^[a-z0-9_]+$/.test(name)) {
+        for (const u of users.values()) {
+          const sep = u.userId.indexOf(':');
+          const uProvider: ProviderId = sep === -1 ? 'twitch' : (u.userId.slice(0, sep) as ProviderId);
+          if (uProvider === provider && u.displayName?.toLowerCase() === name) {
+            return u;
+          }
+        }
+      }
+      return undefined;
     }
     // Without one the caller is asking "is anyone here called this" (the
     // spellchecker). Twitch first, then the other chat platforms: a handful of

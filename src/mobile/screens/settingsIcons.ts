@@ -53,6 +53,7 @@ import {
   Film,
   Flame,
   Flashlight,
+  FlipHorizontal2,
   FolderOpen,
   Funnel,
   Gauge,
@@ -410,10 +411,17 @@ const BY_TITLE: Record<string, LucideIcon> = {
   'Mentions and replies': AtSign,
   Whispers: MessageCircle,
   Drops: Package,
+  'Emote drops': Smile,
   'New badges': Medal,
+  'Ending-soon badges': AlarmClock,
+  'Reminder timing': AlarmClock,
   'Which channels': ListFilter,
   'Instant alerts': Zap,
   'How often to check': AlarmClock,
+
+  'Action notices': Megaphone,
+  'Hide strikethrough': EyeOff,
+  'Flip video horizontally': FlipHorizontal2,
 };
 
 /** Short names that mean different things in different sections ("Style",
@@ -449,6 +457,7 @@ const BY_SECTION: Record<string, Record<string, LucideIcon>> = {
     'Quality changes': Gauge,
     'Stream restarted': RefreshCw,
     'Resumed video': History,
+    'Emote Chests': PackageOpen,
   },
   Mentions: {
     'Counts as a mention': ListChecks,

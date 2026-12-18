@@ -14,11 +14,23 @@ import { sameTags } from '../utils/streamTags';
 import { isMainWindow } from '../utils/platform';
 import { noteBootAction } from '../utils/noticeReport';
 import type { PlaybackAdapt } from '../utils/linkAdapt';
+import { learnedTierCap, noteTierChosen } from '../utils/tierRefusal';
+import { t as translate } from '../i18n';
 
 /** Slot ids whose proxy start is currently in flight. The loader effect re-fires
  *  on every slots change, so this guards against re-invoking start_multi_nook for
  *  a tile that's already starting (which would otherwise re-attempt a slow/offline
  *  stream on each sibling that resolves). */
+/** Default initial quality for a MultiNook tile: honor an explicit user quality
+ *  cap (e.g. 1080p60 when >1080p is unsupported in their region) instead of
+ *  always forcing 'best' (SN-19). */
+export function defaultMultiNookQuality(slotQuality?: string, provider: ProviderId = 'twitch'): string {
+  if (slotQuality) return slotQuality;
+  const userQ = useAppStore.getState().settings.quality;
+  if (userQ && userQ !== 'auto' && userQ !== 'best') return userQ;
+  return (provider === 'twitch' ? learnedTierCap() : null) ?? 'best';
+}
+
 const inFlightStarts = new Map<string, string>();
 const inFlightPopouts = new Set<string>();
 const inFlightQueueAdvance = new Set<string>();
@@ -43,6 +55,15 @@ function clearAllCategoryAdvanceTimers(): void {
 }
 
 export const isGridVisible = (s: MultiNookSlot): boolean => !s.isMinimized && !s.poppedOut;
+
+export function slicesHaveOwnChat(
+  nook: { slots: MultiNookSlot[]; maximizedSlotId: string | null },
+  layoutMode: string | undefined,
+): boolean {
+  if (layoutMode !== 'sliced') return false;
+  const filled = nook.slots.some((x) => x.id === nook.maximizedSlotId && isGridVisible(x));
+  return !filled && nook.slots.some(isGridVisible);
+}
 
 function buildPopoutSeed(slot: MultiNookSlot, allMuted: boolean, overrideMuted?: boolean): NookPopoutSeed {
   return {
@@ -376,7 +397,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
           const url = await invoke<string>('start_multi_nook', {
             streamId: slot.id,
             url: buildProviderUrl(slotProvider, slot.channelLogin),
-            quality: slot.quality || 'best',
+            quality: defaultMultiNookQuality(slot.quality, slotProvider),
             provider: slotProvider,
             small: cap !== null,
           });
@@ -682,9 +703,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
     const dropped = unique.length - eligible.length;
     if (dropped > 0) {
       useAppStore.getState().addToast(
-        dropped === 1
-          ? 'One channel in this preset cannot run in the grid and was skipped'
-          : `${dropped} channels in this preset cannot run in the grid and were skipped`,
+        translate('multi-nook-store-preset-channels-skipped', { count: dropped }),
         'info',
       );
     }
@@ -717,7 +736,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
     const capped = eligible.slice(0, MAX_SLOTS);
     if (eligible.length > MAX_SLOTS) {
       useAppStore.getState().addToast(
-        `Preset has ${eligible.length} channels; loaded the first ${MAX_SLOTS}`,
+        translate('multi-nook-store-preset-capped', { total: eligible.length, max: MAX_SLOTS }),
         'info',
       );
     }
@@ -1074,20 +1093,29 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
     // overlay, presets). See the interface comment: an ungated non-Twitch add
     // resolves to a different person's Twitch stream, wearing this channel's
     // name and avatar.
-    const refusal = gridRefusal(provider);
+    const refusal = gridRefusal(provider, translate);
     if (refusal) {
       useAppStore.getState().addToast(refusal, 'info');
       return;
     }
 
-    if (get().slots.length >= 25) {
-      useAppStore.getState().addToast('Maximum of 25 streams reached', 'warning');
+    const addKey = channelKey(channelLogin, provider);
+    const existing = get().slots.find((s) => slotKey(s) === addKey);
+    if (existing) {
+      if (existing.isMinimized) {
+        get().undockSlot(existing.id);
+        return;
+      }
+      if (existing.poppedOut) {
+        await get().focusPopoutSlot(existing.id);
+        return;
+      }
+      useAppStore.getState().addToast(translate('multi-nook-store-already-in-view', { channel: channelLogin }), 'info');
       return;
     }
-    
-    const addKey = channelKey(channelLogin, provider);
-    if (get().slots.some((s) => slotKey(s) === addKey)) {
-      useAppStore.getState().addToast(`${channelLogin} is already in the view`, 'info');
+
+    if (get().slots.length >= 25) {
+      useAppStore.getState().addToast(translate('multi-nook-store-max-streams'), 'warning');
       return;
     }
 
@@ -1284,6 +1312,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
   changeSlotQuality: async (id: string, quality: string) => {
     const slot = get().slots.find(s => s.id === id);
     if (!slot || slot.quality === quality) return;
+    noteTierChosen(quality);
 
     // Stop the current proxy first so the restart picks up the new quality
     // cleanly (the proxy is keyed by streamId, so a fresh start replaces it).
@@ -1429,7 +1458,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
           const outcome = await invoke<'swapped' | 'restart'>('retier_multi_nook_tile', {
             streamId: s.id,
             url: buildProviderUrl(provider, s.channelLogin),
-            quality: s.quality || 'best',
+            quality: defaultMultiNookQuality(s.quality, provider),
             provider,
             small: cap !== null,
           });
@@ -1611,7 +1640,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
     const slot = get().slots.find((s) => s.id === id);
     if (!slot || slot.poppedOut || inFlightPopouts.has(id)) return;
     if (get().slots.filter((s) => s.poppedOut).length >= 8) {
-      useAppStore.getState().addToast('Up to 8 streams can be popped out at once', 'info');
+      useAppStore.getState().addToast(translate('multi-nook-store-max-popouts'), 'info');
       return;
     }
     inFlightPopouts.add(id);
@@ -1642,12 +1671,12 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       const outcome = await invoke<'opened' | 'focused' | 'limit_reached'>('open_nook_popout_window', { seed });
       if (outcome === 'limit_reached') {
         get().markSlotPoppedIn(id);
-        useAppStore.getState().addToast('Up to 8 streams can be popped out at once', 'info');
+        useAppStore.getState().addToast(translate('multi-nook-store-max-popouts'), 'info');
       }
     } catch (err) {
       Logger.error(`[MultiNook] Failed to pop out slot ${id}:`, err);
       get().markSlotPoppedIn(id);
-      useAppStore.getState().addToast('Could not open stream window', 'error');
+      useAppStore.getState().addToast(translate('multi-nook-store-popout-failed'), 'error');
     } finally {
       inFlightPopouts.delete(id);
     }
@@ -1911,7 +1940,7 @@ registerMultiNookPlayNowHook(async (item, forceKey) => {
       }
       return true;
     }
-    useAppStore.getState().addToast('MultiNook grid is full', 'warning');
+    useAppStore.getState().addToast(translate('multi-nook-store-grid-full'), 'warning');
     return true;
   }
 

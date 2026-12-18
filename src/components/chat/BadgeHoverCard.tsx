@@ -3,6 +3,7 @@
 // badge spotlight shares with it.
 import { useState } from 'react';
 import { useAppStore } from '../../stores/AppStore';
+import { useT } from '../../i18n';
 import { badgeProviderLabel, pickBadgeArt, type BadgeRef } from '../../utils/badgeSpotlight';
 
 const isVector = (url: string) => /\.svg(\?|#|$)/i.test(url) || url.startsWith('data:image/svg');
@@ -73,6 +74,7 @@ export const BADGE_HOVER_ART_PX = 72;
  * rows nothing.
  */
 export function BadgeHoverCard({ badge, clickable }: { badge: BadgeRef; clickable: boolean }) {
+  const t = useT();
   const compact = useAppStore((s) => !!s.settings.chat_design?.compact_emote_tooltips);
   const provider = badgeProviderLabel(badge.provider);
   const title = badge.title || provider;
@@ -84,7 +86,7 @@ export function BadgeHoverCard({ badge, clickable }: { badge: BadgeRef; clickabl
       <div className="flex flex-col items-center gap-0.5 text-center">
         <span className="text-[13px] font-bold leading-tight [overflow-wrap:anywhere]">{title}</span>
         {provider !== title && <span className="text-[10px] leading-tight text-white/60">{provider}</span>}
-        {clickable && <span className="mt-0.5 text-[10px] text-white/50">Click for details</span>}
+        {clickable && <span className="mt-0.5 text-[10px] text-white/50">{t('badge-hover-card-click-details')}</span>}
       </div>
     </div>
   );

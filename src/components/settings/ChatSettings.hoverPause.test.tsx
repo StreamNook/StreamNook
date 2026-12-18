@@ -338,7 +338,7 @@ describe('no group writes in Chat Behavior', () => {
     const hook = read('useSettingsFieldDraft.ts');
     expect(hook).toContain('setSettingsFields({ [path]: value }, order)');
     const write = hook.slice(hook.indexOf('const write = useCallback('));
-    for (const impure of ['Date.now(', 'randomUUID(']) {
+    for (const impure of ['Date.now(', 'randomUuid(']) {
       expect(hook.indexOf(impure)).toBeGreaterThan(hook.indexOf('const write = useCallback('));
       expect(write).toContain(impure);
     }

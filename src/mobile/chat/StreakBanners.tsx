@@ -11,6 +11,7 @@ import { Check, CheckCircle, Star, X } from 'phosphor-react';
 import { WatchStreakFlame } from '../../components/icons/WatchStreakFlame';
 import { ACCENT_BUTTON, ACCENT_FILL, BANNER_STYLE, GLAZE_BANNER } from '../../components/ui/glazeButtons';
 import { invoke } from '@tauri-apps/api/core';
+import { useT } from '../../i18n';
 import { Logger } from '../../utils/logger';
 import { onOwnSubSettled } from '../../utils/ownSubWatch';
 import { closeOffer, resubOffer, streakOffer, useOfferClosed } from '../../utils/closedOffers';
@@ -73,6 +74,7 @@ interface Found {
 }
 
 export const StreakBanners: React.FC<Props> = ({ channel, channelId, armedRef, onArmedChange, focusComposer }) => {
+  const t = useT();
   // Streaks are per room, and only Twitch rooms have them (a Kick room has no
   // Twitch id). The answer is stamped with its room and compared on read, so
   // switching rooms, landing in a Kick room or a failed fetch can never leave
@@ -241,14 +243,14 @@ export const StreakBanners: React.FC<Props> = ({ channel, channelId, armedRef, o
       <span className="min-w-0 flex-1 flex flex-col py-0.5">
         <span className="truncate text-[12px] font-semibold text-textPrimary">{title}</span>
         <span className="truncate text-[11px] text-textMuted">
-          {s.kind === 'sending' ? 'Sending\u2026' : 'It sends with your next message'}
+          {s.kind === 'sending' ? t('m-streak-banners-sending') : t('m-streak-banners-sends-next')}
         </span>
       </span>
       <button
         onClick={() => setStep(null)}
         disabled={s.kind === 'sending'}
         className={`${close} disabled:opacity-40`}
-        aria-label="Cancel share"
+        aria-label={t('m-streak-banners-cancel-share')}
       >
         <X size={11} />
       </button>
@@ -267,7 +269,7 @@ export const StreakBanners: React.FC<Props> = ({ channel, channelId, armedRef, o
   const failedLine = (what: What) =>
     stepFor(what)?.kind === 'failed' ? (
       <span role="alert" className="block truncate text-[11px] font-medium text-error">
-        Didn't go through. Try again.
+        {t('m-streak-banners-failed')}
       </span>
     ) : null;
 
@@ -288,23 +290,27 @@ export const StreakBanners: React.FC<Props> = ({ channel, channelId, armedRef, o
           <div className="px-2.5 pt-1.5">
             {(() => {
               const s = stepFor('resub');
-              const title = resub.is_gift_subscription ? 'gift sub' : 'resub';
-              if (s?.kind === 'shared') return sharedRow(`Your ${title} is shared`);
+              if (s?.kind === 'shared')
+                return sharedRow(resub.is_gift_subscription ? t('m-streak-banners-gift-shared') : t('m-streak-banners-resub-shared'));
               if (s && (s.kind === 'armed' || s.kind === 'sending'))
-                return sharingRow(<Star size={12} weight="fill" className="text-accent shrink-0" />, `Sharing your ${title}`, s);
+                return sharingRow(
+                  <Star size={12} weight="fill" className="text-accent shrink-0" />,
+                  resub.is_gift_subscription ? t('m-streak-banners-sharing-gift') : t('m-streak-banners-sharing-resub'),
+                  s,
+                );
               return (
             <div className={surface} style={BANNER_STYLE}>
               <Star size={12} weight="fill" className="text-accent shrink-0" />
               <div className="min-w-0 flex-1 py-0.5">
                 <div className="text-[12px] truncate">
                   <span className="font-semibold text-textPrimary">
-                    {resub.is_gift_subscription ? 'Gift sub' : 'Resub'}
+                    {resub.is_gift_subscription ? t('m-streak-banners-gift-sub') : t('m-streak-banners-resub')}
                   </span>
                   <span className="text-textSecondary">
                     {' · '}
                     {resub.is_gift_subscription && resub.gifter_display_name
-                      ? `from ${resub.gifter_display_name}`
-                      : `${resub.cumulative_tenure_months} month${resub.cumulative_tenure_months === 1 ? '' : 's'}`}
+                      ? t('m-streak-banners-from-gifter', { name: resub.gifter_display_name })
+                      : t('m-streak-banners-months', { count: resub.cumulative_tenure_months })}
                   </span>
                 </div>
                 {resub.streak_tenure_months > 1 && (
@@ -320,15 +326,15 @@ export const StreakBanners: React.FC<Props> = ({ channel, channelId, armedRef, o
                     >
                       {includeStreak && <Check size={8} weight="bold" className="text-background" />}
                     </span>
-                    Include the {resub.streak_tenure_months}-month streak
+                    {t('m-streak-banners-include-streak', { months: resub.streak_tenure_months })}
                   </button>
                 )}
                 {failedLine('resub')}
               </div>
               <button onClick={() => arm('resub')} className={share} style={ACCENT_FILL}>
-                Share
+                {t('common-share')}
               </button>
-              <button onClick={() => dismiss(resubOffer(resub))} className={close} aria-label="Dismiss resub">
+              <button onClick={() => dismiss(resubOffer(resub))} className={close} aria-label={t('m-streak-banners-dismiss-resub')}>
                 <X size={11} />
               </button>
             </div>
@@ -345,28 +351,28 @@ export const StreakBanners: React.FC<Props> = ({ channel, channelId, armedRef, o
               const s = stepFor('watch');
               // Twitch's streak flame, in the color the chat's streak rows use.
               const flame = <WatchStreakFlame size={14} className="shrink-0 text-highlight-orange" />;
-              if (s?.kind === 'shared') return sharedRow('Your watch streak is shared');
+              if (s?.kind === 'shared') return sharedRow(t('m-streak-banners-watch-shared'));
               if (s && (s.kind === 'armed' || s.kind === 'sending'))
-                return sharingRow(flame, 'Sharing your watch streak', s);
+                return sharingRow(flame, t('m-streak-banners-sharing-watch'), s);
               return (
                 <div className={surface} style={BANNER_STYLE}>
                   {flame}
                   <span className="min-w-0 flex-1 flex flex-col py-1">
                     <span className="truncate text-[12px]">
-                      <span className="font-semibold text-textPrimary">Watch streak</span>
+                      <span className="font-semibold text-textPrimary">{t('m-streak-banners-watch-streak')}</span>
                       {!!streak.streak_count && (
                         <span className="text-textSecondary">
                           {' · '}
-                          {streak.streak_count} stream{streak.streak_count === 1 ? '' : 's'}
+                          {t('m-streak-banners-streams', { count: streak.streak_count })}
                         </span>
                       )}
                     </span>
                     {failedLine('watch')}
                   </span>
                   <button onClick={() => arm('watch')} className={share} style={ACCENT_FILL}>
-                    Share
+                    {t('common-share')}
                   </button>
-                  <button onClick={() => dismiss(streakOffer(streak))} className={close} aria-label="Dismiss watch streak">
+                  <button onClick={() => dismiss(streakOffer(streak))} className={close} aria-label={t('m-streak-banners-dismiss-watch')}>
                     <X size={11} />
                   </button>
                 </div>

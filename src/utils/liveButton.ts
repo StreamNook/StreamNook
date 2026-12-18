@@ -3,12 +3,14 @@
 // one click that gets back there. Its look lives in globals.css
 // (`.plyr__control.sn-live-btn`); this is its markup and its painter.
 
+import type { TranslateFn } from '../i18n';
+
 export type LiveButtonState = 'live' | 'behind' | 'catching-up';
 
-export const LIVE_BUTTON_TIPS: Record<LiveButtonState, string> = {
-  live: 'Watching live',
-  behind: 'Behind live · click to catch up',
-  'catching-up': 'Catching up…',
+export const LIVE_BUTTON_TIP_KEYS: Record<LiveButtonState, string> = {
+  live: 'live-button-live',
+  behind: 'live-button-behind',
+  'catching-up': 'live-button-catching-up',
 };
 
 /** Static markup for `injectPlyrControl`; the state is painted afterwards. */
@@ -29,11 +31,12 @@ export function initialLiveButtonState(o: {
 }
 
 /** Paints the injected LIVE control. Idempotent: returns at once when the
- *  state it shows already matches, so callers can be generous with it. */
-export function paintLiveButton(btn: HTMLButtonElement, state: LiveButtonState): void {
-  if (btn.dataset.state === state) return;
+ *  state and label it shows already match, so callers can be generous with it. */
+export function paintLiveButton(btn: HTMLButtonElement, state: LiveButtonState, t: TranslateFn): void {
+  const label = t(LIVE_BUTTON_TIP_KEYS[state]);
+  if (btn.dataset.state === state && btn.getAttribute('aria-label') === label) return;
   btn.dataset.state = state;
-  btn.setAttribute('aria-label', LIVE_BUTTON_TIPS[state]);
+  btn.setAttribute('aria-label', label);
   const tip = btn.querySelector('.plyr__tooltip');
-  if (tip) tip.textContent = LIVE_BUTTON_TIPS[state];
+  if (tip) tip.textContent = label;
 }

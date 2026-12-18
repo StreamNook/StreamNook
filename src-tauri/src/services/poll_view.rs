@@ -10,9 +10,11 @@
 use log::debug;
 use serde::Serialize;
 use serde_json::Value;
+use sn_i18n::FluentValue;
 use tauri::Emitter;
 
 use crate::services::count_text::compact;
+use crate::services::i18n::{t, t_args};
 
 /// `{ channel_id, view }`; `view` is null once the card should go.
 pub const EVENT: &str = "poll-state";
@@ -99,7 +101,7 @@ pub fn view_of(poll: &Value, now_ms: i64) -> Option<PollView> {
                 .filter_map(|c| {
                     Some((
                         c["id"].as_str().filter(|s| !s.is_empty())?.to_string(),
-                        c["title"].as_str().unwrap_or("").to_string(),
+                        c["title"].as_str().map(one_line).unwrap_or_default(),
                         c["total_votes"].as_i64().unwrap_or(0).max(0),
                     ))
                 })
@@ -124,16 +126,22 @@ pub fn view_of(poll: &Value, now_ms: i64) -> Option<PollView> {
         .collect();
     let mine_title = mine.as_deref().and_then(|m| raw.iter().find(|c| c.0 == m)).map(|c| c.1.clone());
     let footer = match (&mine_title, phase) {
-        (Some(t), _) => format!("You voted {t}"),
-        (None, "open") if poll["channel_points_voting"].as_bool() == Some(true) => "Tap a choice to vote (free votes only)".into(),
-        (None, "open") => "Tap a choice to vote".into(),
-        (None, _) => "Voting is closed".into(),
+        (Some(choice), _) => t_args("rs-poll-view-you-voted", &[("choice", FluentValue::from(choice.as_str()))]),
+        (None, "open") if poll["channel_points_voting"].as_bool() == Some(true) => t("rs-poll-view-tap-free-only"),
+        (None, "open") => t("rs-poll-view-tap-to-vote"),
+        (None, _) => t("rs-poll-view-voting-closed"),
     };
     let voters = poll["total_voters"].as_i64().unwrap_or(0).max(0);
     let result_line = ended.then(|| match winner.as_deref().and_then(|w| choices.iter().find(|c| c.id == w)) {
-        Some(w) if w.mine => format!("Your pick {} won · {}%", w.title, w.percent),
-        Some(w) => format!("{} won · {}%", w.title, w.percent),
-        None => "No votes".into(),
+        Some(w) if w.mine => t_args(
+            "rs-poll-view-your-pick-won",
+            &[("choice", FluentValue::from(w.title.as_str())), ("percent", FluentValue::from(w.percent))],
+        ),
+        Some(w) => t_args(
+            "rs-poll-view-choice-won",
+            &[("choice", FluentValue::from(w.title.as_str())), ("percent", FluentValue::from(w.percent))],
+        ),
+        None => t("rs-poll-view-no-votes"),
     });
     Some(PollView {
         channel_id,
@@ -142,14 +150,17 @@ pub fn view_of(poll: &Value, now_ms: i64) -> Option<PollView> {
         phase,
         deadline_ms: open.then_some(now_ms + remaining),
         badge: match phase {
-            "ended" => Some("Final".into()),
-            "closed" => Some("Closed".into()),
+            "ended" => Some(t("rs-poll-view-final")),
+            "closed" => Some(t("rs-poll-view-closed")),
             _ => None,
         },
         can_vote: open && mine.is_none(),
         my_choice_id: mine,
         footer,
-        voters_line: format!("{} {}", grouped(voters), if voters == 1 { "voter" } else { "voters" }),
+        voters_line: t_args(
+            "rs-poll-view-voters",
+            &[("count", FluentValue::from(voters)), ("shown", FluentValue::from(grouped(voters)))],
+        ),
         result_line,
         choices,
     })
@@ -257,7 +268,10 @@ mod tests {
     fn the_question_reads_as_one_clean_line() {
         let mut p = poll("ACTIVE", 10_000, None);
         p["title"] = json!("  Which boss\n next?   ");
-        assert_eq!(view_of(&p, NOW).unwrap().title, "Which boss next?");
+        p["choices"][0]["title"] = json!("  Malenia\n\tBlade  ");
+        let v = view_of(&p, NOW).unwrap();
+        assert_eq!(v.title, "Which boss next?");
+        assert_eq!(v.choices[0].title, "Malenia Blade");
     }
 
     #[test]

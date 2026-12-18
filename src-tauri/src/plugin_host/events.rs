@@ -19,6 +19,12 @@ const VIEWER_WATCHING_ACTION: &str = "drops.viewer-watching";
 static VIEWER_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 #[cfg(desktop)]
 static VIEWER_SEND: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// Set when a stop-watching (`login: null`) push failed or timed out, so the
+/// next background tick retries it instead of stranding `held_by` in Autopilot.
+#[cfg(desktop)]
+static VIEWER_RETRY_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(desktop)]
+const VIEWER_WATCHING_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Tells the plugin that handles `drops.viewer-watching` what the viewer is
 /// watching: the on-screen stream while it plays and whether the drops model
@@ -40,7 +46,8 @@ pub async fn push_viewer_watching(app: &crate::rt::AppHandle, tick: bool) {
     } else {
         None
     };
-    if !should_tell(tick, watching.is_some()) {
+    let retry_stop = VIEWER_RETRY_STOP.load(Ordering::Acquire);
+    if !should_tell_with_retry(tick, watching.is_some(), retry_stop) {
         return;
     }
     let earns = watching
@@ -53,22 +60,48 @@ pub async fn push_viewer_watching(app: &crate::rt::AppHandle, tick: bool) {
         crate::services::drop_slot::learn_display_name(app, &e.channel_id);
     }
     let seq = VIEWER_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+    let is_stop = watching.is_none();
     let args = crate::services::drop_slot::viewer_watching_args(
         watching.as_ref().map(|e| e.login.as_str()),
         display_name.as_deref(),
         earns,
         seq,
     );
-    if let Err(e) = state.plugin_host.invoke_action(VIEWER_WATCHING_ACTION, args).await {
-        debug!("[PluginHost] {VIEWER_WATCHING_ACTION}: {e}");
+    match tokio::time::timeout(
+        VIEWER_WATCHING_TIMEOUT,
+        state.plugin_host.invoke_action(VIEWER_WATCHING_ACTION, args),
+    )
+    .await
+    {
+        Ok(Ok(_)) => {
+            VIEWER_RETRY_STOP.store(false, Ordering::Release);
+        }
+        Ok(Err(e)) => {
+            if is_stop {
+                VIEWER_RETRY_STOP.store(true, Ordering::Release);
+            }
+            debug!("[PluginHost] {VIEWER_WATCHING_ACTION}: {e}");
+        }
+        Err(_) => {
+            if is_stop {
+                VIEWER_RETRY_STOP.store(true, Ordering::Release);
+            }
+            debug!("[PluginHost] {VIEWER_WATCHING_ACTION}: timed out after {}s", VIEWER_WATCHING_TIMEOUT.as_secs());
+        }
     }
 }
 
 /// Pure: a flip is always told (a pause ends the hold with a message of its
-/// own); the watch tick repeats only while something plays.
+/// own); the watch tick repeats only while something plays, or while a prior
+/// stop-watching push failed/timed out and needs retry.
 #[cfg(desktop)]
 fn should_tell(tick: bool, playing: bool) -> bool {
     !tick || playing
+}
+
+#[cfg(desktop)]
+fn should_tell_with_retry(tick: bool, playing: bool, retry_stop: bool) -> bool {
+    should_tell(tick, playing) || (tick && retry_stop)
 }
 
 pub fn start_background_emitters(host: Arc<HostInner>) {
@@ -153,6 +186,13 @@ mod tests {
         assert!(should_tell(false, true));
         assert!(should_tell(true, true));
         assert!(!should_tell(true, false));
+    }
+
+    #[test]
+    fn a_failed_stop_push_is_retried_on_the_next_watch_tick() {
+        assert!(!should_tell_with_retry(true, false, false));
+        assert!(should_tell_with_retry(true, false, true));
+        assert!(should_tell_with_retry(false, false, false));
     }
 
     #[test]

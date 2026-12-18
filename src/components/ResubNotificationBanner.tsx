@@ -3,6 +3,7 @@ import { Check, Star, X } from 'phosphor-react';
 import { CheckCircle2 } from 'lucide-react';
 import { Tooltip } from './ui/Tooltip';
 import { ACCENT_BUTTON, ACCENT_FILL, BANNER_STYLE, GLAZE_BANNER } from './ui/glazeButtons';
+import { useT } from '../i18n';
 
 export interface ResubNotification {
   id: string;
@@ -45,13 +46,14 @@ const SharedRow = ({ title }: { title: string }) => (
 );
 
 /** Twitch did not take it: one line under the banner's own words. */
-const FailedLine = () => (
-  <span role="alert" className="truncate text-[11.5px] font-medium text-error">
-    Didn't go through. Try again.
-  </span>
-);
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const FailedLine = () => {
+  const t = useT();
+  return (
+    <span role="alert" className="truncate text-[11.5px] font-medium text-error">
+      {t('resub-notification-banner-failed')}
+    </span>
+  );
+};
 
 const ResubNotificationBanner: React.FC<ResubNotificationBannerProps> = ({
   resubNotification,
@@ -63,16 +65,21 @@ const ResubNotificationBanner: React.FC<ResubNotificationBannerProps> = ({
   onCancelShare,
   feedback = null,
 }) => {
+  const t = useT();
   const months = resubNotification.cumulative_tenure_months;
   const streakMonths = resubNotification.streak_tenure_months;
   const isGift = resubNotification.is_gift_subscription;
   const gifter = resubNotification.gifter_display_name;
   // A one-month streak says nothing the months do not.
   const hasStreak = streakMonths > 1;
-  const detail = isGift ? (gifter ? `from ${gifter}` : null) : plural(months, 'month');
+  const detail = isGift
+    ? gifter
+      ? t('resub-notification-banner-from', { name: gifter })
+      : null
+    : t('resub-notification-banner-months', { count: months });
   const star = <Star size={14} weight="fill" className="flex-shrink-0 text-accent" />;
 
-  if (feedback === 'shared') return <SharedRow title={`Your ${isGift ? 'gift sub' : 'resub'} is shared`} />;
+  if (feedback === 'shared') return <SharedRow title={t(isGift ? 'resub-notification-banner-gift-shared' : 'resub-notification-banner-resub-shared')} />;
 
   if (isResubMode) {
     return (
@@ -80,16 +87,16 @@ const ResubNotificationBanner: React.FC<ResubNotificationBannerProps> = ({
         {star}
         <span className="min-w-0 flex-1 flex flex-col">
           <span className="truncate text-[13px] font-semibold text-textPrimary">
-            Sharing your {isGift ? 'gift sub' : 'resub'}
+            {t(isGift ? 'resub-notification-banner-sharing-gift' : 'resub-notification-banner-sharing-resub')}
           </span>
           <span className="truncate text-[11.5px] text-textMuted">
             {hasStreak && includeStreak
-              ? `Next message, with the ${streakMonths}-month streak`
-              : 'It sends with your next message'}
+              ? t('resub-notification-banner-next-with-streak', { count: streakMonths })
+              : t('resub-notification-banner-next-message')}
           </span>
         </span>
-        <Tooltip content="Cancel share" side="top">
-          <button onClick={onCancelShare} className={quiet} aria-label="Cancel share">
+        <Tooltip content={t('resub-notification-banner-cancel')} side="top">
+          <button onClick={onCancelShare} className={quiet} aria-label={t('resub-notification-banner-cancel')}>
             <X size={13} />
           </button>
         </Tooltip>
@@ -102,7 +109,7 @@ const ResubNotificationBanner: React.FC<ResubNotificationBannerProps> = ({
       {star}
       <span className="min-w-0 flex-1 flex flex-col">
         <span className="truncate text-[13px]">
-          <span className="font-semibold text-textPrimary">{isGift ? 'Gift sub' : 'Resub'}</span>
+          <span className="font-semibold text-textPrimary">{t(isGift ? 'resub-notification-banner-gift-sub' : 'resub-notification-banner-resub')}</span>
           {detail && <span className="text-textSecondary"> · {detail}</span>}
         </span>
         {hasStreak && (
@@ -118,7 +125,7 @@ const ResubNotificationBanner: React.FC<ResubNotificationBannerProps> = ({
             >
               {includeStreak && <Check size={8} weight="bold" className="text-background" />}
             </span>
-            <span className="truncate">Include the {streakMonths}-month streak</span>
+            <span className="truncate">{t('resub-notification-banner-include-streak', { count: streakMonths })}</span>
           </button>
         )}
         {feedback === 'failed' && <FailedLine />}
@@ -128,10 +135,10 @@ const ResubNotificationBanner: React.FC<ResubNotificationBannerProps> = ({
         className={`${ACCENT_BUTTON} flex-shrink-0 h-7 px-3.5 !text-[12px]`}
         style={ACCENT_FILL}
       >
-        Share
+        {t('common-share')}
       </button>
-      <Tooltip content="Dismiss" side="top">
-        <button onClick={onDismiss} className={quiet} aria-label="Dismiss resub">
+      <Tooltip content={t('common-dismiss')} side="top">
+        <button onClick={onDismiss} className={quiet} aria-label={t('resub-notification-banner-dismiss')}>
           <X size={13} />
         </button>
       </Tooltip>

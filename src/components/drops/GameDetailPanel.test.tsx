@@ -141,4 +141,27 @@ describe('GameDetailPanel earnable counts and stale indicator', () => {
         expect(html).toContain('role="status"');
         expect(html).toContain('Showing your saved progress while Twitch catches up');
     });
+
+    it('renders Subscribe instead of Event Only when a sub-container campaign has no watch-collectible tiers left', () => {
+        const greatBallCampaign = makeCampaign('c-great', 'First Partners Collection', [
+            makeDrop({
+                id: 'g-sub2',
+                name: 'Great Ball Sub',
+                required_minutes_watched: 0,
+                is_collectible: false,
+                required_subs: 1,
+                obtains_container: true,
+            }),
+            makeDrop({
+                id: 'g-great-watch',
+                name: 'Great Ball',
+                required_minutes_watched: 20,
+                is_collectible: false,
+                required_subs: 0,
+            }),
+        ]);
+        const html = renderPanel(makeGame([greatBallCampaign]));
+        expect(html).toContain('Subscribe');
+        expect(html).not.toContain('Event Only');
+    });
 });

@@ -18,7 +18,9 @@ use log::warn;
 use serde::Serialize;
 use tokio::sync::Mutex;
 
+use crate::services::i18n::{self, t, t_args};
 use crate::services::twitch_service::TwitchService;
+use sn_i18n::{FluentValue, LocaleId};
 
 /// Channels per request. They go in one list argument, not an alias each, so
 /// Twitch's cap of 15 aliases per request does not apply; a Home's worth of
@@ -66,13 +68,27 @@ pub struct Collaboration {
 
 impl Collaboration {
     fn new(shared_viewers: u64, members: Vec<Collaborator>) -> Self {
-        let label = format!("{} watching together with {}", grouped(shared_viewers), others_phrase(&members));
+        let viewers = FluentValue::from(i64::try_from(shared_viewers).unwrap_or(i64::MAX));
+        let label = t_args(
+            "rs-collaboration-watching-together",
+            &[
+                ("viewers", viewers.clone()),
+                ("count", FluentValue::from(grouped(shared_viewers))),
+                ("others", FluentValue::from(others_phrase(&members))),
+            ],
+        );
         Self {
             shared_viewers,
             members,
             label,
-            short_words: "Streaming together".to_string(),
-            viewers_words: format!("{} watching", crate::services::count_text::compact(shared_viewers)),
+            short_words: t("rs-collaboration-streaming-together"),
+            viewers_words: t_args(
+                "rs-collaboration-viewers",
+                &[
+                    ("viewers", viewers),
+                    ("count", FluentValue::from(crate::services::count_text::compact(shared_viewers))),
+                ],
+            ),
         }
     }
 }
@@ -84,7 +100,10 @@ pub fn others_phrase(members: &[Collaborator]) -> String {
     match others.split_last() {
         None => String::new(),
         Some((last, [])) => (*last).to_string(),
-        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        Some((last, rest)) => t_args(
+            "rs-collaboration-list-and",
+            &[("first", FluentValue::from(rest.join(", "))), ("last", FluentValue::from(*last))],
+        ),
     }
 }
 
@@ -101,7 +120,7 @@ fn grouped(n: u64) -> String {
     out
 }
 
-type Cache = HashMap<String, (Instant, Option<Collaboration>)>;
+type Cache = HashMap<String, (Instant, LocaleId, Option<Collaboration>)>;
 
 fn cache() -> &'static Mutex<Cache> {
     static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
@@ -111,14 +130,15 @@ fn cache() -> &'static Mutex<Cache> {
 /// The collaboration of each Twitch channel id in `ids` (`None`: not in one).
 /// An id whose request failed is left out, so the caller keeps what it had.
 pub async fn fetch(ids: &[String]) -> HashMap<String, Option<Collaboration>> {
+    let current_locale = i18n::locale();
     let mut out = HashMap::new();
     let mut due = Vec::new();
     {
         let mut cache = cache().lock().await;
-        cache.retain(|_, (at, _)| at.elapsed() < KEEP);
+        cache.retain(|_, (at, _, _)| at.elapsed() < KEEP);
         for id in ids {
             match cache.get(id) {
-                Some((at, collab)) if at.elapsed() < FRESH => {
+                Some((at, loc, collab)) if *loc == current_locale && at.elapsed() < FRESH => {
                     out.insert(id.clone(), collab.clone());
                 }
                 _ if !due.contains(id) => due.push(id.clone()),
@@ -147,9 +167,10 @@ pub async fn fetch(ids: &[String]) -> HashMap<String, Option<Collaboration>> {
             rows.iter().filter_map(|row| Some((row.get("id")?.as_str()?, row))).collect();
         let now = Instant::now();
         let mut cache = cache().lock().await;
+        let loc = i18n::locale();
         for id in &chunk {
             let collab = by_id.get(id.as_str()).and_then(|row| parse(row));
-            cache.insert(id.clone(), (now, collab.clone()));
+            cache.insert(id.clone(), (now, loc, collab.clone()));
             out.insert(id.clone(), collab);
         }
     }
@@ -163,7 +184,9 @@ fn parse(row: &serde_json::Value) -> Option<Collaboration> {
     let self_id = row.get("id").and_then(|v| v.as_str())?;
     let session = row.get("session").filter(|s| !s.is_null())?;
     let host_id = session.pointer("/host/id").and_then(|v| v.as_str());
+    let mut self_live = false;
     let mut shared_viewers = None;
+    let mut fallback_shared_viewers = None;
     let mut members: Vec<Collaborator> = session
         .get("guests")?
         .as_array()?
@@ -181,8 +204,15 @@ fn parse(row: &serde_json::Value) -> Option<Collaboration> {
                 .unwrap_or(&login)
                 .to_string();
             let is_self = user_id == self_id;
+            let guest_combined = stream
+                .get("collaborationViewersCount")
+                .and_then(|v| v.as_u64())
+                .filter(|&n| n > 0);
             if is_self {
-                shared_viewers = stream.get("collaborationViewersCount").and_then(|v| v.as_u64());
+                self_live = true;
+                shared_viewers = guest_combined;
+            } else if fallback_shared_viewers.is_none() {
+                fallback_shared_viewers = guest_combined;
             }
             Some(Collaborator {
                 is_self,
@@ -195,10 +225,10 @@ fn parse(row: &serde_json::Value) -> Option<Collaboration> {
             })
         })
         .collect();
-    let shared_viewers = shared_viewers?;
-    if members.len() < 2 {
+    if !self_live || members.len() < 2 {
         return None;
     }
+    let shared_viewers = shared_viewers.or(fallback_shared_viewers)?;
     members.sort_by(|a, b| {
         b.is_self
             .cmp(&a.is_self)
@@ -274,6 +304,17 @@ mod tests {
         // A session that does not have the channel in it is someone else's.
         let elsewhere = row("1", "2", vec![guest("2", "a", Some(5), 10), guest("3", "b", Some(5), 10)]);
         assert!(parse(&elsewhere).is_none());
+        // If self is live and its combined field is missing, fall back to a live peer's combined count (SN-912).
+        let self_missing_combined = row(
+            "1",
+            "2",
+            vec![
+                json!({"user": {"id": "1", "login": "me", "displayName": "me", "stream": {"viewersCount": 40, "collaborationViewersCount": null}}}),
+                guest("2", "a", Some(60), 100),
+            ],
+        );
+        let parsed = parse(&self_missing_combined).expect("fallback combined count");
+        assert_eq!(parsed.shared_viewers, 100);
     }
 
     /// Groups come and go, so the channels are passed in: `SN_COLLAB_IDS`,

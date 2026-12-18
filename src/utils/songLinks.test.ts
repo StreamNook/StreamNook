@@ -20,6 +20,7 @@ vi.mock('./openExternal', () => ({ openExternal: vi.fn(async () => true) }));
 vi.mock('../stores/AppStore', () => ({ useAppStore: { getState: () => ({ addToast }) } }));
 
 import { invoke } from '@tauri-apps/api/core';
+import { t } from '../i18n';
 import { openExternal } from './openExternal';
 import { openSongLink, refreshSongApps, songAppsFor, songLayerOpen, songLinkTip, type SongApp } from './songLinks';
 
@@ -83,8 +84,8 @@ describe('the installed apps', () => {
   });
 
   it('name the app a pill opens in, else the pill shows its link', () => {
-    expect(songLinkTip('https://music.apple.com/us/song/1', [cider, apple])).toBe('Opens in Cider');
-    expect(songLinkTip(SPOTIFY, [])).toBe(SPOTIFY);
+    expect(songLinkTip('https://music.apple.com/us/song/1', [cider, apple], t)).toBe('Opens in Cider');
+    expect(songLinkTip(SPOTIFY, [], t)).toBe(SPOTIFY);
   });
 
   it('are asked of Rust on the desktop, never on a phone', () => {

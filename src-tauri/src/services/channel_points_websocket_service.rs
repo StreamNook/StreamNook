@@ -5,7 +5,7 @@ use log::{debug, error};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 use crate::rt::AppHandle;
@@ -32,18 +32,56 @@ const PING_EVERY: Duration = Duration::from_secs(240);
 const SILENT_AFTER: Duration = Duration::from_secs(240 + 30);
 const RECONNECT_AFTER: Duration = Duration::from_secs(60);
 
-/// Runs `connect` again and again, `RECONNECT_AFTER` apart. Each run ends with
-/// its socket and buffers let go before the wait starts.
+/// Wakes PubSub loops immediately when the app returns to the foreground (e.g.
+/// after Android Doze) so a dead mobile socket probes within seconds instead of
+/// waiting up to `PING_EVERY` (240s) or `RECONNECT_AFTER` (60s) (SN-588).
+static RESUME_NUDGE: OnceLock<tokio::sync::Notify> = OnceLock::new();
+static RESUME_EPOCH: AtomicU64 = AtomicU64::new(0);
+
+fn resume_nudge() -> &'static tokio::sync::Notify {
+    RESUME_NUDGE.get_or_init(tokio::sync::Notify::new)
+}
+
+pub fn note_ui_on_screen() {
+    RESUME_EPOCH.fetch_add(1, Ordering::AcqRel);
+    resume_nudge().notify_waiters();
+}
+
+/// Runs `connect` again and again. A previously healthy socket or a foreground
+/// wake probe that discovered a dead mobile socket reconnects quickly (2s)
+/// instead of sleeping the full 60s `RECONNECT_AFTER`; consecutive rapid
+/// failures step up to `RECONNECT_AFTER` so outages never tight-loop (SN-588).
 async fn keep_connected<F, Fut>(index: usize, connect: F)
 where
     F: Fn() -> Fut,
     Fut: std::future::Future<Output = Result<()>>,
 {
+    let nudge = resume_nudge();
+    let mut consecutive_failures: u32 = 0;
     loop {
+        let started = tokio::time::Instant::now();
+        let epoch_before = RESUME_EPOCH.load(Ordering::Acquire);
         if let Err(e) = connect().await {
             error!("WebSocket connection {} failed: {}", index, e);
         }
-        tokio::time::sleep(RECONNECT_AFTER).await;
+        let wake_triggered = RESUME_EPOCH.load(Ordering::Acquire) != epoch_before;
+        if wake_triggered || started.elapsed() >= Duration::from_secs(15) {
+            consecutive_failures = 0;
+        } else {
+            consecutive_failures = consecutive_failures.saturating_add(1);
+        }
+        let delay = match consecutive_failures {
+            0 => Duration::from_secs(2),
+            1 => Duration::from_secs(10),
+            2 => Duration::from_secs(30),
+            _ => RECONNECT_AFTER,
+        };
+        tokio::select! {
+            _ = tokio::time::sleep(delay) => {}
+            _ = nudge.notified() => {
+                consecutive_failures = 0;
+            }
+        }
         debug!("Attempting to reconnect WebSocket #{}...", index);
     }
 }
@@ -531,6 +569,7 @@ impl ChannelPointsWebSocketService {
         // Everything the connection needs runs in this one loop, so ending it,
         // or aborting the task it runs in, lets go of both halves of the socket.
         let mut heard = tokio::time::Instant::now();
+        let nudge = resume_nudge();
         loop {
             tokio::select! {
                 frame = next_frame(&mut read, heard) => {
@@ -556,6 +595,22 @@ impl ChannelPointsWebSocketService {
                             scope,
                         )
                         .await;
+                    }
+                }
+                _ = nudge.notified() => {
+                    // Foreground wake: send an immediate PING and clamp the liveness
+                    // deadline to 15s so a silently dropped mobile socket reconnects
+                    // rapidly instead of waiting out the 240s ping cycle (SN-588).
+                    let ping_message = json!({ "type": "PING" });
+                    if let Err(e) = write.send(Message::text(ping_message.to_string())).await {
+                        error!("WebSocket #{} failed resume PING: {}", index, e);
+                        break;
+                    }
+                    let cap = tokio::time::Instant::now()
+                        .checked_sub(SILENT_AFTER.saturating_sub(Duration::from_secs(15)))
+                        .unwrap_or(heard);
+                    if cap < heard {
+                        heard = cap;
                     }
                 }
                 _ = ping.tick() => {
@@ -1524,7 +1579,9 @@ impl ChannelPointsWebSocketService {
             .filter(|p| p.enabled)
             .and_then(|p| p.icon_url);
 
-        IrcService::publish_redemption_row(RedemptionRow {
+        // Spawn off the PubSub receive loop so an uncached Helix color lookup
+        // never stalls subsequent PubSub frames, PONGs, or redemptions (SN-533).
+        let row = RedemptionRow {
             channel: channel_login,
             room_id: cid,
             redemption_id: redemption_id.to_string(),
@@ -1539,8 +1596,10 @@ impl ChannelPointsWebSocketService {
             points_icon_url,
             badges,
             color,
-        })
-        .await;
+        };
+        tokio::spawn(async move {
+            IrcService::publish_redemption_row(row).await;
+        });
     }
 
     /// Start ping keeper to maintain connections. Idempotent — if a keeper is
@@ -1722,10 +1781,32 @@ mod reconnect_tests {
                 Ok(())
             }
         };
+        // Zero-duration connects step 10s -> 30s -> 60s... = 12 opens within 601s
+        // (at 0, 10, 40, 100, ..., 580s), letting each socket drop before reopening.
         let ten_minutes = Duration::from_secs(600) + Duration::from_secs(1);
         assert!(tokio::time::timeout(ten_minutes, keep_connected(0, connect)).await.is_err());
-        assert_eq!(opened.load(Ordering::SeqCst), 11, "a failed reconnect is tried again");
+        assert_eq!(opened.load(Ordering::SeqCst), 12, "a failed reconnect is tried again");
         assert_eq!(open.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn healthy_session_resets_backoff_to_fast_reconnect() {
+        let opened = Arc::new(AtomicUsize::new(0));
+        let connect = || {
+            let opened = opened.clone();
+            async move {
+                let nth = opened.fetch_add(1, Ordering::SeqCst);
+                if nth == 0 {
+                    // Stay connected past the 15s healthy threshold so the next wait is 2s.
+                    tokio::time::sleep(Duration::from_secs(16)).await;
+                }
+                Ok(())
+            }
+        };
+        // t=0..16s (call 0) + 2s fast reconnect -> call 1 at 18s -> +10s -> call 2 at 28s.
+        let window = Duration::from_secs(20);
+        assert!(tokio::time::timeout(window, keep_connected(0, connect)).await.is_err());
+        assert_eq!(opened.load(Ordering::SeqCst), 2, "healthy disconnect reconnects after 2s, rapid drops step to 10s");
     }
 
     type Frame = std::result::Result<Message, String>;

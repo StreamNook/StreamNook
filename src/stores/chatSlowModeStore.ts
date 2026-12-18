@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { twitchRoomLogin } from '../utils/providerKey';
+import { t as translate } from '../i18n';
 
 // Twitch applies slow mode to the sending account in one room. All composers
 // in this window use the deadline reported by the same native send path.
@@ -38,7 +39,7 @@ export function clearRoomSlowMode(channel: string): void {
 }
 
 export class TwitchSlowModeError extends Error {
-  constructor(message = 'Slow mode is active.') {
+  constructor(message = translate('chat-slow-mode-store-active')) {
     super(message);
   }
 }

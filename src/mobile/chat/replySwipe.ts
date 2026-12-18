@@ -2,6 +2,7 @@
 // way round): the rules both phones follow, run on every finger move (so
 // they stay out of Rust, as the mod slider's per-move lookups do). The iPhone's twin is SNKit
 // ReplySwipe; both are tested against replySwipeCases.json.
+import type { TranslateFn } from '../../i18n';
 import { pickFittingText } from './placeholderFit';
 
 /** A leftward slide starts after this many px (the mod slider's own distance). */
@@ -115,11 +116,12 @@ export interface ComposerState {
   /** A moderator's warning not acknowledged yet. */
   warning: boolean;
   kickSignedOut: boolean;
+  twitchSignedOut?: boolean;
 }
 
 /** Whether a reply can start in this room. Emote-only counts: the emote menu types there. */
 export function composerTakesText(c: ComposerState): boolean {
-  return !c.readOnly && (c.blocked == null || c.blocked === 'emote_only') && !c.warning && !c.kickSignedOut;
+  return !c.readOnly && (c.blocked == null || c.blocked === 'emote_only') && !c.warning && !c.kickSignedOut && !c.twitchSignedOut;
 }
 
 /** The one reply rule: the swipe, the hold menu's Reply and the hint all follow it. */
@@ -137,6 +139,14 @@ export function replyAfterSend(draftId: string | null, sentWith: string | null):
 
 /** The paused hint's words for a column `width` px wide (`measure` gives a text's width); `flipped`
  *  is Left-handed swipes. */
-export function replyHintWords(width: number, measure: (text: string) => number | null, flipped = false): string {
-  return pickFittingText(flipped ? [REPLY_HINT_FLIPPED, REPLY_HINT_SHORT_FLIPPED] : [REPLY_HINT, REPLY_HINT_SHORT], width, measure);
+export function replyHintWords(
+  width: number,
+  measure: (text: string) => number | null,
+  flipped: boolean,
+  t: TranslateFn,
+): string {
+  const words = flipped
+    ? [t('m-reply-swipe-hint-flipped'), t('m-reply-swipe-hint-short-flipped')]
+    : [t('m-reply-swipe-hint'), t('m-reply-swipe-hint-short')];
+  return pickFittingText(words, width, measure);
 }

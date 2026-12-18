@@ -5,6 +5,7 @@ import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { useChannelSearch, type ChannelItem } from '../multi-nook/channelSearch';
 import { ChannelResultRow } from '../multi-nook/ChannelResultRow';
 import type { ProviderId } from '../../types/providers';
+import { useT } from '../../i18n';
 
 /** Pinned at module scope so the array identity is stable across renders. */
 const TWITCH_ONLY: ProviderId[] = ['twitch'];
@@ -17,7 +18,7 @@ const TWITCH_ONLY: ProviderId[] = ['twitch'];
  */
 export function ChannelPicker({
   login,
-  label = 'Choose a channel',
+  label,
   providers,
   onPick,
 }: {
@@ -30,6 +31,7 @@ export function ChannelPicker({
   /** `id` is the Twitch room id, empty for a search hit and for every other platform (Rust finds the room at save). */
   onPick: (login: string, id: string, provider: ProviderId) => void;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const exclude = useMemo(() => new Set<string>(), []);
@@ -93,7 +95,7 @@ export function ChannelPicker({
         className="inline-flex items-center gap-2 glass-input text-textPrimary text-sm px-2.5 py-1.5 hover:bg-white/[0.05] transition-colors"
       >
         <Search size={13} className="text-textMuted" />
-        {login ? `#${login}` : label}
+        {login ? `#${login}` : (label ?? t('channel-picker-choose'))}
       </button>
     );
   }
@@ -108,7 +110,7 @@ export function ChannelPicker({
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Search channels"
+          placeholder={t('channel-picker-search')}
           className="w-full glass-input text-textPrimary text-sm pl-7 pr-7 py-1.5"
           spellCheck={false}
         />
@@ -116,7 +118,7 @@ export function ChannelPicker({
           type="button"
           onClick={close}
           className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-textMuted hover:bg-white/[0.06] hover:text-textPrimary"
-          aria-label="Close"
+          aria-label={t('common-close')}
         >
           <X size={12} />
         </button>
@@ -134,7 +136,7 @@ export function ChannelPicker({
         ))}
         {visibleItems.length === 0 && (
           <div className="px-3 py-3 text-center text-[11px] text-textMuted">
-            {searchInput.trim() ? 'No channels found.' : 'Type to search, or pick a live follow.'}
+            {searchInput.trim() ? t('channel-picker-no-channels') : t('channel-picker-type-to-search')}
           </div>
         )}
       </div>

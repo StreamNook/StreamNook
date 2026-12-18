@@ -9,6 +9,7 @@ import type { MediaInfo } from '../../stores/AppStore';
 import type { VodStartInfo } from '../../types';
 import { useVodProgressReporter } from '../../hooks/useVodProgressReporter';
 import { Logger } from '../../utils/logger';
+import { t as translate, useT } from '../../i18n';
 
 // A centered overlay player for a Twitch VOD posted in chat — the in-popout
 // counterpart to ClipModal, so a streamer in chat-only mode (main app closed) can
@@ -57,9 +58,10 @@ function VodModalInner({
   quality: string;
   onClose: () => void;
 }) {
+  const t = useT();
   const [src, setSrc] = useState<string | null>(null);
   const [vod, setVod] = useState<VodStartInfo | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   // Read by the hls.js construction effect (keyed on `src`) without making it
   // re-run: both land in the same start_stream response.
@@ -91,7 +93,7 @@ function VodModalInner({
     setSeenPlaybackKey(playbackKey);
     setSrc(null);
     setVod(null);
-    setError(false);
+    setError(null);
   }
 
   useEffect(() => {
@@ -106,7 +108,8 @@ function VodModalInner({
       .catch((e) => {
         if (cancelled) return;
         Logger.error('[VodModal] start_stream failed:', e);
-        setError(true);
+        const msg = e instanceof Error ? e.message : String(e);
+        setError(/subscriber[-_ ]only/i.test(msg) ? msg : translate('vod-modal-load-failed'));
       });
     return () => {
       cancelled = true;
@@ -140,17 +143,17 @@ function VodModalInner({
           hls.on(HlsCtor.Events.ERROR, (_evt, data) => {
             if (data?.fatal) {
               Logger.error('[VodModal] hls fatal error:', data);
-              setError(true);
+              setError(translate('vod-modal-load-failed'));
             }
           });
         } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
           video.src = src;
         } else {
-          setError(true);
+          setError(translate('vod-modal-load-failed'));
         }
       } catch (e) {
         Logger.error('[VodModal] hls load failed:', e);
-        setError(true);
+        setError(translate('vod-modal-load-failed'));
       }
     })();
     return () => {
@@ -223,7 +226,7 @@ function VodModalInner({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close video"
+            aria-label={t('vod-modal-close')}
             className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
           >
             <X size={18} />
@@ -233,18 +236,18 @@ function VodModalInner({
         <div className="relative w-full bg-black" style={{ aspectRatio: '16 / 9' }}>
           {error ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
-              <p className="text-sm text-textSecondary">Couldn&apos;t load this video.</p>
+              <p className="text-sm text-textSecondary">{error}</p>
               <button
                 type="button"
                 onClick={openExternal}
                 className="inline-flex items-center gap-1.5 rounded-md bg-white/[0.06] px-3 py-1.5 text-xs text-textPrimary transition-colors hover:bg-white/[0.1]"
               >
-                <ExternalLink size={13} /> Open in browser
+                <ExternalLink size={13} /> {t('vod-modal-open-in-browser')}
               </button>
             </div>
           ) : (
             <>
-              <video ref={videoRef} autoPlay controls className="h-full w-full" onError={() => setError(true)} />
+              <video ref={videoRef} autoPlay controls className="h-full w-full" onError={() => setError(translate('vod-modal-load-failed'))} />
               {!src && (
                 <div className="absolute inset-0 flex items-center justify-center">
                   <Loader2 size={28} className="animate-spin text-textSecondary" />

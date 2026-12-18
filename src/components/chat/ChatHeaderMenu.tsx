@@ -9,6 +9,7 @@ import { DotsThree } from 'phosphor-react';
 import { Tooltip } from '../ui/Tooltip';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { useTooltipStore } from '../../stores/TooltipStore';
+import { useT } from '../../i18n';
 
 export interface ChatHeaderMenuItem {
   key: string;
@@ -28,8 +29,8 @@ const MENU_WIDTH = 224;
 export default function ChatHeaderMenu({
   items,
   onOpen,
-  label = 'More',
-  name = 'More chat actions',
+  label,
+  name,
   icon = <DotsThree size={16} weight="bold" />,
   lit = false,
   buttonRef,
@@ -43,6 +44,7 @@ export default function ChatHeaderMenu({
   lit?: boolean;
   buttonRef?: RefObject<HTMLButtonElement | null>;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const ownRef = useRef<HTMLButtonElement>(null);
   const triggerRef = buttonRef ?? ownRef;
@@ -53,7 +55,9 @@ export default function ChatHeaderMenu({
     const r = triggerRef.current?.getBoundingClientRect();
     if (!r) return;
     const left = Math.max(8, Math.min(r.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8));
-    setStyle({ position: 'fixed', top: Math.round(r.bottom + 6), left: Math.round(left), width: MENU_WIDTH, zIndex: 'calc(var(--sn-z-over-player-lift, 0) + 9999)' });
+    const top = Math.round(r.bottom + 6);
+    const maxHeight = Math.max(120, window.innerHeight - top - 8);
+    setStyle({ position: 'fixed', top, left: Math.round(left), width: MENU_WIDTH, maxHeight, zIndex: 'calc(var(--sn-z-over-player-lift, 0) + 9999)' });
   };
 
   useLayoutEffect(() => {
@@ -70,7 +74,10 @@ export default function ChatHeaderMenu({
         queueMicrotask(() => triggerRef.current?.focus());
       }
     };
-    const onMove = () => place();
+    const onMove = (e: Event) => {
+      if (e.type === 'scroll' && e.target instanceof Node && menuRef.current?.contains(e.target)) return;
+      place();
+    };
     document.addEventListener('keydown', onKey);
     window.addEventListener('resize', onMove);
     window.addEventListener('scroll', onMove, true);
@@ -85,7 +92,7 @@ export default function ChatHeaderMenu({
 
   return (
     <>
-      <Tooltip content={label} side="bottom" disabled={open} suppressPointerFocus>
+      <Tooltip content={label ?? t('common-more')} side="bottom" disabled={open} suppressPointerFocus>
         <button
           ref={triggerRef}
           type="button"
@@ -98,7 +105,7 @@ export default function ChatHeaderMenu({
             setOpen((o) => !o);
           }}
           className={`chat-header-btn ${open ? 'is-active' : lit ? '!text-accent-on-surface' : ''}`}
-          aria-label={name}
+          aria-label={name ?? t('chat-header-menu-more-actions')}
           aria-haspopup="menu"
           aria-expanded={open}
         >
@@ -117,7 +124,7 @@ export default function ChatHeaderMenu({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -4, scale: 0.97 }}
               transition={{ duration: 0.14, ease: 'easeOut' }}
-              className="glass-flyout rounded-xl"
+              className="glass-flyout rounded-xl overflow-y-auto custom-scrollbar"
             >
               {items.map((item) => (
                 <Tooltip key={item.key} content={item.detail} side="left" delay={500} disabled={!item.detail} suppressPointerFocus describe>

@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 're
 import type React from 'react';
 import { createPortal } from 'react-dom';
 
+import { useT } from '../../i18n';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { isImeComposing } from '../../utils/imeComposing';
 import { REASON_MAX, reasonKey } from './reasonPick';
@@ -35,6 +36,7 @@ interface ReasonPickerProps {
  * a press outside closes it without acting.
  */
 export function ReasonPicker({ anchor, title, reasons, onPick, onClose }: ReasonPickerProps) {
+  const t = useT();
   const rootRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
@@ -122,7 +124,7 @@ export function ReasonPicker({ anchor, title, reasons, onPick, onClose }: Reason
     <div
       ref={rootRef}
       role="dialog"
-      aria-label={`${title}: pick a reason`}
+      aria-label={t('reason-picker-label', { title })}
       tabIndex={-1}
       data-no-drag="true"
       onKeyDown={onKeyDown}
@@ -157,7 +159,7 @@ export function ReasonPicker({ anchor, title, reasons, onPick, onClose }: Reason
       ))}
       <button type="button" onClick={() => onPick(null)} className={`${ROW} text-textSecondary`}>
         <kbd className={KBD}>0</kbd>
-        <span className="min-w-0 flex-1 truncate">No reason</span>
+        <span className="min-w-0 flex-1 truncate">{t('reason-picker-no-reason')}</span>
       </button>
 
       <div className="my-1.5 border-t border-white/[0.06]" />
@@ -168,8 +170,8 @@ export function ReasonPicker({ anchor, title, reasons, onPick, onClose }: Reason
           value={text}
           maxLength={REASON_MAX}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Write a reason"
-          aria-label="Write a reason"
+          placeholder={t('reason-picker-write')}
+          aria-label={t('reason-picker-write')}
           spellCheck={false}
           className="min-w-0 flex-1 bg-transparent text-[13px] text-textPrimary outline-none placeholder:text-textSecondary/60"
         />

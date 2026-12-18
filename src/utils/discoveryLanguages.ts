@@ -9,6 +9,8 @@
  * report a spoken language (usually "en") in the language field, so an ASL
  * selection could never match.
  */
+import type { TranslateFn } from '../i18n';
+
 export interface DiscoveryLanguage {
   value: string;
   label: string;
@@ -48,17 +50,19 @@ export const DISCOVERY_LANGUAGES: DiscoveryLanguage[] = [
   { value: 'tl', label: 'Filipino' },
   { value: 'uk', label: 'Українська' },
   { value: 'ca', label: 'Català' },
-  { value: 'other', label: 'Other' },
 ];
 
 export const ANY_LANGUAGE = 'any';
 
-export const DISCOVERY_LANGUAGE_OPTIONS: DiscoveryLanguage[] = [
-  { value: ANY_LANGUAGE, label: 'Any language' },
-  ...DISCOVERY_LANGUAGES,
-];
+export const DEVICE_LANGUAGE_LABEL_KEY = 'discovery-languages-device';
 
-export const DEVICE_LANGUAGE_LABEL = 'Device language';
+export function discoveryLanguageOptions(t: TranslateFn): DiscoveryLanguage[] {
+  return [
+    { value: ANY_LANGUAGE, label: t('discovery-languages-any') },
+    ...DISCOVERY_LANGUAGES,
+    { value: 'other', label: t('discovery-languages-other') },
+  ];
+}
 
 /**
  * The value to save when the picks change from `prev` to `next`. "Any

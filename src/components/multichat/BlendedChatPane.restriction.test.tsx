@@ -44,6 +44,8 @@ it('keeps a draft when all rooms are restricted and sends only to eligible desti
   const rootEl = document.createElement('div');
   document.body.appendChild(rootEl);
   const root = createRoot(rootEl);
+  const previousAuth = useAppStore.getState().isAuthenticated;
+  useAppStore.setState({ isAuthenticated: true });
   const render = () => act(async () => {
     vi.mocked(useChatRestrictions).mockReturnValue(new Map(notices));
     root.render(<BlendedChatPane channels={rooms} />);
@@ -80,6 +82,7 @@ it('keeps a draft when all rooms are restricted and sends only to eligible desti
   } finally {
     act(() => root.unmount());
     rootEl.remove();
+    useAppStore.setState({ isAuthenticated: previousAuth });
     send.mockRestore();
   }
 });
@@ -96,7 +99,8 @@ it('keeps a slow-mode draft editable and retries only the room that refused it',
   const render = () => act(async () => root.render(<BlendedChatPane channels={channels} />));
   vi.mocked(useChatRestrictions).mockReturnValue(new Map());
   const previousUser = useAppStore.getState().currentUser;
-  useAppStore.setState({ currentUser: { username: 'viewer', user_id: '1', access_token: '' } });
+  const previousAuth = useAppStore.getState().isAuthenticated;
+  useAppStore.setState({ isAuthenticated: true, currentUser: { username: 'viewer', user_id: '1', access_token: '' } });
   recordTwitchSlowMode('#ALPHA', '1', 3000);
   try {
     await render();
@@ -159,9 +163,36 @@ it('keeps a slow-mode draft editable and retries only the room that refused it',
   } finally {
     act(() => root.unmount());
     rootEl.remove();
-    useAppStore.setState({ currentUser: previousUser });
+    useAppStore.setState({ currentUser: previousUser, isAuthenticated: previousAuth });
     useChatSlowModeStore.setState({ deadlines: new Map() });
     send.mockRestore();
     vi.useRealTimers();
+  }
+});
+
+it('disables Twitch sending and prompts login when signed out (SN-181)', async () => {
+  const alpha = { channel: 'alpha', channelName: 'Alpha' };
+  const send = vi.spyOn(outgoing, 'sendToSource').mockResolvedValue(undefined);
+  const rootEl = document.createElement('div');
+  document.body.appendChild(rootEl);
+  const root = createRoot(rootEl);
+  vi.mocked(useChatRestrictions).mockReturnValue(new Map());
+  const previousUser = useAppStore.getState().currentUser;
+  const previousAuth = useAppStore.getState().isAuthenticated;
+  useAppStore.setState({ isAuthenticated: false, currentUser: null });
+  try {
+    await act(async () => root.render(<BlendedChatPane channels={[alpha]} />));
+    const input = rootEl.querySelector('input')!;
+    const button = rootEl.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!;
+    expect(input.placeholder).toContain('Log in to send');
+    await typeText(input, 'hello');
+    expect(button.disabled).toBe(true);
+    await pressEnter(input);
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    act(() => root.unmount());
+    rootEl.remove();
+    useAppStore.setState({ currentUser: previousUser, isAuthenticated: previousAuth });
+    send.mockRestore();
   }
 });

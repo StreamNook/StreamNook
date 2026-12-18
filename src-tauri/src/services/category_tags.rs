@@ -70,6 +70,9 @@ struct Pool {
     /// The last answer and when it came; `None` inside means Twitch knows no
     /// such category, which is an answer too.
     info: Option<(Option<CategoryInfo>, Instant)>,
+    /// When `offered` tags were last seeded from an ID-keyed lookup so tag
+    /// suggestions do not fire a duplicate name-only GQL query (SN-569).
+    offered_at: Option<Instant>,
     /// The last read that failed (refused, unreachable, too slow).
     failed_at: Option<Instant>,
     /// One info read in flight per category.
@@ -84,6 +87,7 @@ impl Pool {
             seen: Vec::new(),
             seen_index: HashSet::new(),
             info: None,
+            offered_at: None,
             failed_at: None,
             gate: Arc::new(tokio::sync::Mutex::new(())),
             touched,
@@ -91,7 +95,12 @@ impl Pool {
     }
 
     fn is_fresh(&self, now: Instant, fresh: Duration) -> bool {
-        self.info.as_ref().is_some_and(|(_, at)| now.saturating_duration_since(*at) < fresh)
+        self.info
+            .as_ref()
+            .is_some_and(|(_, at)| now.saturating_duration_since(*at) < fresh)
+            || self
+                .offered_at
+                .is_some_and(|at| now.saturating_duration_since(at) < fresh)
     }
 }
 
@@ -169,6 +178,20 @@ impl Pools {
         pool.offered = labels(&own, MAX_OFFERED);
         pool.info = Some((info, now));
         pool.failed_at = None;
+    }
+
+    fn seed_offered_tags(&mut self, key: &str, info: &CategoryInfo, now: Instant) {
+        let own: Vec<String> = info
+            .tags
+            .iter()
+            .flatten()
+            .map(|t| t.localized_name.clone())
+            .collect();
+        let pool = self.touch(key);
+        if pool.offered.is_empty() && !own.is_empty() {
+            pool.offered = labels(&own, MAX_OFFERED);
+        }
+        pool.offered_at = Some(now);
     }
 
     fn set_failed(&mut self, key: &str, now: Instant) {
@@ -287,7 +310,7 @@ fn search(pool: &Pool, q: &str, query: &str, selected: &[Label], shown: &[Label]
 }
 
 type InfoFuture = Pin<Box<dyn Future<Output = anyhow::Result<Option<CategoryInfo>>> + Send>>;
-type InfoFetch = Box<dyn Fn(String) -> InfoFuture + Send + Sync>;
+type InfoFetch = Box<dyn Fn(String, Option<String>) -> InfoFuture + Send + Sync>;
 
 struct TagStore {
     pools: Mutex<Pools>,
@@ -312,16 +335,33 @@ impl TagStore {
 
     /// The category's info, read at most once per `fresh` window and once at a
     /// time. With `respect_backoff`, a recent failure answers `None` at once.
-    async fn info(&self, name: &str, respect_backoff: bool) -> Result<Option<CategoryInfo>, String> {
-        let result = self.read_info(name, respect_backoff).await;
+    /// Keyed by `id:<game_id>` when `game_id` is non-empty so two games with
+    /// the same name never share one cached cover or description (SN-569).
+    async fn info(
+        &self,
+        name: &str,
+        game_id: Option<&str>,
+        respect_backoff: bool,
+    ) -> Result<Option<CategoryInfo>, String> {
+        let result = self.read_info(name, game_id, respect_backoff).await;
         // Every gate clone the read took is gone now, so a pool the map kept
         // over its size while this read held or waited on it can go.
         self.lock().shrink(None);
         result
     }
 
-    async fn read_info(&self, name: &str, respect_backoff: bool) -> Result<Option<CategoryInfo>, String> {
-        let key = category_key(name);
+    async fn read_info(
+        &self,
+        name: &str,
+        game_id: Option<&str>,
+        respect_backoff: bool,
+    ) -> Result<Option<CategoryInfo>, String> {
+        let trimmed_id = game_id.map(str::trim).filter(|id| !id.is_empty());
+        let name_key = category_key(name);
+        let key = match trimmed_id {
+            Some(id) => format!("id:{id}"),
+            None => name_key.clone(),
+        };
         if key.is_empty() {
             return Ok(None);
         }
@@ -340,13 +380,22 @@ impl TagStore {
             Cached::BackingOff => return Ok(None),
             Cached::Missing(_) => {}
         }
-        let answer = tokio::time::timeout(self.timeout, (self.fetch)(name.trim().to_string())).await;
+        let answer = tokio::time::timeout(
+            self.timeout,
+            (self.fetch)(name.trim().to_string(), trimmed_id.map(str::to_string)),
+        )
+        .await;
         let now = Instant::now();
         let result = {
             let mut pools = self.lock();
             match answer {
                 Ok(Ok(found)) => {
                     pools.set_info(&key, found.clone(), now);
+                    if trimmed_id.is_some() && !name_key.is_empty() {
+                        if let Some(ref info) = found {
+                            pools.seed_offered_tags(&name_key, info, now);
+                        }
+                    }
                     Ok(found)
                 }
                 Ok(Err(e)) => {
@@ -368,7 +417,7 @@ impl TagStore {
         let fresh = key.is_empty() || self.lock().is_fresh(&key, Instant::now(), self.fresh);
         if !fresh {
             // Its failure is the retry hint below; the seen tags still answer.
-            let _ = self.info(name, true).await;
+            let _ = self.info(name, None, true).await;
         }
         let mut pools = self.lock();
         let (labels, offer_typed) = pools.answer(&key, query, selected, shown, limit);
@@ -380,8 +429,14 @@ impl TagStore {
 
 static STORE: LazyLock<TagStore> = LazyLock::new(|| {
     TagStore::new(
-        Box::new(|name: String| -> InfoFuture {
-            Box::pin(async move { crate::services::twitch_service::TwitchService::get_category_info(&name).await })
+        Box::new(|name: String, game_id: Option<String>| -> InfoFuture {
+            Box::pin(async move {
+                crate::services::twitch_service::TwitchService::get_category_info(
+                    &name,
+                    game_id.as_deref(),
+                )
+                .await
+            })
         }),
         Duration::from_secs(8),
         Duration::from_secs(600),
@@ -397,7 +452,16 @@ pub fn record_streams(rows: &[TwitchStream]) {
 /// `get_category_info` through the cache: one read per category at a time and
 /// per ten minutes. Always tries, whatever a recent failure was.
 pub async fn category_info(name: &str) -> Result<Option<CategoryInfo>, String> {
-    STORE.info(name, false).await
+    STORE.info(name, None, false).await
+}
+
+/// ID-disambiguated `get_category_info` through the cache so two games sharing
+/// a name never overwrite each other's box art or metadata (SN-569).
+pub async fn category_info_for(
+    name: &str,
+    game_id: Option<&str>,
+) -> Result<Option<CategoryInfo>, String> {
+    STORE.info(name, game_id, false).await
 }
 
 /// The row (empty `query`) or the matches for a typed search.
@@ -585,12 +649,19 @@ mod tests {
 
     fn counting_store(calls: Arc<AtomicUsize>, wait: Duration, outcome: Outcome, timeout: Duration, backoff: Duration) -> TagStore {
         TagStore::new(
-            Box::new(move |name: String| -> InfoFuture {
+            Box::new(move |name: String, game_id: Option<String>| -> InfoFuture {
                 calls.fetch_add(1, Ordering::SeqCst);
                 Box::pin(async move {
                     tokio::time::sleep(wait).await;
                     match outcome {
-                        Outcome::Found(tags) => Ok(Some(info(&name, tags))),
+                        Outcome::Found(tags) => {
+                            let mut item = info(&name, tags);
+                            if let Some(id) = game_id {
+                                item.id = id.clone();
+                                item.box_art_url = Some(format!("https://img.example/{id}.jpg"));
+                            }
+                            Ok(Some(item))
+                        }
                         Outcome::Unknown => Ok(None),
                         Outcome::Fails => Err(anyhow::anyhow!("Twitch answered HTTP 503")),
                     }
@@ -606,13 +677,25 @@ mod tests {
     async fn info_reads_once_for_concurrent_callers() {
         let calls = Arc::new(AtomicUsize::new(0));
         let store = counting_store(calls.clone(), Duration::from_millis(50), Outcome::Found(&["English"]), Duration::from_secs(5), Duration::from_secs(30));
-        let (a, b) = tokio::join!(store.info("Art", true), store.info("Art", false));
+        let (a, b) = tokio::join!(store.info("Art", None, true), store.info("Art", None, false));
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         assert!(a.unwrap().is_some() && b.unwrap().is_some());
         let answer = store.suggestions("Art", "", &[], &[], 200).await;
         assert_eq!(answer.labels, strings(&["English"]));
         assert_eq!(answer.retry_after_ms, None);
         assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn same_name_distinct_ids_keep_distinct_covers() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let store = counting_store(calls.clone(), Duration::ZERO, Outcome::Found(&["English"]), Duration::from_secs(5), Duration::from_secs(30));
+        let a = store.info("Doom", Some("111"), false).await.unwrap().unwrap();
+        let b = store.info("Doom", Some("222"), false).await.unwrap().unwrap();
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        assert_eq!(a.id, "111");
+        assert_eq!(b.id, "222");
+        assert_ne!(a.box_art_url, b.box_art_url);
     }
 
     #[tokio::test]
@@ -623,7 +706,7 @@ mod tests {
         assert!(first.retry_after_ms.is_some());
         let _ = store.suggestions("Art", "", &[], &[], 200).await;
         assert_eq!(calls.load(Ordering::SeqCst), 1);
-        let _ = store.info("Art", false).await;
+        let _ = store.info("Art", None, false).await;
         assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
 
@@ -641,7 +724,7 @@ mod tests {
     async fn info_timeout_fails_and_asks_for_a_retry() {
         let calls = Arc::new(AtomicUsize::new(0));
         let store = counting_store(calls.clone(), Duration::from_millis(500), Outcome::Found(&["English"]), Duration::from_millis(50), Duration::from_secs(30));
-        assert!(store.info("Art", true).await.is_err());
+        assert!(store.info("Art", None, true).await.is_err());
         let answer = store.suggestions("Art", "", &[], &[], 200).await;
         assert!(answer.labels.is_empty());
         assert!(answer.retry_after_ms.is_some_and(|ms| ms >= 1000));
@@ -678,7 +761,7 @@ mod tests {
             assert!(body(commands, head, "").contains("category_tags::record_streams(&streams)"), "{head}");
         }
         assert!(body(commands, "pub async fn get_streams_by_game_with_tags(", "").contains("stamp_drops(&mut streams)"));
-        assert!(body(commands, "pub async fn get_category_info(", "").contains("category_tags::category_info(&game_name)"));
+        assert!(body(commands, "pub async fn get_category_info(", "").contains("category_tags::category_info_for(&game_name, game_id.as_deref())"));
     }
 
     #[test]

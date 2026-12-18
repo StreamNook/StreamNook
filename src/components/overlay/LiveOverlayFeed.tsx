@@ -33,9 +33,11 @@ import type { BackendChatMessage } from '../../services/twitchChat';
 import type { ProviderId } from '../../types/providers';
 import { OverlayChat } from './OverlayChat';
 import { createSourceHolds } from './liveSourceHolds';
-import { badgeRoomOf, isSystemRow, overlayTwitchBadges, systemRowForOverlay, type RoomRoleArt } from './liveOverlayRows';
+import { badgeRoomOf, isSystemRow, moderatedIds, overlayTwitchBadges, systemRowForOverlay, type RoomRoleArt } from './liveOverlayRows';
 import type { OverlayMessage, OverlayAtmosphere } from './sampleMessages';
 import type { OverlayStyle } from './overlayConfig';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 // Map the app's full Atmosphere → the portable overlay subset. The overlay skips
 // the rare CS2 'cologne-chrome' render kind (no MajorCologneChrome on a broadcast).
@@ -184,6 +186,8 @@ function adapt(
 }
 
 export const LiveOverlayFeed = ({ sources, style, superSample = 1 }: { sources: LiveSource[]; style: OverlayStyle; superSample?: number }) => {
+  const t = useT();
+  const fmt = useFormat();
   const usersMap = useChatUserStore((s) => s.users);
   const revision = useChatConnectionStore((s) => s.revision);
   // Members' StreamNook badges resolve from the cosmetics registry, which can
@@ -293,10 +297,11 @@ export const LiveOverlayFeed = ({ sources, style, superSample = 1 }: { sources: 
       customRoleArt ? (roomId ? roleArt.get(roomId) ?? null : null) : undefined;
     const order = orderRef.current;
     const now = Date.now();
-    const rows: { m: BackendChatMessage; seq: number; provider: ProviderId; roomId: string | null }[] = [];
+    const rows: { m: BackendChatMessage; seq: number; provider: ProviderId; roomId: string | null; retracted: boolean }[] = [];
     for (const s of valid) {
       const slice = useChatConnectionStore.getState().channels.get(sliceKeyFor(s.provider, s.channel));
       if (!slice) continue;
+      const removed = moderatedIds(slice);
       // The source's broadcaster id, for a row that arrives without its own.
       const roomId = s.provider === 'twitch' ? (twitchIdCache.get(s.channel.toLowerCase()) ?? null) : null;
       for (const raw of slice.messages) {
@@ -321,7 +326,7 @@ export const LiveOverlayFeed = ({ sources, style, superSample = 1 }: { sources: 
           }
           order.map.set(m.id, seq);
         }
-        rows.push({ m, seq, provider: s.provider, roomId });
+        rows.push({ m, seq, provider: s.provider, roomId, retracted: removed.has(m.id) });
       }
     }
     dropGoneArrivals(order.map, rows);
@@ -334,7 +339,8 @@ export const LiveOverlayFeed = ({ sources, style, superSample = 1 }: { sources: 
         if (row) out.push({ message: row, atm: null });
         continue;
       }
-      const message = adapt(r.m, usersMap, roleArtFor, r.roomId);
+      const adapted = adapt(r.m, usersMap, roleArtFor, r.roomId);
+      const message = r.retracted ? { ...adapted, retracted: true } : adapted;
       const provider = r.m.provider ?? 'twitch';
       const cosmeticsKey = r.m.user_id ? (provider === 'twitch' ? r.m.user_id : `${provider}:${r.m.user_id}`) : undefined;
       const user = cosmeticsKey ? usersMap.get(cosmeticsKey) : undefined;
@@ -354,9 +360,11 @@ export const LiveOverlayFeed = ({ sources, style, superSample = 1 }: { sources: 
 
   const anyConnected = valid.some((s) => useChatConnectionStore.getState().channels.get(sliceKeyFor(s.provider, s.channel))?.isConnected);
   const status = valid.length === 0
-    ? 'Add a source to see live chat.'
+    ? t('live-overlay-feed-add-source')
     : overlayMessages.length === 0
-      ? (anyConnected ? 'Connected — waiting for messages…' : `Connecting to ${valid.map((s) => s.channel).join(', ')}…`)
+      ? (anyConnected
+          ? t('live-overlay-feed-waiting')
+          : t('live-overlay-feed-connecting', { channels: fmt.list(valid.map((s) => s.channel)) }))
       : null;
 
   return (

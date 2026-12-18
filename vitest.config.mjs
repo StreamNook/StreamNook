@@ -8,5 +8,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.{ts,tsx}'],
+    maxWorkers: '50%',
+    minWorkers: 1,
   },
 });

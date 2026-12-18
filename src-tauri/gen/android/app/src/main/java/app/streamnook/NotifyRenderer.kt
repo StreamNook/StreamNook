@@ -6,10 +6,16 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
@@ -28,6 +34,8 @@ import java.net.URL
 object NotifyRenderer {
   const val TAG = "SNNotify"
   const val EXTRA_CHANNEL = "sn_channel"
+  private const val BURST_SILENCE_MS = 2000L
+  private val lastAlertByChannel = HashMap<String, Long>()
 
   data class Item(
     /** Identity: hashed into the notification id. Prefixed for non-channels. */
@@ -39,16 +47,45 @@ object NotifyRenderer {
     val avatar: String?,
     /** OS category to post under. */
     val channel: String,
+    /** A streamnook:// link the tap opens instead of a channel (an Emote drops alert). */
+    val open: String? = null,
   )
 
   suspend fun postAll(context: Context, items: List<Item>) {
     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     // Created defensively: both callers can run in a process where the web
     // shell has never booted, so neither can assume the channels exist.
-    NotifyChannels.ensure(nm)
+    NotifyChannels.ensure(context, nm)
+
+    // Alert at most once per channel within a 2-second burst window (covering
+    // both batch WorkManager polls and rapid back-to-back FCM pushes) while
+    // keeping rich streamer heads-up banners via GROUP_ALERT_CHILDREN (SN-714).
+    val nowMs = System.currentTimeMillis()
+    val alertedInBatch = HashSet<String>()
+
+    // Fetch distinct notification avatars concurrently (capped at 4 at a time)
+    // before posting so multi-channel go-live bursts do not serialize HTTP RTTs.
+    val avatarKeys = items.mapNotNull { item ->
+      item.avatar?.takeIf { it.isNotEmpty() }?.let { url -> url to (item.channel == NotifyChannels.LIVE) }
+    }.distinct()
+    val avatarBitmaps: Map<Pair<String, Boolean>, Bitmap?> = if (avatarKeys.isEmpty()) {
+      emptyMap()
+    } else {
+      val gate = Semaphore(4)
+      coroutineScope {
+        avatarKeys.map { key ->
+          async {
+            val bmp = gate.withPermit { loadBitmap(key.first, twitchOnly = key.second) }
+            key to bmp
+          }
+        }.awaitAll().toMap()
+      }
+    }
 
     for (item in items) {
-      val intent = Intent(context, MainActivity::class.java).apply {
+      val target = item.open?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it), context, MainActivity::class.java) }
+        ?: Intent(context, MainActivity::class.java)
+      val intent = target.apply {
         flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         // Only channels are openable. A badge has no login, so its tap just
         // brings the app up rather than trying to watch something.
@@ -64,16 +101,32 @@ object NotifyRenderer {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
       )
 
+      val shouldAlert = synchronized(lastAlertByChannel) {
+        val firstInBatch = alertedInBatch.add(item.channel)
+        val prev = lastAlertByChannel[item.channel] ?: 0L
+        if (firstInBatch && nowMs - prev >= BURST_SILENCE_MS) {
+          lastAlertByChannel[item.channel] = nowMs
+          true
+        } else {
+          false
+        }
+      }
+
       val builder = NotificationCompat.Builder(context, item.channel)
         .setSmallIcon(R.drawable.ic_stat_notify)
         .setContentTitle(item.title)
         .setContentText(item.body)
         .setAutoCancel(true)
         // Grouped per category, so a badge drop never collapses under "channels
-        // going live" and vice versa.
+        // going live" and vice versa; children own heads-up alerting and burst
+        // siblings after the first are silenced so 4-7 go-lives chime once.
         .setGroup(groupFor(item.channel))
+        .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+        .setSilent(!shouldAlert)
         .setContentIntent(pending)
-      loadBitmap(item.avatar, twitchOnly = item.channel == NotifyChannels.LIVE)?.let { builder.setLargeIcon(it) }
+      item.avatar?.takeIf { it.isNotEmpty() }?.let { url ->
+        avatarBitmaps[url to (item.channel == NotifyChannels.LIVE)]?.let { builder.setLargeIcon(it) }
+      }
 
       // Keyed on the item, so a second notification for the same channel or
       // badge replaces the first rather than stacking a duplicate.
@@ -87,6 +140,8 @@ object NotifyRenderer {
         .setSmallIcon(R.drawable.ic_stat_notify)
         .setGroup(groupFor(channel))
         .setGroupSummary(true)
+        .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+        .setSilent(true)
         .setAutoCancel(true)
         .build()
       nm.notify(groupFor(channel).hashCode(), summary)
@@ -134,7 +189,7 @@ object NotifyRenderer {
           }
         }
         // Null when the bytes are not an image: the notification goes out without one.
-        BitmapFactory.decodeByteArray(bytes.toByteArray(), 0, bytes.size())
+        NotifyFaces.decodeSampled(bytes.toByteArray(), targetPx = 256)
       } catch (e: Exception) {
         Log.w(TAG, "avatar fetch failed", e)
         null

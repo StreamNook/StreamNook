@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, useCallback, useMemo, Fragment, useSyncExt
 import { flushSync } from 'react-dom';
 import type { ReactNode, MouseEvent, CSSProperties, ChangeEvent, ClipboardEvent, KeyboardEvent } from 'react';
 import { ShieldCheck, Paperclip, CornerUpLeft, Pencil } from 'lucide-react';
-import { ArrowBendUpLeft, PaperPlaneTilt, PencilSimple, X as PhX } from 'phosphor-react';
+import { PencilSimple, X as PhX } from 'phosphor-react';
+import { ComposerSendButton } from '../chat/ComposerSendButton';
 import { COMPOSER_STRIP, COMPOSER_STRIP_STYLE } from '../ui/glazeButtons';
 import { EmotePickerPanel, useSwappingSmiley } from '../chat/EmotePickerPanel';
 import { open as openExternal } from '@tauri-apps/plugin-shell';
@@ -25,10 +26,12 @@ import { useModRoomStore, type ResolvedPayload } from '../../stores/modRoomStore
 import { StreamNookBadge, MemberReveal, MEMBER_REVEAL_CARD_CLASS } from '../StreamNookBadge';
 import { Tooltip } from '../ui/Tooltip';
 import SpellcheckUnderlay from '../chat/SpellcheckUnderlay';
+import { ReplyContextCard } from '../chat/ReplyContextCard';
 import { useSpellcheck } from '../../hooks/useSpellcheck';
 import { useEmotePalette, type PaletteChannel } from '../../hooks/useEmotePalette';
 import { insertAtCaret } from '../../utils/chatInputWord';
 import { warmSpellcheck } from '../../utils/spellcheck';
+import { randomUuid } from '../../utils/randomUuid';
 import { AtmosphereBackground } from '../AtmosphereBackground';
 import { MajorCologneChrome } from '../MajorCologneChrome';
 import { MAJOR_COLOGNE_THEME_ID } from '../../services/cologneEvent';
@@ -48,7 +51,8 @@ import { parseEmojisSync, getAppleEmojiUrl } from '../../services/emojiService';
 import type { EmoteSet } from '../../services/emoteService';
 import { emoteWordMap, parseTextSegments, useTextEmotes, type EmoteWordMap } from '../../utils/emoteText';
 import { useOwnBadgeHidden } from '../../hooks/useOwnStreamNookBadge';
-import { formatWhen } from '../../utils/formatWhen';
+import { useT, type TranslateFn } from '../../i18n';
+import { useFormat, type AppFormatter } from '../../i18n/format';
 
 interface ModRoomPaneProps {
   channelId: string;
@@ -207,13 +211,13 @@ function renderSeg(seg: BodySeg, i: number): ReactNode {
   return <span key={i}>{seg.text}</span>;
 }
 
-function dayLabel(ts: number): string {
+function dayLabel(ts: number, t: TranslateFn, fmt: AppFormatter): string {
   const d = new Date(ts);
   const today = new Date();
-  if (d.toDateString() === today.toDateString()) return 'Today';
+  if (d.toDateString() === today.toDateString()) return t('mod-room-pane-today');
   const yesterday = new Date(today.getTime() - 86_400_000);
-  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
-  return formatWhen(d, [], { month: 'short', day: 'numeric' });
+  if (d.toDateString() === yesterday.toDateString()) return t('mod-room-pane-yesterday');
+  return fmt.date(d, { month: 'short', day: 'numeric' });
 }
 
 const HairlineDivider = ({ label, accent }: { label: string; accent?: boolean }) => (
@@ -266,6 +270,8 @@ const ModRoomMessageRow = ({
   onRetry?: () => void;
   onDiscard?: () => void;
 }) => {
+  const t = useT();
+  const fmt = useFormat();
   useSyncExternalStore(subscribeCosmeticsVersion, getCosmeticsVersion);
   // The StreamNook registry (badge / member status) and theme catalog load async;
   // re-render when they do, the same way ChatMessage does.
@@ -294,7 +300,7 @@ const ModRoomMessageRow = ({
   const bodyEmotes = useTextEmotes({ provider: 'twitch', channel: channelLogin }, bodyTexts, emotes);
   const words = bodyEmotes(body);
   const segments = useMemo(() => (locked ? [] : tokenizeBody(body, words, embedded)), [body, locked, words, embedded]);
-  const time = useMemo(() => formatWhen(new Date(m.ts), [], { hour: '2-digit', minute: '2-digit' }), [m.ts]);
+  const time = fmt.time(new Date(m.ts), { hour: '2-digit', minute: '2-digit' });
   const nameStyle: CSSProperties | undefined = paint
     ? computePaintStyle(paint, storeColor || undefined, paintShadowMode)
     : undefined;
@@ -328,11 +334,33 @@ const ModRoomMessageRow = ({
       ) : null}
       <div className={`relative z-10 ${pending && !sendFailed ? 'opacity-60' : ''}`}>
         {reply && (
-          <div className="mb-0.5 flex items-center gap-1 pl-1 text-[11px] text-textSecondary">
-            <CornerUpLeft size={11} className="shrink-0" />
-            <span className="shrink-0 font-semibold">{reply.login}</span>
-            <span className="truncate opacity-80">{reply.text}</span>
-          </div>
+          <Tooltip
+            side="top"
+            slot="card"
+            requirePointerMove
+            describe
+            content={
+              <span className="block max-w-[300px] whitespace-normal break-words px-0.5 py-0.5 text-left text-[12.5px] leading-[1.45]">
+                <span className="block text-[11.5px] font-semibold text-textSecondary">
+                  <bdi>{reply.login}</bdi>
+                </span>
+                <span className="mt-0.5 block text-textPrimary">
+                  <bdi>{reply.text}</bdi>
+                </span>
+              </span>
+            }
+          >
+            <div
+              className="sn-reply-quote relative"
+              style={{ paddingLeft: 27, fontSize: Math.round(fontSize * 0.85), lineHeight: 1.45, marginBottom: 1 }}
+            >
+              <span aria-hidden className="sn-elbow" />
+              <div className="sn-reply-quote-text flex min-w-0 items-baseline gap-[5px] overflow-hidden whitespace-nowrap">
+                <span className="shrink-0 font-semibold text-textSecondary">{reply.login}</span>
+                <span className="sn-reply-body min-w-0 text-textSecondary">{reply.text}</span>
+              </div>
+            </div>
+          </Tooltip>
         )}
         <span>
           <span className="mr-1.5 align-middle text-[10px] tabular-nums text-textSecondary">{time}</span>
@@ -363,22 +391,22 @@ const ModRoomMessageRow = ({
           )}
           {locked ? (
             <span className="align-middle italic text-textSecondary">
-              {locked === 'failed' ? 'Unable to decrypt' : 'decrypting...'}
+              {locked === 'failed' ? t('mod-room-pane-decrypt-failed') : t('mod-room-pane-decrypting')}
             </span>
           ) : (
             <span className="align-middle text-textPrimary break-words">
               {segments.map(renderSeg)}
               {m.editedAt ? (
-                <span className="ml-1 align-middle text-[10px] text-textSecondary">(edited)</span>
+                <span className="ml-1 align-middle text-[10px] text-textSecondary">{t('mod-room-pane-edited')}</span>
               ) : null}
               {sendFailed && (
                 <span className="ml-1.5 inline-flex items-center gap-1.5 align-middle text-[10px]">
-                  <span className="font-semibold text-red-400">Failed</span>
+                  <span className="font-semibold text-red-400">{t('mod-room-pane-failed')}</span>
                   <button onClick={onRetry} className="text-textSecondary underline underline-offset-2 transition-colors hover:text-textPrimary">
-                    Retry
+                    {t('common-retry')}
                   </button>
                   <button onClick={onDiscard} className="text-textSecondary underline underline-offset-2 transition-colors hover:text-textPrimary">
-                    Discard
+                    {t('mod-room-pane-discard')}
                   </button>
                 </span>
               )}
@@ -398,7 +426,7 @@ const ModRoomMessageRow = ({
         >
           <button
             onClick={onReply}
-            aria-label="Reply"
+            aria-label={t('mod-room-pane-reply')}
             className="grid h-6 w-6 place-items-center rounded text-textSecondary transition-colors hover:text-accent"
           >
             <CornerUpLeft size={13} />
@@ -406,7 +434,7 @@ const ModRoomMessageRow = ({
           {canEdit && (
             <button
               onClick={onEdit}
-              aria-label="Edit"
+              aria-label={t('common-edit')}
               className="grid h-6 w-6 place-items-center rounded text-textSecondary transition-colors hover:text-accent"
             >
               <Pencil size={13} />
@@ -420,6 +448,8 @@ const ModRoomMessageRow = ({
 
 
 const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClick }: ModRoomPaneProps) => {
+  const t = useT();
+  const fmt = useFormat();
   const session = useModRoomStore((s) => s.sessions[channelId]);
   const draft = useModRoomStore((s) => s.drafts[channelId] ?? '');
   const storeSetDraft = useModRoomStore((s) => s.setDraft);
@@ -516,8 +546,8 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
   const typingActive = Object.keys(typingUsers).length > 0;
   useEffect(() => {
     if (!typingActive) return;
-    const t = setInterval(() => setTypingTick((v) => v + 1), 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setTypingTick((v) => v + 1), 1000);
+    return () => clearInterval(timer);
   }, [typingActive]);
 
   const handleListScroll = useCallback(() => {
@@ -593,7 +623,7 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
       // the key is missing, so this is just defense in depth.
       if (!key) return false;
       const clipped = text.slice(0, MAX_DRAFT); // insertEmote bypasses the textarea maxLength
-      const nonce = crypto.randomUUID();
+      const nonce = randomUuid();
       const refs = await collectEmoteRefs(clipped, channelLogin, emotes);
       const token = await encryptPayload(clipped, attachment, reply ?? undefined, nonce, refs);
       if (!token) return false;
@@ -790,11 +820,11 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
     return (
       <CenterNote
         icon={<ShieldCheck size={28} className="text-accent" />}
-        title="Connect mod rooms"
-        body="Grant one-time access to the channels you moderate to join their private mod room."
+        title={t('mod-room-pane-connect-title')}
+        body={t('mod-room-pane-connect-body')}
         action={
           <MinimalButton onClick={handleConnectConsent} disabled={connecting}>
-            {connecting ? 'Opening browser...' : 'Connect'}
+            {connecting ? t('mod-room-pane-opening-browser') : t('common-connect')}
           </MinimalButton>
         }
       />
@@ -805,8 +835,8 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
     return (
       <CenterNote
         icon={<ShieldCheck size={28} className="text-[#f0c674]" />}
-        title="Supporter feature"
-        body="Mod rooms are available to StreamNook supporters and subscribers."
+        title={t('mod-room-pane-supporter-title')}
+        body={t('mod-room-pane-supporter-body')}
         action={
           <MinimalButton
             onClick={() =>
@@ -815,7 +845,7 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
               )
             }
           >
-            Become a supporter
+            {t('mod-room-pane-become-supporter')}
           </MinimalButton>
         }
       />
@@ -826,8 +856,8 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
     return (
       <CenterNote
         icon={<ShieldCheck size={28} className="text-textSecondary" />}
-        title="No mod room here"
-        body="You don't moderate this channel, so there's no room to join."
+        title={t('mod-room-pane-none-title')}
+        body={t('mod-room-pane-none-body')}
       />
     );
   }
@@ -836,17 +866,17 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
     return (
       <CenterNote
         icon={<ShieldCheck size={28} className="text-textSecondary" />}
-        title="Couldn't reach the mod room"
-        body="Something went wrong connecting. Try again in a moment."
-        action={<MinimalButton onClick={() => retryRoom(channelId)}>Retry</MinimalButton>}
+        title={t('mod-room-pane-error-title')}
+        body={t('mod-room-pane-error-body')}
+        action={<MinimalButton onClick={() => retryRoom(channelId)}>{t('common-retry')}</MinimalButton>}
       />
     );
   }
 
   const now = Date.now();
   const typingLogins = Object.values(typingUsers)
-    .filter((t) => now - t.at < TYPING_TTL_MS)
-    .map((t) => t.login)
+    .filter((entry) => now - entry.at < TYPING_TTL_MS)
+    .map((entry) => entry.login)
     .filter(Boolean);
 
   let dividerShown = false;
@@ -858,7 +888,7 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
           {messages.length === 0 ? (
             <div className="flex h-full items-center justify-center px-6">
               {state === 'connected' && hasLoaded && (
-                <p className="text-center text-sm text-textSecondary">No messages yet. Say hello to your mod team.</p>
+                <p className="text-center text-sm text-textSecondary">{t('mod-room-pane-empty')}</p>
               )}
             </div>
           ) : (
@@ -874,8 +904,8 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
               const canEdit = !!myUserId && m.userId === myUserId && !locked && !pend;
               return (
                 <Fragment key={m.id}>
-                  {dayChanged && <HairlineDivider label={dayLabel(m.ts)} />}
-                  {showNew && <HairlineDivider label="New" accent />}
+                  {dayChanged && <HairlineDivider label={dayLabel(m.ts, t, fmt)} />}
+                  {showNew && <HairlineDivider label={t('mod-room-pane-new')} accent />}
                   <ModRoomMessageRow
                     m={m}
                     body={text}
@@ -916,15 +946,15 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
             className="absolute bottom-2 right-3 z-20 rounded-full px-2.5 py-1 text-[11px] font-medium text-textPrimary transition-colors hover:text-accent"
             style={{ background: 'color-mix(in srgb, rgb(24 24 26) calc(92% + (1 - var(--glass-strength, 1)) * 8%), transparent)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.08)' }}
           >
-            Jump to latest
+            {t('mod-room-pane-jump-to-latest')}
           </button>
         )}
       </div>
 
       <div className="h-4 px-3 text-[11px] text-textSecondary">
-        {typingLogins.length === 1 && `${typingLogins[0]} is typing...`}
-        {typingLogins.length === 2 && `${typingLogins[0]} and ${typingLogins[1]} are typing...`}
-        {typingLogins.length > 2 && 'Several people are typing...'}
+        {typingLogins.length === 1 && t('mod-room-pane-typing-one', { name: typingLogins[0] })}
+        {typingLogins.length === 2 && t('mod-room-pane-typing-two', { first: typingLogins[0], second: typingLogins[1] })}
+        {typingLogins.length > 2 && t('mod-room-pane-typing-several')}
       </div>
 
       <div className="relative flex-shrink-0 border-t border-borderSubtle p-2" style={{ backgroundColor: 'rgba(12, 12, 13, 0.9)' }}>
@@ -949,6 +979,7 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
           // A GIF posts straight to the channel's public chat, which is not
           // where a mod-room message goes.
           gifs={false}
+          chestActions={false}
         />
         {mentionOpen && (
           <div
@@ -967,40 +998,25 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
             ))}
           </div>
         )}
-        {(replyingTo || editing) && (
+        {replyingTo && !editing && (
+          <ReplyContextCard username={replyingTo.login} row={null} quote={replyingTo.text} onCancel={cancelComposer} />
+        )}
+        {editing && (
           // The composer strips' glaze; editing lights it in the warning color.
           <div
             className={COMPOSER_STRIP}
-            style={
-              editing
-                ? ({ ...COMPOSER_STRIP_STYLE, '--color-accent': 'var(--color-warning)' } as CSSProperties)
-                : COMPOSER_STRIP_STYLE
-            }
+            style={{ ...COMPOSER_STRIP_STYLE, '--color-accent': 'var(--color-warning)' } as CSSProperties}
           >
-            {editing ? (
-              <PencilSimple size={16} weight="bold" aria-hidden className="shrink-0 text-warning" />
-            ) : (
-              <ArrowBendUpLeft size={16} weight="bold" aria-hidden className="shrink-0 text-accent" />
-            )}
+            <PencilSimple size={16} weight="bold" aria-hidden className="shrink-0 text-warning" />
             <div className="min-w-0 flex-1">
               <div className="truncate text-[12.5px] leading-[18px]">
-                {editing ? (
-                  <span className="font-semibold text-warning">Editing message</span>
-                ) : (
-                  <>
-                    <span className="text-textSecondary">Replying to </span>
-                    <span className="font-bold text-accent">{replyingTo!.login}</span>
-                  </>
-                )}
+                <span className="font-semibold text-warning">{t('mod-room-pane-editing')}</span>
               </div>
-              {replyingTo?.text && (
-                <div className="mt-0.5 truncate text-[12px] leading-[18px] text-textSecondary">{replyingTo.text}</div>
-              )}
             </div>
             <button
               type="button"
               onClick={cancelComposer}
-              aria-label="Cancel"
+              aria-label={t('common-cancel')}
               className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-textSecondary transition-colors hover:bg-white/[0.08] hover:text-textPrimary"
             >
               <PhX size={13} weight="bold" />
@@ -1012,7 +1028,7 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={state !== 'connected' || !key || uploading}
-            aria-label="Attach image"
+            aria-label={t('mod-room-pane-attach-image')}
             className="grid h-[34px] w-[34px] place-items-center rounded text-textSecondary transition-colors hover:bg-surface-hover hover:text-accent disabled:opacity-40"
           >
             <Paperclip size={16} />
@@ -1022,7 +1038,7 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
             onClick={() => setShowEmotes((v) => !v)}
             onMouseLeave={smiley.cycleEmoteSmiley}
             disabled={state !== 'connected' || !key}
-            aria-label="Emotes"
+            aria-label={t('mod-room-pane-emotes')}
             className="group grid h-[34px] w-[34px] place-items-center rounded transition-colors hover:bg-surface-hover disabled:opacity-40"
           >
             {showEmotes ? (
@@ -1054,27 +1070,31 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
               }
             }}
             rows={1}
-            placeholder={state !== 'connected' ? 'Connecting...' : key ? 'Encrypted message' : 'Securing room...'}
+            placeholder={
+              state !== 'connected'
+                ? t('mod-room-pane-placeholder-connecting')
+                : key
+                  ? t('mod-room-pane-placeholder-encrypted')
+                  : t('mod-room-pane-placeholder-securing')
+            }
             disabled={state !== 'connected' || !key}
-            className="glass-input max-h-28 min-h-[34px] w-full resize-none px-3 py-2 text-sm placeholder-textSecondary"
+            className="glass-input sn-composer-input max-h-28 min-h-[36px] w-full resize-none px-3 pb-[7px] pt-[9px] text-sm leading-[1.4]"
           />
           {spellRanges.length > 0 && (
             <SpellcheckUnderlay
               innerRef={spellUnderlayRef}
               text={draft}
               ranges={spellRanges}
-              className="px-3 py-2 text-sm"
+              className="px-3 pb-[7px] pt-[9px] text-sm leading-[1.4]"
             />
           )}
           </div>
-          <button
+          <ComposerSendButton
             onClick={() => void handleSend()}
             disabled={state !== 'connected' || !key || !draft.trim()}
-            aria-label="Send"
-            className="glass-button flex h-9 w-9 flex-shrink-0 items-center justify-center self-center rounded text-white transition-all duration-300 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <PaperPlaneTilt size={20} weight="bold" aria-hidden />
-          </button>
+            ready={state === 'connected' && !!key && !!draft.trim()}
+            aria-label={t('mod-room-pane-send')}
+          />
         </div>
       </div>
     </div>
@@ -1093,6 +1113,7 @@ function sniffImageType(b: Uint8Array): string {
 // decrypts it with the room key into a blob URL. Legacy plaintext images render
 // as-is. The bytes never sit decrypted anywhere but this client. Click to expand.
 const AttachmentImage = ({ url, roomKey }: { url: string; roomKey: CryptoKey | null }) => {
+  const t = useT();
   const [src, setSrc] = useState<string | null>(null);
   // Keyed by url so a re-run for a new url resets failure without a sync setState.
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -1131,13 +1152,13 @@ const AttachmentImage = ({ url, roomKey }: { url: string; roomKey: CryptoKey | n
       if (blobUrl) URL.revokeObjectURL(blobUrl);
     };
   }, [url, roomKey]);
-  if (failed) return <p className="text-[11px] italic text-textSecondary">Attachment unavailable</p>;
+  if (failed) return <p className="text-[11px] italic text-textSecondary">{t('mod-room-pane-attachment-unavailable')}</p>;
   if (!src) return <div className="h-24 w-40 animate-pulse rounded-md bg-white/5" />;
   return (
     <>
       <img
         src={src}
-        alt="attachment"
+        alt={t('mod-room-pane-attachment-alt')}
         onClick={() => setExpanded(true)}
         className="max-h-48 max-w-[85%] cursor-zoom-in rounded-md object-contain"
       />
@@ -1146,7 +1167,7 @@ const AttachmentImage = ({ url, roomKey }: { url: string; roomKey: CryptoKey | n
           className="fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center bg-black/80"
           onClick={() => setExpanded(false)}
         >
-          <img src={src} alt="attachment" className="max-h-[90vh] max-w-[90vw] rounded-md object-contain" />
+          <img src={src} alt={t('mod-room-pane-attachment-alt')} className="max-h-[90vh] max-w-[90vw] rounded-md object-contain" />
         </div>
       )}
     </>

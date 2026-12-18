@@ -16,8 +16,10 @@
 //! offers the treatments the viewer can switch to.
 
 use crate::models::chat_layout::{ChatMessage, MessageSegment};
+use crate::services::i18n::{t, t_args};
 use serde::Serialize;
 use serde_json::Value;
+use sn_i18n::FluentValue;
 use std::collections::HashMap;
 use std::sync::{OnceLock, RwLock};
 
@@ -91,13 +93,13 @@ pub fn merge(prev: Option<Seen>, event: &Value) -> Seen {
 pub struct LowTrustAction {
     pub id: &'static str,
     /// "Monitor", "Restrict", "Clear".
-    pub label: &'static str,
+    pub label: String,
     /// What `update_suspicious_user_status` takes as `status`.
     pub status: &'static str,
     /// For screen readers and tooltips.
-    pub spoken: &'static str,
+    pub spoken: String,
     /// What the card says once Twitch took it.
-    pub done: &'static str,
+    pub done: String,
 }
 
 /// The card's low-trust line and buttons.
@@ -111,50 +113,59 @@ pub struct LowTrust {
     pub actions: Vec<LowTrustAction>,
 }
 
-const MONITOR: LowTrustAction = LowTrustAction {
-    id: "monitor",
-    label: "Monitor",
-    status: "ACTIVE_MONITORING",
-    spoken: "Monitor: their messages show a low-trust mark to moderators",
-    done: "Now monitored",
-};
-const RESTRICT: LowTrustAction = LowTrustAction {
-    id: "restrict",
-    label: "Restrict",
-    status: "RESTRICTED",
-    spoken: "Restrict: only moderators see their messages",
-    done: "Now restricted",
-};
-const CLEAR: LowTrustAction = LowTrustAction {
-    id: "clear",
-    label: "Clear",
-    status: "NO_TREATMENT",
-    spoken: "Clear: treat them as any other chatter",
-    done: "No longer monitored or restricted",
-};
+fn monitor_action() -> LowTrustAction {
+    LowTrustAction {
+        id: "monitor",
+        label: t("rs-suspicious-users-monitor"),
+        status: "ACTIVE_MONITORING",
+        spoken: t("rs-suspicious-users-monitor-spoken"),
+        done: t("rs-suspicious-users-monitor-done"),
+    }
+}
+
+fn restrict_action() -> LowTrustAction {
+    LowTrustAction {
+        id: "restrict",
+        label: t("rs-suspicious-users-restrict"),
+        status: "RESTRICTED",
+        spoken: t("rs-suspicious-users-restrict-spoken"),
+        done: t("rs-suspicious-users-restrict-done"),
+    }
+}
+
+fn clear_action() -> LowTrustAction {
+    LowTrustAction {
+        id: "clear",
+        label: t("rs-suspicious-users-clear"),
+        status: "NO_TREATMENT",
+        spoken: t("rs-suspicious-users-clear-spoken"),
+        done: t("rs-suspicious-users-clear-done"),
+    }
+}
 
 /// The reasons Twitch gave, in words. Pure, for tests.
 pub fn reason_words(seen: &Seen) -> Vec<String> {
     let mut out = Vec::new();
     match seen.evaluation.as_deref() {
-        Some("likely") => out.push("Likely ban evader".to_string()),
-        Some("possible") => out.push("Possible ban evader".to_string()),
-        _ if seen.types.contains(&"ban_evader") => out.push("Flagged as a ban evader".to_string()),
+        Some("likely") => out.push(t("rs-suspicious-users-likely-ban-evader")),
+        Some("possible") => out.push(t("rs-suspicious-users-possible-ban-evader")),
+        _ if seen.types.contains(&"ban_evader") => out.push(t("rs-suspicious-users-flagged-ban-evader")),
         _ => {}
     }
     let shared = seen.shared_ban_channel_ids.len();
-    if shared == 1 {
-        out.push("Banned in 1 other channel".to_string());
-    } else if shared > 1 {
-        out.push(format!("Banned in {shared} other channels"));
+    if shared > 0 {
+        out.push(t_args(
+            "rs-suspicious-users-banned-other-channels",
+            &[("count", FluentValue::from(shared as i64))],
+        ));
     } else if seen.types.contains(&"banned_in_shared_channel") {
-        out.push("Banned in a channel that shares bans with this one".to_string());
+        out.push(t("rs-suspicious-users-banned-shared-channel"));
     }
     if seen.types.contains(&"suspicious") {
-        out.push("Flagged as suspicious by Twitch".to_string());
+        out.push(t("rs-suspicious-users-flagged-suspicious"));
     }
     if seen.types.contains(&"manually_added") {
-        out.push("Added by a moderator".to_string());
+        out.push(t("rs-suspicious-users-manually-added"));
     }
     out
 }
@@ -165,17 +176,17 @@ pub fn view_of(seen: Option<&Seen>) -> LowTrust {
     let status = seen.and_then(|s| s.status);
     let mut words: Vec<String> = Vec::new();
     match status {
-        Some("restricted") => words.push("Restricted".into()),
-        Some("monitored") => words.push("Monitored".into()),
+        Some("restricted") => words.push(t("rs-suspicious-users-status-restricted")),
+        Some("monitored") => words.push(t("rs-suspicious-users-status-monitored")),
         _ => {}
     }
     if let Some(seen) = seen {
         words.extend(reason_words(seen));
     }
     let actions = match status {
-        Some("restricted") => vec![MONITOR, CLEAR],
-        Some("monitored") => vec![RESTRICT, CLEAR],
-        _ => vec![MONITOR, RESTRICT],
+        Some("restricted") => vec![monitor_action(), clear_action()],
+        Some("monitored") => vec![restrict_action(), clear_action()],
+        _ => vec![monitor_action(), restrict_action()],
     };
     LowTrust {
         status: status.unwrap_or("none"),
@@ -408,7 +419,7 @@ mod tests {
         let monitored = Seen { status: Some("monitored"), ..Seen::default() };
         let m = view_of(Some(&monitored));
         assert_eq!(m.line.as_deref(), Some("Monitored"));
-        assert_eq!(m.actions.iter().map(|a| a.label).collect::<Vec<_>>(), ["Restrict", "Clear"]);
+        assert_eq!(m.actions.iter().map(|a| a.label.as_str()).collect::<Vec<_>>(), ["Restrict", "Clear"]);
 
         let lifted = Seen {
             status: None,

@@ -40,6 +40,7 @@ vi.mock('framer-motion', () => ({
 
 vi.mock('../../utils/platform', () => ({
   IS_MOBILE: false,
+  IS_MAC: false,
   IMG_DECODING: 'async',
 }));
 
@@ -272,7 +273,7 @@ describe('EmotePickerPanel live externalQuery search', () => {
       favTab.click();
     });
     await flush(10);
-    expect(host.textContent).toContain('No emotes found for "peep"');
+    expect(host.textContent).toContain('No emotes found for “peep”');
 
     await act(async () => {
       root.render(

@@ -117,7 +117,7 @@ pub async fn claim(
     // Recorded so a later report of this chest is not offered again.
     take(claim_id);
     if !IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner()).insert(claim_id.to_string()) {
-        return Err("this chest is already being claimed".into());
+        return Err(crate::services::i18n::t("rs-watched-chest-already-claiming"));
     }
     let state = app.state::<AppState>();
     let result = {

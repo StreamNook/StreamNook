@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use super::claims::{self, Element, KeyMode};
 use crate::models::automations::{BadgeLeg, BadgeLink, LinkFallback, LinkPreset};
 use crate::services::badge_polling_service::BadgeNotification;
+use crate::services::i18n::t;
 use crate::services::slash_dispatch::expand_with;
 
 /// Characters of a badge's description `{badge.about}` carries.
@@ -63,6 +64,11 @@ pub const GALLERY_TOO_OLD: &str = "Skipped: badge list too old";
 pub const NOT_A_LINK: &str = "This isn't a link";
 pub const HTTPS_ONLY: &str = "Links must start with https://";
 pub const LOCAL_LINK: &str = "Links can't point at an IP address or a private network";
+
+/// Localized activity words when the gallery could not be refreshed.
+pub fn gallery_too_old_words() -> String {
+    t("rs-badges-gallery-too-old")
+}
 
 /// Which moment of a badge a sighting is: announced, or its earn window open.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -649,10 +655,10 @@ pub fn fallback_link(link: &BadgeLink, badge: &BadgeInfo) -> Option<String> {
 
 /// Whether a link may be checked and posted: https only, a named host with a
 /// dot, never an IP address, localhost or a local-network name.
-pub fn check_url(text: &str) -> Result<(), &'static str> {
-    let url = url::Url::parse(text.trim()).map_err(|_| NOT_A_LINK)?;
+pub fn check_url(text: &str) -> Result<(), String> {
+    let url = url::Url::parse(text.trim()).map_err(|_| t("rs-badges-not-a-link"))?;
     if url.scheme() != "https" {
-        return Err(HTTPS_ONLY);
+        return Err(t("rs-badges-https-only"));
     }
     match url.host() {
         Some(url::Host::Domain(host)) => {
@@ -665,13 +671,13 @@ pub fn check_url(text: &str) -> Result<(), &'static str> {
                 || host.ends_with(".home.arpa")
                 || !host.contains('.');
             if local {
-                Err(LOCAL_LINK)
+                Err(t("rs-badges-local-link"))
             } else {
                 Ok(())
             }
         }
-        Some(_) => Err(LOCAL_LINK),
-        None => Err(NOT_A_LINK),
+        Some(_) => Err(t("rs-badges-local-link")),
+        None => Err(t("rs-badges-not-a-link")),
     }
 }
 
@@ -700,7 +706,7 @@ pub struct LinkWait {
 }
 
 impl LinkWait {
-    pub fn start(url: String, now_ms: i64) -> Result<LinkWait, &'static str> {
+    pub fn start(url: String, now_ms: i64) -> Result<LinkWait, String> {
         check_url(&url)?;
         Ok(LinkWait { url, started_ms: now_ms })
     }
@@ -1113,7 +1119,7 @@ mod tests {
         }
         assert_eq!(at, LINK_WAIT_MS);
         // Only https links to named public hosts are ever checked.
-        assert_eq!(LinkWait::start("http://streamnook.app/badge/x".into(), 0), Err(HTTPS_ONLY));
+        assert_eq!(LinkWait::start("http://streamnook.app/badge/x".into(), 0), Err(HTTPS_ONLY.to_string()));
         for local in [
             "https://localhost/x",
             "https://printer.local/x",
@@ -1124,9 +1130,9 @@ mod tests {
             "https://[::1]/x",
             "https://0x7f.1/x",
         ] {
-            assert_eq!(check_url(local), Err(LOCAL_LINK), "{local}");
+            assert_eq!(check_url(local), Err(LOCAL_LINK.to_string()), "{local}");
         }
-        assert_eq!(check_url("not a link"), Err(NOT_A_LINK));
+        assert_eq!(check_url("not a link"), Err(NOT_A_LINK.to_string()));
         assert_eq!(check_url("https://www.streamdatabase.com/twitch/global-badges/x/1"), Ok(()));
     }
 

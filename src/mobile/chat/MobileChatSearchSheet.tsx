@@ -9,7 +9,8 @@ import { useChatTabsStore } from './chatTabsStore';
 import { requestSearchJump } from '../../stores/chatSearchJumpStore';
 import type { ProviderId } from '../../types/providers';
 import { Logger } from '../../utils/logger';
-import { formatWhen } from '../../utils/formatWhen';
+import { t as translate, useT } from '../../i18n';
+import { useFormat, type AppFormatter } from '../../i18n/format';
 
 interface Props {
   open: boolean;
@@ -25,14 +26,9 @@ const DEBOUNCE_MS = 120;
 const F_DELETED = 1 << 15;
 const HAS_IN_PREDICATE = /(?:^|\s)!?in:/i;
 
-const SCOPE_SEGMENTS: Segment<SearchScope>[] = [
-  { value: 'this', label: 'This chat' },
-  { value: 'all', label: 'All open chats' },
-];
-
-function formatTime(ts: number): string {
+function formatTime(ts: number, fmt: AppFormatter): string {
   if (!ts) return '';
-  return formatWhen(new Date(ts), [], { hour: 'numeric', minute: '2-digit' });
+  return fmt.time(ts, { hour: 'numeric', minute: '2-digit' });
 }
 
 function providerFromKey(key: string): ProviderId {
@@ -48,18 +44,24 @@ export const MobileChatSearchSheet: React.FC<Props> = ({
   sliceKey,
   channelLabel,
 }) => {
+  const t = useT();
+  const fmt = useFormat();
   const tabs = useChatTabsStore((s) => s.tabs);
-  const [scope, setScope] = useState<SearchScope>(sliceKey ? 'this' : 'all');
+  const scopeSegments: Segment<SearchScope>[] = [
+    { value: 'this', label: t('m-mobile-chat-search-sheet-scope-this') },
+    { value: 'all', label: t('m-mobile-chat-search-sheet-scope-all') },
+  ];
+  const [scope,setScope] = useState<SearchScope>(sliceKey ? 'this' : 'all');
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<ChatSearchHit[]>([]);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const seqRef = useRef(0);
 
-  const openTabKeys = useMemo(() => tabs.map((t) => t.channel), [tabs]);
+  const openTabKeys = useMemo(() => tabs.map((tab) => tab.channel), [tabs]);
   const tabByKey = useMemo(() => {
     const map = new Map<string, (typeof tabs)[number]>();
-    for (const t of tabs) map.set(t.channel.toLowerCase(), t);
+    for (const tab of tabs) map.set(tab.channel.toLowerCase(), tab);
     return map;
   }, [tabs]);
 
@@ -91,7 +93,7 @@ export const MobileChatSearchSheet: React.FC<Props> = ({
       } catch (e) {
         if (seqRef.current !== mySeq) return;
         setHits([]);
-        setError(typeof e === 'string' ? e : 'Search failed');
+        setError(typeof e === 'string' ? e : translate('m-mobile-chat-search-sheet-failed'));
         Logger.warn('[MobileChatSearch] search_chat failed:', e);
       }
     }, DEBOUNCE_MS);
@@ -119,7 +121,11 @@ export const MobileChatSearchSheet: React.FC<Props> = ({
     <MobileSheet
       open={open}
       onClose={onClose}
-      title={effectiveScope === 'this' && channelLabel ? `Search · ${channelLabel}` : 'Search chat'}
+      title={
+        effectiveScope === 'this' && channelLabel
+          ? t('m-mobile-chat-search-sheet-title-channel', { channel: channelLabel })
+          : t('m-mobile-chat-search-sheet-title')
+      }
       maxHeightFraction={0.84}
       fill
       flush
@@ -128,8 +134,8 @@ export const MobileChatSearchSheet: React.FC<Props> = ({
         <div className="shrink-0 space-y-2.5 border-b border-borderSubtle px-4 pb-3 pt-1">
           {sliceKey && tabs.length > 1 && (
             <SegmentedControl
-              label="Search scope"
-              segments={SCOPE_SEGMENTS}
+              label={t('m-mobile-chat-search-sheet-scope')}
+              segments={scopeSegments}
               value={effectiveScope}
               onChange={setScope}
               fill
@@ -143,12 +149,12 @@ export const MobileChatSearchSheet: React.FC<Props> = ({
               onChange={(e) => setQuery(e.target.value)}
               placeholder={
                 effectiveScope === 'this'
-                  ? 'Search messages (from:, is:sub, badge:, !)'
-                  : 'Search all open chats (in:, from:, is:sub)'
+                  ? t('m-mobile-chat-search-sheet-placeholder-this')
+                  : t('m-mobile-chat-search-sheet-placeholder-all')
               }
               className="min-w-0 flex-1 bg-transparent text-[15px] text-textPrimary outline-none placeholder:text-textMuted"
               spellCheck={false}
-              aria-label="Search chat messages"
+              aria-label={t('m-mobile-chat-search-sheet-input')}
             />
             {query.length > 0 && (
               <button
@@ -159,7 +165,7 @@ export const MobileChatSearchSheet: React.FC<Props> = ({
                   setError(null);
                   inputRef.current?.focus();
                 }}
-                aria-label="Clear search query"
+                aria-label={t('m-mobile-chat-search-sheet-clear')}
                 className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-textSecondary active:opacity-70"
               >
                 <X size={13} weight="bold" aria-hidden />
@@ -171,17 +177,17 @@ export const MobileChatSearchSheet: React.FC<Props> = ({
         <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1.5">
           {openTabKeys.length === 0 ? (
             <div className="px-4 py-8 text-center text-[13px] text-textSecondary">
-              No open chats to search.
+              {t('m-mobile-chat-search-sheet-no-chats')}
             </div>
           ) : visibleError ? (
             <div className="px-4 py-4 text-[13px] text-error">{visibleError}</div>
           ) : trimmed && visibleHits.length === 0 ? (
             <div className="px-4 py-8 text-center text-[13px] text-textSecondary">
-              Nothing in recent history matches.
+              {t('m-mobile-chat-search-sheet-no-match')}
             </div>
           ) : !trimmed ? (
             <div className="px-4 py-6 text-center text-[13px] text-textMuted">
-              Type a word or a name, or narrow it with from:user or is:sub.
+              {t('m-mobile-chat-search-sheet-hint')}
             </div>
           ) : (
             <ul className="space-y-1" role="listbox">
@@ -199,7 +205,7 @@ export const MobileChatSearchSheet: React.FC<Props> = ({
                       }`}
                     >
                       <div className="flex items-center gap-1.5 text-[11px] text-textMuted">
-                        <span className="font-mono tabular-nums">{formatTime(hit.ts_ms)}</span>
+                        <span className="font-mono tabular-nums">{formatTime(hit.ts_ms, fmt)}</span>
                         {effectiveScope === 'all' && (
                           <span className="inline-flex items-center gap-1 rounded-full border border-borderSubtle bg-textPrimary/[0.05] px-1.5 py-0.5 text-[10px] font-medium text-textSecondary">
                             <ProviderLogo provider={provider} size={10} className="shrink-0" />

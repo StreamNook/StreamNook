@@ -12,7 +12,7 @@ vi.mock('../stores/chatConnectionStore', () => ({
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
 vi.mock('./audioBoost', () => ({
   AUDIO_GRAPH_SUPPORTED: true,
-  AUDIO_GRAPH_REFUSAL: '',
+  AUDIO_GRAPH_REFUSAL_KEY: 'audio-boost-macos-refusal',
   captureStreamSamples: () => Promise.resolve(new Int16Array(20000)),
 }));
 

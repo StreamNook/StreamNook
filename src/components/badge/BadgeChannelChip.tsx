@@ -3,6 +3,7 @@ import type { PlaceChannel } from '../../services/watchPlaces';
 import { Tooltip } from '../ui/Tooltip';
 import { DEFAULT_AVATAR } from '../multi-nook/channelSearch';
 import { SevenTvAvatar } from '../SevenTvAvatar';
+import { useT } from '../../i18n';
 
 /** Inline clickable chip for a channel named in badge earn text (e.g.
  *  "/studbudz"): the avatar and display name Rust resolved, a live dot, and a
@@ -17,12 +18,13 @@ export const BadgeChannelChip = ({
   place?: PlaceChannel;
   onWatch: (login: string, streamInfo?: TwitchStream) => void;
 }) => {
+  const t = useT();
   if (!place) {
     return <span className="text-textSecondary">/{login}</span>;
   }
 
   return (
-    <Tooltip content={`Watch ${place.display_name}`}>
+    <Tooltip content={t('badge-channel-chip-watch', { name: place.display_name })}>
       <button
         type="button"
         onClick={() => onWatch(place.login, place.live ?? undefined)}
@@ -41,7 +43,7 @@ export const BadgeChannelChip = ({
           className="w-[18px] h-[18px] rounded-full object-cover"
         />
         <span className="text-[13px] font-medium text-textPrimary leading-none">{place.display_name}</span>
-        {place.live && <span className="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0" aria-label="live" />}
+        {place.live && <span className="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0" aria-label={t('badge-channel-chip-live')} />}
       </button>
     </Tooltip>
   );

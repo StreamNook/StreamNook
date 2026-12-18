@@ -19,7 +19,10 @@ export type MirroredNoticeKind =
   | 'gift_sub'
   | 'twitch_reward'
   | 'membership_gift'
-  | 'mention';
+  | 'mention'
+  | 'legendary_chests'
+  | 'emote_drop'
+  | 'badge_ending_soon';
 
 /** To the main window: a notification's action is waiting in `take_notice_action`. */
 export const NOTICE_ACTION_PENDING_EVENT = 'notice-action-pending';
@@ -32,14 +35,16 @@ export type NoticeAction =
   | { type: 'watch'; channel: string }
   | { type: 'whisper'; userId: string; login: string; name: string; avatar: string | null }
   | { type: 'drops' }
-  | { type: 'badges' }
+  | { type: 'badges'; tab?: string | null; badgeKey?: string | null }
   | { type: 'changelog'; version: string | null }
   /** Open this channel with its rewards showing. */
   | { type: 'rewards'; channel: string }
   /** Open Settings on this tab. */
   | { type: 'settings'; tab: string }
   /** Open this mention: `channel` is its room key (a `startStream` key). */
-  | { type: 'mention'; id: string; channel: string };
+  | { type: 'mention'; id: string; channel: string }
+  /** Open the Emote Collection in the focused Twitch chat, else open `channel`'s chat (a Twitch login). */
+  | { type: 'legendary'; channel: string | null };
 
 /** Where a reply typed into a Windows notification goes (`NoticeReply`). */
 export type NoticeReply =

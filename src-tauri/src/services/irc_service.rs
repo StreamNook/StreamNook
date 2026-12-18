@@ -12,6 +12,7 @@ use crate::services::link_detect;
 use crate::services::emote_service::{Emote, EmoteService, EmoteSet};
 use crate::services::twitch_service::{TokenError, TwitchService};
 use crate::services::user_message_history_service::UserMessageHistoryService;
+use crate::services::i18n::t;
 use crate::services::irc_transport::{self, IrcTransport, IrcWriter};
 use crate::services::own_line_slot;
 use anyhow::Result;
@@ -243,6 +244,7 @@ static JOIN_TRACKER: OnceLock<Mutex<JoinTracker>> = OnceLock::new();
 static JOIN_PENDING_HINT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static IRC_JOINWATCH_ABORT: OnceLock<Mutex<Option<tokio::task::AbortHandle>>> = OnceLock::new();
 static LAST_JOIN_DROP_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static IRC_ANONYMOUS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 struct PendingJoin {
     deadline_ms: u64,
@@ -675,6 +677,22 @@ fn sign_in_ended(e: &anyhow::Error) -> bool {
     )
 }
 
+fn is_signed_out(e: &anyhow::Error) -> bool {
+    matches!(
+        e.chain().find_map(|c| c.downcast_ref::<TokenError>()),
+        Some(TokenError::NoToken)
+    )
+}
+
+fn anonymous_nick() -> String {
+    let suffix = 10_000 + (mono_ms() % 89_999);
+    format!("justinfan{}", suffix)
+}
+
+fn is_anonymous_nick(nick: &str) -> bool {
+    nick.to_ascii_lowercase().starts_with("justinfan")
+}
+
 // ":tmi.twitch.tv RECONNECT" as the command token. Strips a tag prefix
 // defensively; a PRIVMSG whose text contains the word can never match
 // because its command token is PRIVMSG.
@@ -1072,14 +1090,21 @@ pub(crate) async fn held_channel_emotes(key: &str) -> Option<EmoteSet> {
 }
 
 /// Puts the Twitch smilies of every held channel table in the signed-in
-/// account's own style, and rebuilds the parse table of each one that changed.
+/// account's own style, adds the Legendary Emotes it pulled this run, and
+/// rebuilds the parse table of each one that changed.
 pub(crate) async fn replace_own_smilies() {
     let mut map = get_channel_emotes().lock().await;
-    let Some(swap) = crate::services::twitch_smilies::own_swap() else {
+    let swap = crate::services::twitch_smilies::own_swap();
+    let legendary = crate::services::legendary_chests::owned_rows();
+    if swap.is_none() && legendary.is_empty() {
         return;
-    };
+    }
     for (key, set) in map.iter_mut() {
-        if crate::services::twitch_smilies::apply_swap(&mut set.twitch, &swap) {
+        let swapped = swap
+            .as_ref()
+            .is_some_and(|swap| crate::services::twitch_smilies::apply_swap(&mut set.twitch, swap));
+        let added = crate::services::twitch_smilies::wear_legendary(&mut set.twitch, &legendary);
+        if swapped || added {
             rebuild_parse_lookup(key, set);
         }
     }
@@ -1366,6 +1391,7 @@ struct ClearChat {
     target_user_id: Option<String>,
     target_user: Option<String>,
     ban_duration_secs: Option<u64>,
+    timestamp: Option<String>,
 }
 
 impl ClearChat {
@@ -1375,7 +1401,8 @@ impl ClearChat {
             "channel": self.channel,
             "target_user_id": self.target_user_id,
             "target_user": self.target_user,
-            "ban_duration": self.ban_duration_secs
+            "ban_duration": self.ban_duration_secs,
+            "timestamp": self.timestamp
         })
     }
 }
@@ -1405,6 +1432,7 @@ impl IrcService {
             target_user: line_trailing(line).map(|t| t.trim().to_string()).filter(|t| !t.is_empty()),
             // An unreadable length is no length (a ban), never a 0 s timeout.
             ban_duration_secs: Self::extract_tag_value(line, "ban-duration").and_then(|d| d.parse::<u64>().ok()),
+            timestamp: Self::extract_tag_value(line, "tmi-sent-ts"),
         }
     }
 
@@ -1723,6 +1751,16 @@ fn held_by(claims: &ChannelClaims, window: &str) -> bool {
 /// How many labels other than the engine hold `channel`.
 fn non_engine_holders(claims: &ChannelClaims, channel: &str) -> usize {
     claims.get(channel).map_or(0, |h| h.iter().filter(|w| *w != ENGINE_LABEL).count())
+}
+
+/// How many Twitch chats some window holds (the engine's rooms are read by nobody).
+fn window_rooms(claims: &ChannelClaims) -> usize {
+    claims.keys().filter(|channel| non_engine_holders(claims, channel) > 0).count()
+}
+
+/// Tells the Legendary Emotes push feed how many Twitch chats are open.
+fn publish_window_rooms(claims: &ChannelClaims) {
+    crate::services::hermes_user::note_twitch_chats(window_rooms(claims));
 }
 
 /// Whether a label other than `label` holds `channel`.
@@ -2290,7 +2328,11 @@ impl IrcService {
                 Self::ensure_local_ws_bridge().await?;
             }
             let existing_port = *get_ws_port().lock().await;
-            if irc_alive && ws_alive {
+            let was_anon = IRC_ANONYMOUS.load(std::sync::atomic::Ordering::Relaxed);
+            let token_state = TwitchService::get_token().await;
+            let auth_mode_changed = (was_anon && token_state.is_ok())
+                || (!was_anon && matches!(token_state, Err(ref e) if is_signed_out(e)));
+            if irc_alive && ws_alive && !auth_mode_changed {
                 if let Some(port) = existing_port {
                     let key = channel.to_lowercase();
                     // `join_channel` is claim-aware: it records this window in
@@ -2336,6 +2378,18 @@ impl IrcService {
             }
         }
 
+        let was_anon = IRC_ANONYMOUS.load(std::sync::atomic::Ordering::Relaxed);
+        let token_state = TwitchService::get_token().await;
+        let auth_mode_changed = (was_anon && token_state.is_ok())
+            || (!was_anon && matches!(token_state, Err(ref e) if is_signed_out(e)));
+        let (preserved_channels, preserved_consumers) = if auth_mode_changed {
+            let channels = get_current_channels().lock().await.clone();
+            let consumers = get_channel_consumers().lock().await.clone();
+            (channels, consumers)
+        } else {
+            (HashSet::new(), HashMap::new())
+        };
+
         // Stop any partially-alive remnants before fresh setup. When the WS
         // bridge is healthy (dead-IRC restart) or a non-Twitch provider is
         // using it, only clear the Twitch IRC remnants - a full stop() would
@@ -2358,10 +2412,13 @@ impl IrcService {
 
         // Store current channel (lowercased so set lookups match IRC frames,
         // which always carry lowercase channel names).
-        get_current_channels()
-            .lock()
-            .await
-            .insert(channel.to_lowercase());
+        {
+            let mut channels = get_current_channels().lock().await;
+            for ch in preserved_channels {
+                channels.insert(ch);
+            }
+            channels.insert(channel.to_lowercase());
+        }
 
         // Clear all per-channel caches on a fresh start. stop() also clears these,
         // but be defensive in case start() is called without a preceding stop().
@@ -2383,10 +2440,17 @@ impl IrcService {
             let mut consumers = get_channel_consumers().lock().await;
             consumers.clear();
             ensured_clear_all();
+            for (ch, wins) in preserved_consumers {
+                consumers.insert(ch, wins);
+            }
             if claim {
-                consumers.insert(channel.to_lowercase(), HashSet::from([window.to_string()]));
+                consumers
+                    .entry(channel.to_lowercase())
+                    .or_default()
+                    .insert(window.to_string());
                 crate::services::chat_recovery::note(channel, window, true);
             }
+            publish_window_rooms(&consumers);
         }
         // The fresh path joins through `run_irc_connection`, not `ensure_joined`,
         // so the warm-up's flag is set here; a real claim by a window is what
@@ -2398,39 +2462,57 @@ impl IrcService {
         }
         crate::services::account_automations::on_claims_reset();
 
-        // Fast fail for the caller; the supervisor re-fetches per attempt.
-        if TwitchService::get_token().await.is_err() {
-            return Err(anyhow::anyhow!(
-                "Not authenticated. Please log in to Twitch first."
-            ));
-        }
+        // Allow signed-out viewers to read Twitch chat anonymously via
+        // `PASS SCHMOOPIIE` / `NICK justinfan<digits>` when no token is stored.
+        let username = match TwitchService::get_token().await {
+            Ok(_) => {
+                let user_info = TwitchService::get_user_info().await?;
+                IRC_ANONYMOUS.store(false, std::sync::atomic::Ordering::Relaxed);
+                debug!("[IRC Chat] User: {} ({})", user_info.login, user_info.id);
 
-        // Get user info
-        let user_info = TwitchService::get_user_info().await?;
-
-        debug!("[IRC Chat] User: {} ({})", user_info.login, user_info.id);
-
-        *get_own_identity().lock().await = Some((user_info.login.clone(), user_info.id.clone()));
-        ChatRules::set_own_identity(&user_info.login, &user_info.id);
-        ChatRules::set_own_display_name(&user_info.display_name);
-        // SN-289: this account's Twitch blocks hide those people's rows, as on
-        // Twitch. Cleared first so a switched account never keeps the last one's
-        // list; a failed read leaves it empty (nobody hidden) and logs why.
-        crate::services::chat_rules::set_twitch_blocked(Vec::new());
-        let blocks_for = user_info.id.clone();
-        tokio::spawn(async move {
-            match TwitchService::get_blocked_user_ids().await {
-                Ok(ids) => {
-                    // Still the same account when the read lands.
-                    let same = TwitchService::get_user_info().await.map(|u| u.id == blocks_for).unwrap_or(false);
-                    if same {
-                        debug!("[IRC Chat] {} blocked users hidden", ids.len());
-                        crate::services::chat_rules::set_twitch_blocked(ids);
+                *get_own_identity().lock().await =
+                    Some((user_info.login.clone(), user_info.id.clone()));
+                ChatRules::set_own_identity(&user_info.login, &user_info.id);
+                ChatRules::set_own_display_name(&user_info.display_name);
+                // SN-289: this account's Twitch blocks hide those people's rows, as on
+                // Twitch. Cleared first so a switched account never keeps the last one's
+                // list; a failed read leaves it empty (nobody hidden) and logs why.
+                crate::services::chat_rules::set_twitch_blocked(Vec::new());
+                let blocks_for = user_info.id.clone();
+                tokio::spawn(async move {
+                    match TwitchService::get_blocked_user_ids().await {
+                        Ok(ids) => {
+                            // Still the same account when the read lands.
+                            let same = TwitchService::get_user_info()
+                                .await
+                                .map(|u| u.id == blocks_for)
+                                .unwrap_or(false);
+                            if same {
+                                debug!("[IRC Chat] {} blocked users hidden", ids.len());
+                                crate::services::chat_rules::set_twitch_blocked(ids);
+                            }
+                        }
+                        Err(e) => warn!("[IRC Chat] Could not read the Twitch block list: {}", e),
                     }
-                }
-                Err(e) => warn!("[IRC Chat] Could not read the Twitch block list: {}", e),
+                });
+                user_info.login
             }
-        });
+            Err(e) if is_signed_out(&e) => {
+                let anon = anonymous_nick();
+                IRC_ANONYMOUS.store(true, std::sync::atomic::Ordering::Relaxed);
+                *get_own_identity().lock().await = None;
+                ChatRules::set_own_identity("", "");
+                ChatRules::set_own_display_name("");
+                crate::services::chat_rules::set_twitch_blocked(Vec::new());
+                debug!("[IRC Chat] Starting anonymous read-only IRC session as {}", anon);
+                anon
+            }
+            Err(_) => {
+                return Err(anyhow::anyhow!(
+                    "Not authenticated. Please log in to Twitch first."
+                ));
+            }
+        };
 
         // Bring up (or reuse) the local WS bridge that fans parsed messages to
         // the frontend. Extracted into ensure_local_ws_bridge so non-Twitch
@@ -2438,7 +2520,7 @@ impl IrcService {
         let port = Self::ensure_local_ws_bridge().await?;
         // Fail fast if bring-up didn't leave a broadcaster; the session itself
         // resolves the CURRENT broadcaster at every send (send_to_bridge), so
-        // this handle is deliberately not passed down — a bridge rebuilt
+        // this handle is deliberately not passed down - a bridge rebuilt
         // mid-session must not strand the supervisor on a dead sender.
         if Self::broadcaster().await.is_none() {
             return Err(anyhow::anyhow!(
@@ -2447,7 +2529,6 @@ impl IrcService {
         }
 
         // Start IRC connection
-        let username = user_info.login.clone();
         let initial_channel = channel.to_string();
 
         let irc_handle = tokio::spawn(async move {
@@ -2493,11 +2574,72 @@ impl IrcService {
                 Some(bad) => TwitchService::get_token_after_reject(&bad).await,
                 None => TwitchService::get_token().await,
             };
-            let token = match fetched {
-                Ok(t) => t,
+            let (session_user, session_token) = match fetched {
+                Ok(t) => {
+                    IRC_ANONYMOUS.store(false, std::sync::atomic::Ordering::Relaxed);
+                    let login = if is_anonymous_nick(username) {
+                        match TwitchService::get_user_info().await {
+                            Ok(info) => {
+                                *get_own_identity().lock().await =
+                                    Some((info.login.clone(), info.id.clone()));
+                                ChatRules::set_own_identity(&info.login, &info.id);
+                                ChatRules::set_own_display_name(&info.display_name);
+                                crate::services::chat_rules::set_twitch_blocked(Vec::new());
+                                let blocks_for = info.id.clone();
+                                tokio::spawn(async move {
+                                    match TwitchService::get_blocked_user_ids().await {
+                                        Ok(ids) => {
+                                            let same = TwitchService::get_user_info()
+                                                .await
+                                                .map(|u| u.id == blocks_for)
+                                                .unwrap_or(false);
+                                            if same {
+                                                crate::services::chat_rules::set_twitch_blocked(ids);
+                                            }
+                                        }
+                                        Err(e) => warn!(
+                                            "[IRC Chat] Could not read the Twitch block list: {}",
+                                            e
+                                        ),
+                                    }
+                                });
+                                info.login
+                            }
+                            Err(_) => {
+                                // Couldn't resolve login yet; stay anonymous for this attempt
+                                // rather than sending an oauth token under a justinfan nick.
+                                IRC_ANONYMOUS.store(true, std::sync::atomic::Ordering::Relaxed);
+                                username.to_string()
+                            }
+                        }
+                    } else {
+                        username.to_string()
+                    };
+                    if is_anonymous_nick(&login) {
+                        (login, None)
+                    } else {
+                        (login, Some(t))
+                    }
+                }
+                Err(e) if is_signed_out(&e) => {
+                    IRC_ANONYMOUS.store(true, std::sync::atomic::Ordering::Relaxed);
+                    *get_own_identity().lock().await = None;
+                    ChatRules::set_own_identity("", "");
+                    ChatRules::set_own_display_name("");
+                    crate::services::chat_rules::set_twitch_blocked(Vec::new());
+                    let anon = if is_anonymous_nick(username) {
+                        username.to_string()
+                    } else {
+                        anonymous_nick()
+                    };
+                    (anon, None)
+                }
                 Err(e) if sign_in_ended(&e) => {
                     consecutive_failures = consecutive_failures.saturating_add(1);
                     record_lifecycle(&format!("Twitch sign-in ended: {}", e));
+                    crate::services::twitch_signin::require(
+                        crate::services::twitch_signin::SignInReason::SessionExpired,
+                    );
                     send_to_bridge(SIGN_IN_ENDED_WARNING.to_string(), false).await;
                     tokio::time::sleep(reconnect_delay(consecutive_failures, true)).await;
                     continue;
@@ -2525,8 +2667,8 @@ impl IrcService {
 
             let session_started = mono_ms();
             let outcome = Self::irc_session(
-                username,
-                &token,
+                &session_user,
+                session_token.as_deref(),
                 initial_channel,
                 &emote_service,
             )
@@ -2602,16 +2744,24 @@ impl IrcService {
                     .await;
                     d
                 }
+                Err(SessionError::Auth(e)) if session_token.is_none() => {
+                    consecutive_failures = consecutive_failures.saturating_add(1);
+                    record_lifecycle(&format!("anonymous IRC login rejected: {}; retrying", e));
+                    reconnect_delay(consecutive_failures, false)
+                }
                 Err(SessionError::Auth(e)) if !renewed_after_reject => {
                     consecutive_failures = consecutive_failures.saturating_add(1);
                     renewed_after_reject = true;
-                    rejected = Some(token);
+                    rejected = session_token;
                     record_lifecycle(&format!("authentication rejected: {}; renewing the token", e));
                     reconnect_delay(consecutive_failures, false)
                 }
                 Err(SessionError::Auth(e)) => {
                     consecutive_failures = consecutive_failures.saturating_add(1);
                     record_lifecycle(&format!("authentication rejected: {}", e));
+                    crate::services::twitch_signin::require(
+                        crate::services::twitch_signin::SignInReason::SessionExpired,
+                    );
                     send_to_bridge(
                         "CONNECTION_WARNING:Chat sign-in failed. Your Twitch session may have expired; try signing out and back in."
                             .to_string(),
@@ -2629,7 +2779,7 @@ impl IrcService {
     // session later dropped (normal reconnect); Err = it never established.
     async fn irc_session(
         username: &str,
-        token: &str,
+        token: Option<&str>,
         initial_channel: &str,
         emote_service: &Arc<tokio::sync::RwLock<EmoteService>>,
     ) -> std::result::Result<SessionEnd, SessionError> {
@@ -2689,13 +2839,22 @@ impl IrcService {
             // Step 3: Now authenticate with PASS and NICK
             {
                 let mut w = writer.lock().await;
-                // IRC requires "oauth:" prefix for the password
-                let auth_token = format!("oauth:{}", token);
-
-                debug!("[IRC Chat] Authenticating with username: {}", username);
-
-                w.send_line(&format!("PASS {}\r\n", auth_token)).await?;
-                w.send_line(&format!("NICK {}\r\n", username.to_lowercase())).await?;
+                if let Some(tok) = token.filter(|_| !is_anonymous_nick(username)) {
+                    // IRC requires "oauth:" prefix for the password
+                    let auth_token = format!("oauth:{}", tok);
+                    debug!("[IRC Chat] Authenticating with username: {}", username);
+                    w.send_line(&format!("PASS {}\r\n", auth_token)).await?;
+                    w.send_line(&format!("NICK {}\r\n", username.to_lowercase())).await?;
+                } else {
+                    let anon = if is_anonymous_nick(username) {
+                        username.to_lowercase()
+                    } else {
+                        anonymous_nick()
+                    };
+                    debug!("[IRC Chat] Connecting anonymously as: {}", anon);
+                    w.send_line("PASS SCHMOOPIIE\r\n").await?;
+                    w.send_line(&format!("NICK {}\r\n", anon)).await?;
+                }
             }
 
             // Step 4: Wait for authentication confirmation
@@ -3253,6 +3412,13 @@ impl IrcService {
             }
         } else if command == "USERNOTICE" {
             // Subscription, resub, gift sub, etc.
+            if let Some((room_id, sender)) = crate::services::legendary_season::sub_sender(trimmed) {
+                let mine = crate::services::account_store::AccountStore::primary()
+                    .is_some_and(|me| me.login.eq_ignore_ascii_case(&sender));
+                if mine {
+                    crate::services::legendary_season::note_own_sub_sent(&room_id);
+                }
+            }
             // The viewer's own sub, or a gift to them, shows in every chat menu at once.
             if let Some((room, subscriber)) = crate::services::channel_relationship::sub_notice(trimmed) {
                 let mine = crate::services::account_store::AccountStore::primary()
@@ -3293,7 +3459,7 @@ impl IrcService {
                     height: 100.0, // Larger placeholder for subscription messages
                     width: 0.0,
                     has_reply: false,
-                    is_first_message: false,
+                    is_first_message: chat_msg.metadata.is_first_message,
                 };
 
                 debug!(
@@ -3373,6 +3539,10 @@ impl IrcService {
             // round-trip (it warms the partner rooms' names) and ROOMSTATE
             // fires on every setting change, so it must never sit on the read loop.
             if let Some(room_id) = Self::extract_tag_value(trimmed, "room-id") {
+                if let Some(login) = channel_name.as_deref() {
+                    crate::services::legendary_season::note_channel_login(&room_id, login);
+                }
+                crate::services::legendary_season::note_room_joined(&room_id);
                 // IRC names the room's id: the source a failed or slow Helix
                 // lookup waits for, and the check on an id saved for the login.
                 if let Some(login) = channel_name.clone() {
@@ -3971,6 +4141,10 @@ impl IrcService {
         target_channel: Option<&str>,
         local_id: Option<&str>,
     ) -> Result<()> {
+        if IRC_ANONYMOUS.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(anyhow::anyhow!(t("rs-irc-service-sign-in-to-send")));
+        }
+
         // Resolve the target channel without locking the channel set across the
         // send. Falls back to "the only currently-joined channel" when the caller
         // didn't supply one (legacy single-channel callers); otherwise uses the
@@ -3983,7 +4157,7 @@ impl IrcService {
                     .iter()
                     .next()
                     .cloned()
-                    .ok_or_else(|| anyhow::anyhow!("No active chat connection"))?
+                    .ok_or_else(|| anyhow::anyhow!(t("rs-irc-service-no-active-connection")))?
             }
         };
 
@@ -4107,7 +4281,12 @@ impl IrcService {
         // (a webview reload re-acquiring, a reconnect re-attach) is a no-op,
         // which is what keeps claims from inflating: the set can never hold a
         // window twice, so releases always balance.
-        let newly_claimed = claim_channel(&mut *get_channel_consumers().lock().await, &key, window);
+        let newly_claimed = {
+            let mut claims = get_channel_consumers().lock().await;
+            let newly = claim_channel(&mut claims, &key, window);
+            publish_window_rooms(&claims);
+            newly
+        };
         if window != ENGINE_LABEL {
             crate::services::account_automations::note_window_claim(&key);
         }
@@ -4133,7 +4312,11 @@ impl IrcService {
         // got there first). On failure, give back the claim so a later retry
         // can JOIN cleanly instead of seeing an existing consumer.
         if let Err(e) = Self::ensure_joined(&key).await {
-            release_channel_claim(&mut *get_channel_consumers().lock().await, &key, window);
+            {
+                let mut claims = get_channel_consumers().lock().await;
+                release_channel_claim(&mut claims, &key, window);
+                publish_window_rooms(&claims);
+            }
             return Err(e);
         }
         replay_channel_state(&key).await;
@@ -4221,7 +4404,7 @@ impl IrcService {
                 if newly_desired {
                     get_current_channels().lock().await.remove(key);
                 }
-                return Err(anyhow::anyhow!("IRC connection not established"));
+                return Err(anyhow::anyhow!(t("rs-irc-service-not-established")));
             }
         }
 
@@ -4266,7 +4449,12 @@ impl IrcService {
         // usually lose to — the popout's start_chat, leaving the popout
         // subscribed to a channel nobody is JOINed to. Only the last
         // consumer's leave actually PARTs.
-        let remaining = release_channel_claim(&mut *get_channel_consumers().lock().await, &key, window);
+        let remaining = {
+            let mut claims = get_channel_consumers().lock().await;
+            let left = release_channel_claim(&mut claims, &key, window);
+            publish_window_rooms(&claims);
+            left
+        };
         crate::services::chat_recovery::note(&key, window, false);
 
         // The last non-engine holder let go: today's room is gone, even when
@@ -4311,6 +4499,7 @@ impl IrcService {
                 .map(|(c, _)| c.clone())
                 .collect();
             let emptied = release_window_holds(&mut claims, window, keep);
+            publish_window_rooms(&claims);
             // Rooms the engine still holds lose "ensured" when this was the
             // last non-engine holder.
             if window != ENGINE_LABEL {
@@ -5781,6 +5970,7 @@ impl IrcService {
                     .unwrap_or_default(),
                 parent_user_login: reply_parent_user_login.clone().unwrap_or_default(),
                 parent_shown_name: String::new(),
+                parent_color: String::new(),
             });
 
         // Strip redundant @mention from reply messages BEFORE parsing segments.
@@ -6136,14 +6326,32 @@ impl IrcService {
             .or_else(|| tag_map.get("msg-id"))
             .map(|s| s.to_string());
 
+        let legendary_pulls = (msg_type.as_deref() == Some(crate::services::legendary_emotes::SHARE_MSG_ID))
+            .then(|| crate::services::legendary_emotes::pulls_from_tags(&tags_owned))
+            .flatten();
+        if let Some(pulls) = &legendary_pulls {
+            crate::services::legendary_emotes::note_shared_pulls(pulls);
+        }
+
         // System message (the auto-generated subscription message)
         let system_message = tag_map.get("system-msg").map(|s| unescape_irc_tag(s));
+
+        let is_first_message = tag_map
+            .get("first-msg")
+            .map(|v| *v == "1")
+            .unwrap_or(false)
+            || matches!(msg_type.as_deref(), Some("user-intro"))
+            || (matches!(msg_type.as_deref(), Some("ritual"))
+                && tag_map
+                    .get("msg-param-ritual-name")
+                    .map(|v| *v == "new_chatter")
+                    .unwrap_or(false));
 
         // Build metadata
         let metadata = MessageMetadata {
             is_action: false,
             is_mentioned: false,
-            is_first_message: false,
+            is_first_message,
             formatted_timestamp,
             formatted_timestamp_with_seconds,
             reply_info: None,
@@ -6152,6 +6360,7 @@ impl IrcService {
             msg_type,
             bits_amount: None,
             system_message,
+            legendary_pulls,
             ..Default::default()
         };
 
@@ -6188,7 +6397,7 @@ impl IrcService {
                 height: 0.0,
                 width: 0.0,
                 has_reply: false,
-                is_first_message: false,
+                is_first_message,
             },
             segments,
             metadata,
@@ -6268,8 +6477,8 @@ impl IrcService {
                 chat_msg.layout = LayoutResult {
                     height: 0.0,
                     width: 0.0,
-                    has_reply: false,
-                    is_first_message: false,
+                    has_reply: chat_msg.metadata.reply_info.is_some(),
+                    is_first_message: chat_msg.metadata.is_first_message,
                 };
 
                 // Same rules as live rows: a hidden user's backfill is hidden
@@ -6464,6 +6673,7 @@ impl IrcService {
         // Clear IRC writer
         *get_irc_writer().lock().await = None;
         retire_own_lines().await;
+        IRC_ANONYMOUS.store(false, std::sync::atomic::Ordering::Relaxed);
 
         // Stop WS server. This stops it accepting; the page sockets it already
         // serves are closed at the end, once everything below is cleared.
@@ -6485,6 +6695,7 @@ impl IrcService {
         get_channel_consumers().lock().await.clear();
         ensured_clear_all();
         crate::services::account_automations::on_claims_reset();
+        crate::services::hermes_user::note_twitch_chats(0);
 
         // Drop all 7TV EventAPI subscriptions so the idle socket stops
         // receiving updates for channels nobody is viewing anymore.
@@ -6537,6 +6748,7 @@ impl IrcService {
         abort_keepalive_tasks().await;
         *get_irc_writer().lock().await = None;
         retire_own_lines().await;
+        IRC_ANONYMOUS.store(false, std::sync::atomic::Ordering::Relaxed);
         let held: HashSet<String> = std::mem::take(&mut *get_current_channels().lock().await);
         tracker_clear().await;
         Self::keep_emote_tables_for(&held).await;
@@ -6545,6 +6757,7 @@ impl IrcService {
         get_channel_consumers().lock().await.clear();
         ensured_clear_all();
         crate::services::account_automations::on_claims_reset();
+        crate::services::hermes_user::note_twitch_chats(0);
         crate::services::seventv_eventapi::clear_all().await;
         crate::services::eventsub_moderation::clear_all().await;
         crate::services::seventv_cosmetics_resolver::chat_closed();
@@ -6727,7 +6940,7 @@ impl IrcService {
             .lock()
             .await
             .clone()
-            .ok_or_else(|| anyhow::anyhow!("Chat is not connected"))?;
+            .ok_or_else(|| anyhow::anyhow!(t("rs-irc-service-not-connected")))?;
         let mut w = writer.lock().await;
         w.send_line(&format!("{}\r\n", line)).await?;
         record_lifecycle(&format!("raw line sent: {}", line.split_whitespace().next().unwrap_or("")));
@@ -7020,7 +7233,11 @@ fn redemption_message(r: &RedemptionRow, segments: Vec<MessageSegment>, timestam
         user_id: r.user_id.clone(),
         username: login.clone(),
         display_name: name.clone(),
-        color: Some(if r.color.is_empty() { "#9147ff".to_string() } else { r.color.clone() }),
+        color: Some(crate::services::default_name_color::resolve_name_color(
+            (!r.color.is_empty()).then_some(r.color.as_str()),
+            &r.user_id,
+            &login,
+        )),
         badges,
         timestamp,
         content: r.reward_title.clone(),
@@ -7209,16 +7426,72 @@ impl IrcService {
             return;
         }
         r.channel = key;
+        let is_primary = ChatRules::own_identity()
+            .map(|(_, id)| !id.is_empty() && id == r.user_id)
+            .unwrap_or(false);
         // Your own redemption before you have chatted here has no remembered
-        // look; wear the badges USERSTATE reported for the channel, which the
-        // page also takes from any row you author.
-        if r.badges.is_empty() {
-            let is_primary = ChatRules::own_identity()
-                .map(|(_, id)| !id.is_empty() && id == r.user_id)
-                .unwrap_or(false);
+        // look; wear the badges and color USERSTATE reported for the channel.
+        if r.badges.is_empty() && is_primary {
+            if let Some(cached) = get_user_badges_cache().lock().await.get(&r.channel) {
+                r.badges = cached.clone();
+            }
+        }
+        if r.color.is_empty() {
             if is_primary {
-                if let Some(cached) = get_user_badges_cache().lock().await.get(&r.channel) {
-                    r.badges = cached.clone();
+                let cached_color = {
+                    let cache = get_user_color_cache().lock().await;
+                    cache
+                        .get(&r.channel)
+                        .filter(|c| !c.is_empty())
+                        .or_else(|| cache.values().find(|c| !c.is_empty()))
+                        .cloned()
+                };
+                if let Some(c) = cached_color {
+                    r.color = c;
+                }
+            }
+            if r.color.is_empty() {
+                if let Some(seen_color) = crate::services::chat_history::ChatHistory::last_color(&r.user_id) {
+                    r.color = seen_color;
+                }
+            }
+            if r.color.is_empty() && !r.user_id.is_empty() {
+                static REDEEM_COLOR_CACHE: once_cell::sync::Lazy<
+                    std::sync::Mutex<std::collections::HashMap<String, (Option<String>, std::time::Instant)>>,
+                > = once_cell::sync::Lazy::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+                const COLOR_TTL: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+                let cached = REDEEM_COLOR_CACHE
+                    .lock()
+                    .ok()
+                    .and_then(|map| {
+                        map.get(&r.user_id)
+                            .filter(|(_, at)| at.elapsed() < COLOR_TTL)
+                            .map(|(col, _)| col.clone())
+                    });
+                match cached {
+                    Some(Some(c)) => r.color = c,
+                    Some(None) => {}
+                    None => {
+                        if let Ok(colors) = tokio::time::timeout(
+                            std::time::Duration::from_millis(800),
+                            crate::services::twitch_service::TwitchService::get_user_chat_colors(vec![
+                                r.user_id.clone(),
+                            ]),
+                        )
+                        .await
+                        {
+                            let fetched = colors.get(&r.user_id).filter(|c| !c.is_empty()).cloned();
+                            if let Ok(mut map) = REDEEM_COLOR_CACHE.lock() {
+                                if map.len() >= 512 {
+                                    map.clear();
+                                }
+                                map.insert(r.user_id.clone(), (fetched.clone(), std::time::Instant::now()));
+                            }
+                            if let Some(c) = fetched {
+                                r.color = c;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -7536,7 +7809,9 @@ mod own_message_tests {
         assert_eq!(msg.username, "viewer");
         assert_eq!(msg.display_name, "Viewer");
         assert_eq!(msg.content, "Hydrate");
-        assert_eq!(msg.color.as_deref(), Some("#9147ff"));
+        let expected_color =
+            crate::services::default_name_color::resolve_name_color(None, "42", "viewer");
+        assert_eq!(msg.color.as_deref(), Some(expected_color.as_str()));
         assert_eq!(msg.provider, "twitch");
         let badges: Vec<&str> = msg.badges.iter().map(|b| b.name.as_str()).collect();
         assert!(badges.contains(&"vip") && badges.contains(&"subscriber"));
@@ -7840,6 +8115,42 @@ mod tests {
         assert!(!sign_in_ended(&TokenError::VaultUnavailable.into_error("busy")));
         assert!(!sign_in_ended(&anyhow::anyhow!("connect failed")));
         assert!(SIGN_IN_ENDED_WARNING.starts_with("CONNECTION_WARNING:"));
+    }
+
+    #[test]
+    fn signed_out_error_and_anonymous_nick_detection() {
+        assert!(is_signed_out(&TokenError::NoToken.into_error("signed out")));
+        assert!(!is_signed_out(&TokenError::Refused.into_error("expired")));
+        assert!(!is_signed_out(&TokenError::Unreachable.into_error("network")));
+        let nick = anonymous_nick();
+        assert!(is_anonymous_nick(&nick));
+        assert!(nick.len() == "justinfan".len() + 5);
+        assert!(!is_anonymous_nick("brandon"));
+    }
+
+    #[test]
+    fn usernotice_and_backfill_preserve_first_message_flag() {
+        let intro = "@badge-info=;badges=;color=#FF0000;display-name=Newbie;id=u1;login=newbie;msg-id=user-intro;room-id=1;tmi-sent-ts=1700000000000;user-id=99 :tmi.twitch.tv USERNOTICE #chan :hi everyone!";
+        let parsed = IrcService::parse_usernotice(intro).expect("user-intro parsed");
+        assert!(parsed.metadata.is_first_message);
+        assert!(parsed.layout.is_first_message);
+
+        let ritual = "@badge-info=;badges=;color=#FF0000;display-name=Newbie2;id=u2;login=newbie2;msg-id=ritual;msg-param-ritual-name=new_chatter;room-id=1;tmi-sent-ts=1700000000000;user-id=100 :tmi.twitch.tv USERNOTICE #chan :first time here";
+        let parsed_ritual = IrcService::parse_usernotice(ritual).expect("ritual parsed");
+        assert!(parsed_ritual.metadata.is_first_message);
+        assert!(parsed_ritual.layout.is_first_message);
+
+        let first_privmsg = "@badge-info=;badges=;color=#FF0000;display-name=First;first-msg=1;id=p1;room-id=1;tmi-sent-ts=1700000000000;user-id=101 :first!first@first.tmi.twitch.tv PRIVMSG #chan :hello";
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let hist = rt.block_on(IrcService::parse_historical_messages(vec![
+            first_privmsg.to_string(),
+            intro.to_string(),
+        ]));
+        assert_eq!(hist.len(), 2);
+        assert!(hist[0].metadata.is_first_message);
+        assert!(hist[0].layout.is_first_message);
+        assert!(hist[1].metadata.is_first_message);
+        assert!(hist[1].layout.is_first_message);
     }
 
     #[test]
@@ -9443,5 +9754,60 @@ mod own_line_wiring_tests {
         assert!(send.contains("own_line_slot::write_own_line(line, async { get_irc_writer().lock().await.clone() }, deliver_own_line)"));
         assert!(send.contains("s.expire(&channel, seq,"));
         assert!(!send.contains("send_line("), "no write bypasses the slot");
+    }
+}
+
+#[cfg(test)]
+mod legendary_share_tests {
+    use super::*;
+    use crate::services::legendary_emotes::{LegendaryPull, Tier};
+
+    const FOUR_PULLS: &str = r"@badge-info=subscriber/26;badges=subscriber/24,sub-gifter/400;color=#9ACD32;display-name=ChestOpenerOne;emotes=;flags=;id=00000000-0000-4000-8000-000000000001;login=chest_opener_one;mod=0;msg-id=emotelevelingchestshare;msg-param-emote-id-0=emotesv2_32664d3b16e543d8a2c8fe2cb7011503;msg-param-emote-id-1=emotesv2_ee8bbd6cde674bb7add3a7cd1366419b;msg-param-emote-id-2=emotesv2_4168886a1cf64c2a841c7616d500747f;msg-param-emote-id-3=emotesv2_51289163f1d1484b92c0ea2dd68a8d3b;msg-param-emote-rarity-0=5;msg-param-emote-rarity-1=4;msg-param-emote-rarity-2=4;msg-param-emote-rarity-3=4;msg-param-emote-token-0=LULDivine;msg-param-emote-token-1=LULEpic;msg-param-emote-token-2=WhoaFaceEpic;msg-param-emote-token-3=PogChampEpic;room-id=200000001;subscriber=1;system-msg=Opened\sa\schest\sand\sgot\s4\semote(s)!;tmi-sent-ts=1797453436425;user-id=100000001;user-type=;vip=0 :tmi.twitch.tv USERNOTICE #example_room";
+
+    const SHARED_COPY: &str = r"@badge-info=;badges=premium/1;color=#3FC025;display-name=ChestOpenerTwo;emotes=;flags=;id=00000000-0000-4000-8000-000000000003;login=chest_opener_two;mod=0;msg-id=sharedchatnotice;msg-param-emote-id-0=emotesv2_4168886a1cf64c2a841c7616d500747f;msg-param-emote-rarity-0=4;msg-param-emote-token-0=WhoaFaceEpic;room-id=200000003;source-badge-info=subscriber/1;source-badges=subscriber/0,premium/1;source-id=00000000-0000-4000-8000-000000000002;source-msg-id=emotelevelingchestshare;source-only=0;source-room-id=200000002;subscriber=0;system-msg=Opened\sa\schest\sand\sgot\s1\semote(s)!;tmi-sent-ts=1797452946887;user-id=100000002;user-type=;vip=0 :tmi.twitch.tv USERNOTICE #example_partner";
+
+    fn pull(id: &str, token: &str, tier: Tier) -> LegendaryPull {
+        LegendaryPull { id: id.into(), token: token.into(), tier }
+    }
+
+    #[test]
+    fn a_chest_share_names_its_pulls_rarest_first() {
+        let msg = IrcService::parse_usernotice(FOUR_PULLS).expect("parses");
+        assert_eq!(msg.metadata.msg_type.as_deref(), Some("emotelevelingchestshare"));
+        assert_eq!(msg.metadata.system_message.as_deref(), Some("Opened a chest and got 4 emote(s)!"));
+        assert_eq!(
+            msg.metadata.legendary_pulls,
+            Some(vec![
+                pull("emotesv2_32664d3b16e543d8a2c8fe2cb7011503", "LULDivine", Tier::Divine),
+                pull("emotesv2_ee8bbd6cde674bb7add3a7cd1366419b", "LULEpic", Tier::Epic),
+                pull("emotesv2_4168886a1cf64c2a841c7616d500747f", "WhoaFaceEpic", Tier::Epic),
+                pull("emotesv2_51289163f1d1484b92c0ea2dd68a8d3b", "PogChampEpic", Tier::Epic),
+            ])
+        );
+        let wire: serde_json::Value =
+            serde_json::from_str(include_str!("../../../src/services/legendaryWire.json")).unwrap();
+        assert_eq!(serde_json::to_value(&msg.metadata.legendary_pulls).unwrap(), wire["pulls"]);
+        assert_eq!(crate::services::chat_row_view::event_key(&msg).as_deref(), Some("twitch:legendary"));
+        assert!(crate::services::chat_row_view::retained(&msg));
+    }
+
+    #[test]
+    fn a_shared_chat_copy_reads_its_source_kind() {
+        let msg = IrcService::parse_usernotice(SHARED_COPY).expect("parses");
+        assert_eq!(msg.metadata.msg_type.as_deref(), Some("emotelevelingchestshare"));
+        assert!(msg.metadata.is_from_shared_chat);
+        assert_eq!(
+            msg.metadata.legendary_pulls,
+            Some(vec![pull("emotesv2_4168886a1cf64c2a841c7616d500747f", "WhoaFaceEpic", Tier::Epic)])
+        );
+        assert_eq!(crate::services::chat_row_view::event_key(&msg).as_deref(), Some("twitch:legendary"));
+    }
+
+    #[test]
+    fn other_notices_carry_no_pulls() {
+        let sub = r"@badges=;color=;display-name=Subber;emotes=;id=lp9;login=subber;msg-id=sub;msg-param-emote-id-0=emotesv2_4168886a1cf64c2a841c7616d500747f;msg-param-emote-rarity-0=4;room-id=1;system-msg=Subber\ssubscribed.;tmi-sent-ts=1004;user-id=9 :tmi.twitch.tv USERNOTICE #chan";
+        let msg = IrcService::parse_usernotice(sub).expect("parses");
+        assert!(msg.metadata.legendary_pulls.is_none());
+        assert!(serde_json::to_value(&msg.metadata).unwrap().get("legendary_pulls").is_none());
     }
 }

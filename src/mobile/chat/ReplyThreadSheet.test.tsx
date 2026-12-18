@@ -182,7 +182,7 @@ describe('ReplyThreadSheet', () => {
       });
 
     await renderSheet([makeRow('root-1', 'question'), makeRow('r1', 'first reply')], 1);
-    expect(document.body.textContent).toContain('Reply thread');
+    expect(document.body.textContent).toContain('Conversation');
     expect(document.body.textContent).toContain('2 messages');
 
     await renderSheet([makeRow('r2', 'second reply')], 2);
@@ -190,7 +190,7 @@ describe('ReplyThreadSheet', () => {
     expect(document.body.textContent).toContain('question');
     expect(document.body.textContent).toContain('first reply');
     expect(document.body.textContent).toContain('second reply');
-    expect(document.body.textContent).toContain('Scrolled out');
+    expect(document.body.textContent).toContain('no longer in chat');
 
     const buttons = Array.from(document.body.querySelectorAll('button'));
     const liveRowBtn = buttons.find((b) => b.textContent?.includes('second reply'));
@@ -375,8 +375,8 @@ describe('MobileChatInput room-keyed draftStateRef & composerRoomKey', () => {
   });
 });
 
-describe('MobileChatPane auto-reply lifecycle & synchronous Reply focus', () => {
-  it('auto-replies over empty box, preserves reply after typing, clears on composer unmount, and focuses synchronously on Reply tap', async () => {
+describe('MobileChatPane conversation sheet never starts a reply on its own', () => {
+  it('opening the conversation leaves the box alone; its Reply starts the reply, keeps the words and closes the sheet', async () => {
     useChatTabsStore.setState({
       tabs: [
         {
@@ -430,14 +430,8 @@ describe('MobileChatPane auto-reply lifecycle & synchronous Reply focus', () => 
       });
     });
 
-    expect(document.body.textContent).toContain('Reply thread');
-    expect(host.textContent).toContain('@porter');
-
-    const closeBtn = document.body.querySelector<HTMLButtonElement>('button[aria-label="Close reply thread"]')!;
-    await act(async () => closeBtn.click());
-    expect(host.textContent).not.toContain('@porter');
-
-    await act(async () => {
+    const sheetOpen = () => document.body.querySelector('button[aria-label="Close conversation"]') !== null;
+    const openConversation = () => act(async () => {
       mockState.onReplyClick?.('root-1', {
         threadParentMsgId: 'root-1',
         parentDisplayName: 'Porter',
@@ -445,31 +439,21 @@ describe('MobileChatPane auto-reply lifecycle & synchronous Reply focus', () => 
         parentMsgBody: 'origin',
       });
     });
-    expect(host.textContent).toContain('@porter');
+
+    await openConversation();
+    expect(document.body.textContent).toContain('Conversation');
+    expect(host.querySelector('[data-reply-card]')).toBeNull();
+
+    await act(async () => document.body.querySelector<HTMLButtonElement>('button[aria-label="Close conversation"]')!.click());
+    expect(sheetOpen()).toBe(false);
+    expect(host.querySelector('[data-reply-card]')).toBeNull();
 
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'typed while open');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'typed first');
       textarea.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    const closeBtn2 = document.body.querySelector<HTMLButtonElement>('button[aria-label="Close reply thread"]')!;
-    await act(async () => closeBtn2.click());
-    expect(host.textContent).toContain('@porter');
-
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, '');
-      textarea.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    const cancelReply = host.querySelector<HTMLButtonElement>('button[aria-label="Cancel reply"]');
-    if (cancelReply) await act(async () => cancelReply.click());
-
-    await act(async () => {
-      mockState.onReplyClick?.('root-1', {
-        threadParentMsgId: 'root-1',
-        parentDisplayName: 'Porter',
-        parentUserLogin: 'porter',
-        parentMsgBody: 'origin',
-      });
-    });
+    await openConversation();
+    expect(host.querySelector('[data-reply-card]')).toBeNull();
 
     focusSpy.mockClear();
     const replyBtn = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Reply')!;
@@ -481,31 +465,9 @@ describe('MobileChatPane auto-reply lifecycle & synchronous Reply focus', () => 
       replyBtn.click();
     });
     expect(focusedDuringClick).toBe(true);
-    expect(host.textContent).toContain('@porter');
-
-    await act(async () => {
-      const cancelAgain = host.querySelector<HTMLButtonElement>('button[aria-label="Cancel reply"]');
-      cancelAgain?.click();
-    });
-    await act(async () => {
-      mockState.onReplyClick?.('root-1', {
-        threadParentMsgId: 'root-1',
-        parentDisplayName: 'Porter',
-        parentUserLogin: 'porter',
-        parentMsgBody: 'origin',
-      });
-    });
-    expect(host.textContent).toContain('@porter');
-
-    await act(async () => {
-      useAppStore.setState({ currentMediaType: 'video' });
-      useVodReplayStore.setState({ active: true, showing: 'replay', messages: [], version: 1 });
-    });
-    await act(async () => {
-      useVodReplayStore.setState({ active: false, showing: 'live', messages: [], version: 2 });
-      useAppStore.setState({ currentMediaType: 'live' });
-    });
-    expect(host.textContent).not.toContain('@porter');
+    expect(host.querySelector('[data-reply-card]')?.textContent).toContain('Porter');
+    expect(textarea.value).toBe('typed first');
+    expect(sheetOpen()).toBe(false);
   });
 });
 

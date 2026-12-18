@@ -24,6 +24,7 @@ import {
   useTvScreenState,
 } from './tvScreenState';
 import { Mixer } from '../dual/Mixer';
+import { useT } from '../../i18n';
 
 const Row: React.FC<{
   icon: React.ReactNode;
@@ -86,6 +87,7 @@ export const CastSheet: React.FC<{
   /** The stream on screen, so it can be put on the other screen. */
   stream?: TwitchStream | null;
 }> = ({ open, onClose, castable, stream = null }) => {
+  const t = useT();
   const cast = useCastState();
   const tv = useTvScreenState();
   // A dual-screen handheld's other screen, not a TV. Where the build does not
@@ -146,13 +148,13 @@ export const CastSheet: React.FC<{
   };
 
   return (
-    <MobileSheet open={open} onClose={close} title={tvOffered ? 'Watch on a TV' : 'Multi-view'}>
+    <MobileSheet open={open} onClose={close} title={tvOffered ? t('m-cast-sheet-title') : 'Multi-view'}>
       <div className="flex flex-col gap-1 pb-2">
         {tvOffered && cast.available && castable && (
           <Row
             icon={<Television size={20} weight="fill" />}
-            title="Cast"
-            detail="Plays on a TV or speaker with Google Cast. Your phone is the remote."
+            title={t('m-cast-sheet-cast')}
+            detail={t('m-cast-sheet-cast-detail')}
             onPress={startCast}
           />
         )}
@@ -239,11 +241,11 @@ export const CastSheet: React.FC<{
         {tv.display && !tv.enabled && !tv.chat && tv.tiles.length === 0 && (
           <Row
             icon={<Screencast size={20} weight="fill" />}
-            title={secondScreen ? 'Fill the other screen' : `Fill ${tv.display.name}`}
+            title={secondScreen ? 'Fill the other screen' : t('m-cast-sheet-fill', { name: tv.display.name })}
             detail={
               secondScreen
                 ? 'Plays the stream full-screen on your other screen. This screen keeps chat.'
-                : "Plays the stream full-screen on the TV you're mirroring to. Your phone keeps chat."
+                : t('m-cast-sheet-fill-detail')
             }
             onPress={() => {
               close();
@@ -265,25 +267,24 @@ export const CastSheet: React.FC<{
         {tvOffered && (
         <Row
           icon={<Screencast size={20} weight="fill" />}
-          title="Mirror screen"
-          detail="Shows your phone screen on any TV with screen mirroring."
+          title={t('m-cast-sheet-mirror')}
+          detail={t('m-cast-sheet-mirror-detail')}
           onPress={startMirror}
         />
         )}
         {mirrorHint && (
           <p className="px-1 pt-1 text-[12.5px] text-textSecondary leading-snug">
-            This phone doesn&apos;t have a shortcut to mirroring. Swipe down from the top of the screen and look for
-            Screen cast, Smart View or Screen mirroring in quick settings.
+            {t('m-cast-sheet-mirror-hint')}
           </p>
         )}
         {tvOffered && !cast.available && (
           <p className="px-1 pt-1 text-[12.5px] text-textMuted leading-snug">
-            Cast needs Google Play services, which this phone doesn&apos;t have. Mirroring still works.
+            {t('m-cast-sheet-no-play-services')}
           </p>
         )}
         {tvOffered && cast.available && !castable && (
           <p className="px-1 pt-1 text-[12.5px] text-textMuted leading-snug">
-            Cast works with Twitch and Kick streams. Mirror your screen to watch this one on a TV.
+            {t('m-cast-sheet-not-castable')}
           </p>
         )}
       </div>

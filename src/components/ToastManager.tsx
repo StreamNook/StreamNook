@@ -11,6 +11,7 @@ import { playNotificationSound as playGatedNotificationSound } from '../utils/no
 import { liveActivityText } from '../utils/liveActivity';
 import { IS_MOBILE } from '../utils/platform';
 import { SevenTvAvatar } from './SevenTvAvatar';
+import { t as translate, useT } from '../i18n';
 interface LiveNotification {
   streamer_name: string;
   streamer_login: string;
@@ -77,57 +78,57 @@ const StreamTitleWithEmojis = ({ title }: { title: string }) => {
   );
 };
 
-const TEST_NOTIFICATION_JOKES = [
-  "Gotcha! Did you really think xQc was streaming right now?",
-  "This is just a test, silly! But nice reflexes.",
-  "Almost freed the notification... but not quite!",
-  "Congratulations! You clicked on nothing!",
-  "Plot twist: There is no stream. There never was.",
-  "xQc isn't live, but your disappointment is!",
-  "Your click accuracy is immaculate. Shame it was wasted here.",
-  "*poof* The stream disappears into thin air...",
-  "What did you expect? A real stream? In THIS economy?",
-  "RIP your hopes and dreams of catching a live stream",
-  "You've been bamboozled! +100 XP in gullibility",
-  "The real stream was the friends we made along the way",
-  "Welcome to the circus! Population: you",
-  "My evil plan worked perfectly! MUAHAHAHA!",
-  "This message brought to you by: False Hope™",
-  "Error 418: I'm a teapot, not a real notification",
-  "Ta-da! Magic trick: making your excitement disappear!",
-  "Cool people don't click test notifications... just saying",
-  "This notification is as real as unicorns",
-  "Achievement Unlocked: Clicked a Fake Stream",
-  "Surprise! The surprise is there's no surprise!",
-  "The notification played you like a fiddle",
-  "Experiment complete: Human clicks shiny button",
-  "And the Oscar for Best Click goes to... YOU!",
-  "Trust issues? You should have some after this.",
-  "The stream was in your heart all along",
-  "Awkward... this is just a test...",
-  "Of course we weren't going to a real stream, silly!",
-  "Nice try, but this notification leads nowhere",
-  "You really fell for that? Classic.",
-  "Bro read TEST notification and still clicked. L.",
-  "Imagine clicking a test notification. Couldn't be me.",
-  "Your reading comprehension needs work.",
-  "Tell me you don't read without telling me you don't read.",
-  "The word TEST is right there. In the settings. Where you clicked.",
-  "Did you skip the part where it said TEST?",
-  "Smartest StreamNook user right here.",
-  "This is why we can't have nice things.",
-  "I've seen better judgment from a Magic 8-Ball.",
-  "Your clicks have negative value. Impressive.",
-  "Speedrunning embarrassment any%",
-  "You click TEST buttons at job interviews too?",
-  "Brain.exe has stopped working",
-  "Congratulations, you played yourself.",
-  "Even the notification feels second-hand embarrassment.",
-  "Peak performance. This is it. This is the top.",
-  "Did the word TEST stutter?",
-  "Reading is free, you know.",
-  "Not your proudest click, is it?",
-  "You really woke up and chose gullibility today.",
+const TEST_NOTIFICATION_JOKE_KEYS = [
+  'toast-manager-joke-01',
+  'toast-manager-joke-02',
+  'toast-manager-joke-03',
+  'toast-manager-joke-04',
+  'toast-manager-joke-05',
+  'toast-manager-joke-06',
+  'toast-manager-joke-07',
+  'toast-manager-joke-08',
+  'toast-manager-joke-09',
+  'toast-manager-joke-10',
+  'toast-manager-joke-11',
+  'toast-manager-joke-12',
+  'toast-manager-joke-13',
+  'toast-manager-joke-14',
+  'toast-manager-joke-15',
+  'toast-manager-joke-16',
+  'toast-manager-joke-17',
+  'toast-manager-joke-18',
+  'toast-manager-joke-19',
+  'toast-manager-joke-20',
+  'toast-manager-joke-21',
+  'toast-manager-joke-22',
+  'toast-manager-joke-23',
+  'toast-manager-joke-24',
+  'toast-manager-joke-25',
+  'toast-manager-joke-26',
+  'toast-manager-joke-27',
+  'toast-manager-joke-28',
+  'toast-manager-joke-29',
+  'toast-manager-joke-30',
+  'toast-manager-joke-31',
+  'toast-manager-joke-32',
+  'toast-manager-joke-33',
+  'toast-manager-joke-34',
+  'toast-manager-joke-35',
+  'toast-manager-joke-36',
+  'toast-manager-joke-37',
+  'toast-manager-joke-38',
+  'toast-manager-joke-39',
+  'toast-manager-joke-40',
+  'toast-manager-joke-41',
+  'toast-manager-joke-42',
+  'toast-manager-joke-43',
+  'toast-manager-joke-44',
+  'toast-manager-joke-45',
+  'toast-manager-joke-46',
+  'toast-manager-joke-47',
+  'toast-manager-joke-48',
+  'toast-manager-joke-49',
+  'toast-manager-joke-50',
 ];
 
 // Fixed gap from the left/right edge for corner anchors. The configurable
@@ -209,6 +210,13 @@ const ToastManager = () => {
         playNotificationSound(settings.live_notifications?.sound_type, settings.live_notifications?.sound_volume);
       }
 
+      const switchedText = translate('toast-manager-switched', { name: notification.streamer_name, game: notification.game_name ?? '' });
+      const wasText = translate('toast-manager-was', { game: notification.previous_game_name ?? '' });
+      const nowLiveText = translate('toast-manager-now-live', { name: notification.streamer_name });
+      const gameAlt = notification.game_name || translate('toast-manager-game');
+      const clickToWatchText = translate('toast-manager-click-to-watch');
+      const activityText = liveActivityText(notification.game_name, translate);
+
       const toastContent = (
         <div className="flex flex-col gap-2 w-full max-w-full">
           <div className="flex items-start gap-3 w-full max-w-full">
@@ -227,17 +235,17 @@ const ToastManager = () => {
               {notification.previous_game_name ? (
                 <>
                   <div className="text-base font-semibold truncate max-w-full text-textPrimary">
-                    {notification.streamer_name} switched to {notification.game_name}
+                    {switchedText}
                   </div>
                   <div className="text-xs font-normal text-textSecondary truncate max-w-full">
-                    Was {notification.previous_game_name}
+                    {wasText}
                   </div>
                 </>
               ) : (
-                <div className="text-base font-semibold truncate max-w-full text-textPrimary">{notification.streamer_name} is now live!</div>
+                <div className="text-base font-semibold truncate max-w-full text-textPrimary">{nowLiveText}</div>
               )}
-              {!notification.previous_game_name && liveActivityText(notification.game_name) && (
-                <div className="text-xs font-normal text-textSecondary truncate max-w-full">{liveActivityText(notification.game_name)}</div>
+              {!notification.previous_game_name && activityText && (
+                <div className="text-xs font-normal text-textSecondary truncate max-w-full">{activityText}</div>
               )}
               {notification.stream_title && (
                 <div className="text-[11px] text-textSecondary/60 truncate max-w-full">
@@ -249,23 +257,23 @@ const ToastManager = () => {
             {notification.game_image && (
               <img
                 src={notification.game_image}
-                alt={notification.game_name || 'Game'}
+                alt={gameAlt}
                 className="w-12 h-16 object-cover rounded flex-shrink-0"
               />
             )}
           </div>
 
           <div className="text-[10px] text-center select-none font-normal shimmer-text">
-            Click to watch
+            {clickToWatchText}
           </div>
         </div>
       );
 
       addToast(toastContent, 'live', {
-        label: notification.is_test ? 'Test' : 'Watch',
+        label: notification.is_test ? translate('toast-manager-test') : translate('common-watch'),
         onClick: async () => {
           if (notification.is_test) {
-            const randomJoke = TEST_NOTIFICATION_JOKES[Math.floor(Math.random() * TEST_NOTIFICATION_JOKES.length)];
+            const randomJoke = translate(TEST_NOTIFICATION_JOKE_KEYS[Math.floor(Math.random() * TEST_NOTIFICATION_JOKE_KEYS.length)]);
             const { addToast: showJoke } = useAppStore.getState();
             showJoke(randomJoke, 'info');
             return;
@@ -293,7 +301,7 @@ const ToastManager = () => {
           } catch (e) {
             Logger.error('Failed to open stream:', e);
             const { addToast: showError } = useAppStore.getState();
-            showError('Failed to open stream. Please try again.', 'error');
+            showError(translate('toast-manager-open-failed'), 'error');
           }
         },
       });
@@ -311,6 +319,7 @@ const ToastManager = () => {
       case 'warning': return <AlertCircle size={18} />;
       case 'live': return null;
       case 'channel_points': return null;
+      case 'badge_ending_soon': return null;
       default: return <Info size={18} />;
     }
   };
@@ -350,6 +359,7 @@ interface ToastItemProps {
 }
 
 const ToastItem = ({ toast, removeToast, getToastIcon, enter }: ToastItemProps) => {
+  const t = useT();
   const [isPaused, setIsPaused] = useState(false);
   const remainingTimeRef = useRef(toast.duration);
   const startTimeRef = useRef(0);
@@ -438,7 +448,7 @@ const ToastItem = ({ toast, removeToast, getToastIcon, enter }: ToastItemProps) 
             removeToast(toast.id);
           }}
           className="flex-shrink-0 rounded p-1 -mt-0.5 -mb-1 -ml-1 -mr-2 text-textSecondary hover:text-textPrimary transition-colors"
-          aria-label="Dismiss"
+          aria-label={t('common-dismiss')}
         >
           <X size={16} />
         </button>

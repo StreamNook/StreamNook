@@ -17,6 +17,7 @@ use crate::services::universal_cache_service::{self, CacheType, UniversalCacheEn
 use once_cell::sync::Lazy;
 use regex::Regex;
 use serde::Serialize;
+use sn_i18n::{FluentValue, Translator};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering};
 
@@ -26,6 +27,7 @@ pub const SYNC_EVENT: &str = "badge-wall-sync";
 pub const MISSING_COLLAPSED: usize = 4;
 
 static BACKFILL_STARTED: AtomicBool = AtomicBool::new(false);
+static FORCE_REFRESH_RUNNING: AtomicBool = AtomicBool::new(false);
 static SYNC_LEFT: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,6 +119,25 @@ pub struct MissingNow {
     pub closes: String,
     pub catch_up: Option<CatchUpView>,
     pub rows: Vec<MissingRow>,
+    /// "Last checked earlier": the list is from an older read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stale_note: Option<String>,
+}
+
+/// How far along a row is ("57 of 120 min", "9 of 20 collected").
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct RowProgress {
+    pub done: u32,
+    pub total: u32,
+    pub line: String,
+}
+
+/// Where a row's link goes: `campaign:<id>`, `legendary`, `connect_drops` or
+/// `category:<name>`.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct MissingRowAction {
+    pub label: String,
+    pub target: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -155,6 +176,28 @@ pub struct MissingRow {
     /// out when there is none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub art: Option<BadgeArt>,
+    /// The card's tooltip: how it is earned, in a sentence.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+    /// The random-draw note's tooltip.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub random_hint: Option<String>,
+    /// Every channel it counts on, when the note names only how many.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channels_hint: Option<String>,
+    /// The campaign's category, as a link.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<MissingRowAction>,
+    /// The reward needs a linked game account first.
+    #[serde(default)]
+    pub needs_link: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link_prompt: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<RowProgress>,
+    /// What tapping the card opens.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<MissingRowAction>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -171,15 +214,19 @@ pub struct EarnChip {
 
 // ---- Words ------------------------------------------------------------------
 
-fn minutes_text(minutes: u32) -> String {
+fn num(n: i64) -> FluentValue<'static> {
+    FluentValue::from(n)
+}
+
+fn minutes_text_with(minutes: u32, tr: &Translator) -> String {
     if minutes < 60 || minutes % 60 != 0 {
-        format!("{minutes} min")
+        tr.t_args("reward-earn-minutes", &[("count", num(i64::from(minutes)))])
     } else {
-        format!("{} hr", minutes / 60)
+        tr.t_args("reward-earn-hours", &[("count", num(i64::from(minutes / 60)))])
     }
 }
 
-fn step_kind(step: &EarnStep) -> &'static str {
+pub fn step_kind(step: &EarnStep) -> &'static str {
     match step {
         EarnStep::Watch { .. } => "watch",
         EarnStep::Subscribe { .. } => "subscribe",
@@ -191,91 +238,139 @@ fn step_kind(step: &EarnStep) -> &'static str {
     }
 }
 
-/// "30 min", "20 min × 3d", "2 subs", "Ticket".
-pub fn chip_text(step: &EarnStep) -> String {
+/// "30 min", "20 min × 3d", "2 subs", "Ticket", in `tr`'s language.
+pub fn chip_text_with(step: &EarnStep, tr: &Translator) -> String {
     match step {
         EarnStep::Watch { minutes, days } => {
-            let base = minutes.map(minutes_text).unwrap_or_else(|| "Watch".into());
+            let base = minutes
+                .map(|m| minutes_text_with(m, tr))
+                .unwrap_or_else(|| tr.t("reward-earn-watch"));
             match days {
-                Some(d) => format!("{base} × {d}d"),
+                Some(d) => tr.t_args(
+                    "reward-earn-watch-days",
+                    &[("base", FluentValue::from(base.as_str())), ("days", num(i64::from(*d)))],
+                ),
                 None => base,
             }
         }
-        EarnStep::Subscribe { count: Some(n) } => format!("{n} subs"),
-        EarnStep::Subscribe { count: None } => "Sub".into(),
-        EarnStep::Purchase { ticket: true } => "Ticket".into(),
-        EarnStep::Purchase { ticket: false } => "Paid".into(),
+        EarnStep::Subscribe { count: Some(n) } => tr.t_args("reward-earn-subs", &[("count", num(i64::from(*n)))]),
+        EarnStep::Subscribe { count: None } => tr.t("reward-earn-sub"),
+        EarnStep::Purchase { ticket: true } => tr.t("reward-earn-ticket"),
+        EarnStep::Purchase { ticket: false } => tr.t("reward-earn-paid"),
         EarnStep::Cheer => "Bits".into(),
-        EarnStep::Create => "Creator".into(),
-        EarnStep::Attend => "In person".into(),
-        EarnStep::Other => "Special".into(),
+        EarnStep::Create => tr.t("reward-earn-creator"),
+        EarnStep::Attend => tr.t("reward-earn-in-person"),
+        EarnStep::Other => tr.t("reward-earn-special"),
+    }
+}
+
+/// "30 min", "20 min × 3d", "2 subs", "Ticket".
+pub fn chip_text(step: &EarnStep) -> String {
+    chip_text_with(step, &crate::services::i18n::translator())
+}
+
+/// The long form, for the chip's accessibility hint, in `tr`'s language.
+pub fn chip_hint_with(step: &EarnStep, tr: &Translator) -> String {
+    match step {
+        EarnStep::Watch { minutes: Some(m), days } => {
+            let time = minutes_text_with(*m, tr);
+            match days {
+                Some(d) => tr.t_args(
+                    "reward-earn-hint-watch-days",
+                    &[("time", FluentValue::from(time.as_str())), ("days", num(i64::from(*d)))],
+                ),
+                None => tr.t_args("reward-earn-hint-watch", &[("time", FluentValue::from(time.as_str()))]),
+            }
+        }
+        EarnStep::Watch { minutes: None, .. } => tr.t("reward-earn-hint-watch-campaign"),
+        EarnStep::Subscribe { count: Some(n) } => {
+            tr.t_args("reward-earn-hint-subscribe", &[("count", num(i64::from(*n)))])
+        }
+        EarnStep::Subscribe { count: None } => tr.t("reward-earn-hint-subscribe-one"),
+        EarnStep::Purchase { ticket: true } => tr.t("reward-earn-hint-ticket"),
+        EarnStep::Purchase { ticket: false } => tr.t("reward-earn-hint-purchase"),
+        EarnStep::Cheer => tr.t("reward-earn-hint-cheer"),
+        EarnStep::Create => tr.t("reward-earn-hint-create"),
+        EarnStep::Attend => tr.t("reward-earn-hint-attend"),
+        EarnStep::Other => tr.t("reward-earn-hint-other"),
     }
 }
 
 /// The long form, for the chip's accessibility hint.
 pub fn chip_hint(step: &EarnStep) -> String {
-    match step {
-        EarnStep::Watch { minutes: Some(m), days } => match days {
-            Some(d) => format!("Watch {} on {d} different days", minutes_text(*m)),
-            None => format!("Watch {}", minutes_text(*m)),
-        },
-        EarnStep::Watch { minutes: None, .. } => "Watch during the campaign".into(),
-        EarnStep::Subscribe { count: Some(n) } => format!("Subscribe or gift {n} subscriptions"),
-        EarnStep::Subscribe { count: None } => "Subscribe or gift a subscription".into(),
-        EarnStep::Purchase { ticket: true } => "Granted with a ticket purchase".into(),
-        EarnStep::Purchase { ticket: false } => "Granted with a purchase".into(),
-        EarnStep::Cheer => "Cheer with Bits".into(),
-        EarnStep::Create => "Something you do as a creator".into(),
-        EarnStep::Attend => "Be there in person".into(),
-        EarnStep::Other => "See the details".into(),
+    chip_hint_with(step, &crate::services::i18n::translator())
+}
+
+/// "3d left", "5h left", "ends soon", "ending"; empty with no end.
+pub fn time_left_with(ends_ms: Option<i64>, now: i64, tr: &Translator) -> String {
+    let Some(end) = ends_ms else { return String::new() };
+    let left = end - now;
+    if left <= 0 {
+        return tr.t("reward-strip-ending");
+    }
+    let hours = left / 3_600_000;
+    if hours >= 48 {
+        tr.t_args("reward-strip-days-left", &[("count", num(hours / 24))])
+    } else if hours >= 1 {
+        tr.t_args("reward-strip-hours-left", &[("count", num(hours))])
+    } else {
+        tr.t("reward-strip-ends-soon")
     }
 }
 
 /// "3d left", "5h left", "ends soon", "ending"; empty with no end.
 pub fn time_left(ends_ms: Option<i64>, now: i64) -> String {
+    time_left_with(ends_ms, now, &crate::services::i18n::translator())
+}
+
+/// "in 6d", "in 5h", "soon".
+pub fn closes_in_with(ends_ms: Option<i64>, now: i64, tr: &Translator) -> String {
     let Some(end) = ends_ms else { return String::new() };
-    let left = end - now;
-    if left <= 0 {
-        return "ending".into();
-    }
-    let hours = left / 3_600_000;
+    let hours = (end - now).div_euclid(3_600_000);
     if hours >= 48 {
-        format!("{}d left", hours / 24)
+        tr.t_args("reward-strip-closes-in-days", &[("count", num(hours / 24))])
     } else if hours >= 1 {
-        format!("{hours}h left")
+        tr.t_args("reward-strip-closes-in-hours", &[("count", num(hours))])
     } else {
-        "ends soon".into()
+        tr.t("reward-strip-closes-soon")
     }
 }
 
 /// "in 6d", "in 5h", "soon".
 pub fn closes_in(ends_ms: Option<i64>, now: i64) -> String {
-    let Some(end) = ends_ms else { return String::new() };
-    let hours = (end - now).div_euclid(3_600_000);
-    if hours >= 48 {
-        format!("in {}d", hours / 24)
-    } else if hours >= 1 {
-        format!("in {hours}h")
+    closes_in_with(ends_ms, now, &crate::services::i18n::translator())
+}
+
+/// "45m", "6h 20m", "2d 3h".
+pub fn watch_time_with(minutes: u32, tr: &Translator) -> String {
+    let m = minutes;
+    if m < 60 {
+        return tr.t_args("reward-strip-watch-minutes", &[("minutes", num(i64::from(m)))]);
+    }
+    let h = m / 60;
+    if h < 48 {
+        return if m % 60 > 0 {
+            tr.t_args(
+                "reward-strip-watch-hours-minutes",
+                &[("hours", num(i64::from(h))), ("minutes", num(i64::from(m % 60)))],
+            )
+        } else {
+            tr.t_args("reward-strip-watch-hours", &[("hours", num(i64::from(h)))])
+        };
+    }
+    if h % 24 > 0 {
+        tr.t_args(
+            "reward-strip-watch-days-hours",
+            &[("days", num(i64::from(h / 24))), ("hours", num(i64::from(h % 24)))],
+        )
     } else {
-        "soon".into()
+        tr.t_args("reward-strip-watch-days", &[("days", num(i64::from(h / 24)))])
     }
 }
 
 /// "45m", "6h 20m", "2d 3h".
 pub fn watch_time(minutes: u32) -> String {
-    let m = minutes;
-    if m < 60 {
-        return format!("{m}m");
-    }
-    let h = m / 60;
-    if h < 48 {
-        return if m % 60 > 0 { format!("{h}h {}m", m % 60) } else { format!("{h}h") };
-    }
-    if h % 24 > 0 {
-        format!("{}d {}h", h / 24, h % 24)
-    } else {
-        format!("{}d", h / 24)
-    }
+    watch_time_with(minutes, &crate::services::i18n::translator())
 }
 
 /// "$17.97".
@@ -296,83 +391,127 @@ pub fn grouped(n: u64) -> String {
     out
 }
 
-pub fn catch_up_view(totals: &CatchUp) -> Option<CatchUpView> {
+pub fn catch_up_view_with(totals: &CatchUp, tr: &Translator) -> Option<CatchUpView> {
     let mut stats = Vec::new();
     if totals.subs > 0 {
-        let label = if totals.subs == 1 { "in 1 sub".to_string() } else { format!("in {} subs", totals.subs) };
+        let label = tr.t_args("reward-catch-up-subs", &[("count", num(i64::from(totals.subs)))]);
         stats.push(Stat { value: usd(totals.sub_cost_cents), label });
     }
     if totals.watch_minutes > 0 {
-        stats.push(Stat { value: watch_time(totals.watch_minutes), label: "of watching".into() });
+        stats.push(Stat { value: watch_time_with(totals.watch_minutes, tr), label: tr.t("reward-catch-up-watching") });
     }
     if totals.tickets > 0 {
-        let label = if totals.tickets == 1 { "event pass" } else { "event passes" };
-        stats.push(Stat { value: totals.tickets.to_string(), label: label.into() });
+        let label = tr.t_args("reward-catch-up-passes", &[("count", num(i64::from(totals.tickets)))]);
+        stats.push(Stat { value: totals.tickets.to_string(), label });
     }
     if stats.is_empty() {
         return None;
     }
-    let mut notes = vec![
-        "Subs and watch time in the same category count toward every badge there, so they are counted once. Subs at the US price of $5.99.".to_string(),
-    ];
+    let mut notes = vec![tr.t("reward-catch-up-note-shared-badges")];
     if totals.random > 0 {
-        notes.push(if totals.random == 1 {
-            "One badge is drawn at random, so it may take more.".to_string()
-        } else {
-            format!("{} badges are drawn at random, so it may take more.", totals.random)
-        });
+        notes.push(tr.t_args("reward-catch-up-note-random-badges", &[("count", num(i64::from(totals.random)))]));
     }
     if totals.unpriced > 0 {
-        notes.push(if totals.unpriced == 1 {
-            "One badge has no cost to add up (Bits, creator tasks).".to_string()
-        } else {
-            format!("{} badges have no cost to add up (Bits, creator tasks).", totals.unpriced)
-        });
+        notes.push(tr.t_args("reward-catch-up-note-unpriced-badges", &[("count", num(i64::from(totals.unpriced)))]));
     }
     if totals.estimated {
-        notes.push("Some numbers come from badge descriptions rather than Twitch.".into());
+        notes.push(tr.t("reward-catch-up-note-estimated-badges"));
     }
     let floor = totals.random > 0 || totals.unpriced > 0;
     Some(CatchUpView {
-        label: if floor { "To catch up, at least" } else { "To catch up" }.into(),
+        label: tr.t(if floor { "reward-catch-up-label-at-least" } else { "reward-catch-up-label" }),
         stats,
         notes,
     })
 }
 
+pub fn catch_up_view(totals: &CatchUp) -> Option<CatchUpView> {
+    catch_up_view_with(totals, &crate::services::i18n::translator())
+}
+
 /// Where a campaign with an allow-list counts: up to three channels by name,
 /// else how many.
-fn channels_note(channels: &[String]) -> Option<String> {
+fn channels_note_with(channels: &[String], tr: &Translator) -> Option<String> {
     match channels.len() {
         0 => None,
-        1..=3 => Some(format!("Only on {}", channels.join(", "))),
-        n => Some(format!("Only on {n} channels")),
+        1..=3 => {
+            let joined = channels.join(", ");
+            Some(tr.t_args("reward-earn-only-on", &[("channels", FluentValue::from(joined.as_str()))]))
+        }
+        n => Some(tr.t_args("reward-earn-only-on-count", &[("count", num(n as i64))])),
     }
+}
+
+/// What a strip row is made from.
+pub struct RowSpec<'a> {
+    pub key: &'a str,
+    pub title: &'a str,
+    pub image: &'a str,
+    pub chips: Vec<EarnChip>,
+    pub random_of: Option<u32>,
+    pub channels: Option<&'a [String]>,
+    pub ends_ms: Option<i64>,
+}
+
+/// A strip row with its time and notes worded in `tr`'s language, and every optional extra empty.
+pub fn missing_row_for_with(spec: RowSpec<'_>, now: i64, tr: &Translator) -> MissingRow {
+    let RowSpec { key, title, image, chips, random_of, channels, ends_ms } = spec;
+    MissingRow {
+        key: key.to_string(),
+        title: title.to_string(),
+        image: image.to_string(),
+        icons_only: chips.len() >= 3,
+        chips,
+        random_note: random_of
+            .filter(|n| *n > 1)
+            .map(|n| tr.t_args("reward-earn-random", &[("count", num(i64::from(n)))])),
+        channels_note: channels.and_then(|c| channels_note_with(c, tr)),
+        time_left: time_left_with(ends_ms, now, tr),
+        urgent: ends_ms.is_some_and(|end| end - now < 24 * 3_600_000),
+        art: None,
+        hint: None,
+        random_hint: None,
+        channels_hint: channels.filter(|c| c.len() > 3).map(|c| c.join(", ")),
+        category: None,
+        needs_link: false,
+        link_prompt: None,
+        progress: None,
+        action: None,
+    }
+}
+
+/// A strip row with its time and notes worded, and every optional extra empty.
+pub fn missing_row_for(spec: RowSpec<'_>, now: i64) -> MissingRow {
+    missing_row_for_with(spec, now, &crate::services::i18n::translator())
 }
 
 fn missing_row(badge: &MissingBadge, icons: &HashMap<String, String>, art: Option<&BadgeArt>, now: i64) -> MissingRow {
     let EarnPath { steps, random_of, channels, .. } = &badge.earn;
-    MissingRow {
-        key: badge.key.clone(),
-        title: badge.title.clone(),
-        image: badge.image_url.clone(),
-        chips: steps
-            .iter()
-            .map(|s| EarnChip {
-                kind: step_kind(s).into(),
-                ticket: matches!(s, EarnStep::Purchase { ticket: true }),
-                text: chip_text(s),
-                hint: chip_hint(s),
-                icon_url: icons.get(step_kind(s)).cloned(),
-            })
-            .collect(),
-        icons_only: steps.len() >= 3,
-        random_note: random_of.filter(|n| *n > 1).map(|n| format!("1 of {n} at random")),
-        channels_note: channels.as_deref().and_then(channels_note),
-        time_left: time_left(badge.ends_ms, now),
-        urgent: badge.ends_ms.is_some_and(|end| end - now < 24 * 3_600_000),
-        art: art.cloned(),
-    }
+    let chips = steps
+        .iter()
+        .map(|s| EarnChip {
+            kind: step_kind(s).into(),
+            ticket: matches!(s, EarnStep::Purchase { ticket: true }),
+            text: chip_text(s),
+            hint: chip_hint(s),
+            icon_url: icons.get(step_kind(s)).cloned(),
+        })
+        .collect();
+    let mut row = missing_row_for(
+        RowSpec {
+            key: &badge.key,
+            title: &badge.title,
+            image: &badge.image_url,
+            chips,
+            random_of: *random_of,
+            channels: channels.as_deref(),
+            ends_ms: badge.ends_ms,
+        },
+        now,
+    );
+    row.art = art.cloned();
+    row.channels_hint = None;
+    row
 }
 
 /// The strip above the wall, from the standing.
@@ -406,13 +545,14 @@ pub fn missing_now(standing: &BadgeStanding, now: i64) -> MissingNow {
         } else {
             Vec::new()
         },
+        stale_note: None,
     }
 }
 
 // ---- The badge blurb ----------------------------------------------------------
 
 static WINDOW_LINE: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"(?im)^[ \t]*(?:event duration|available)[ \t]*:?[ \t]*(.+)$").unwrap());
+    Lazy::new(|| Regex::new(r"(?im)^[ \t]*(?:event duration|event time|available)[ \t]*:?[ \t]*(.+)$").unwrap());
 static CAVEAT: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"(?i)\(([^)]*(?:don't count|do not count|not eligible|excluded|doesn't count)[^)]*)\)").unwrap()
 });
@@ -711,7 +851,15 @@ pub async fn get(app: &crate::rt::AppHandle, sort: Sort, force: bool) -> BadgeWa
     }
     let owned_count = built.iter().filter(|(t, _)| t.owned).count();
     let total = built.len();
+    let forced_candidates = if force {
+        force_refresh_candidates(&built, &metadata)
+    } else {
+        Vec::new()
+    };
     start_backfill(app);
+    if force && !forced_candidates.is_empty() {
+        start_forced_refresh(app, forced_candidates);
+    }
     wake_at_next_change(app, standing.next_change_ms, now);
     BadgeWall {
         loading: false,
@@ -764,6 +912,120 @@ fn start_backfill(app: &crate::rt::AppHandle) {
         for (i, batch) in missing.chunks(5).enumerate() {
             let fetches = batch.iter().map(|(set, version)| {
                 crate::commands::badge_metadata::fetch_badge_metadata(set.clone(), version.clone(), None)
+            });
+            futures::future::join_all(fetches).await;
+            let left = total.saturating_sub(((i + 1) * 5) as u32);
+            SYNC_LEFT.store(left, Ordering::Release);
+            let _ = app.emit(SYNC_EVENT, serde_json::json!({ "left": left }));
+        }
+        SYNC_LEFT.store(0, Ordering::Release);
+        let _ = app.emit("badge-standing-changed", ());
+    });
+}
+
+/// Badges whose cached metadata should be re-fetched on an explicit manual
+/// refresh (SN-855): missing or stale cache entries, plus the newest unowned
+/// badges that still have no resolved earn window (or are coming soon), so
+/// newly opened badges leave the greyed-out state without re-scraping hundreds
+/// of historical permanent badges.
+fn force_refresh_candidates(
+    built: &[(BadgeTile, Rank)],
+    metadata: &HashMap<String, UniversalCacheEntry>,
+) -> Vec<(String, String)> {
+    const RECENT_UNRESOLVED_LIMIT: usize = 24;
+    const TOTAL_LIMIT: usize = 30;
+
+    let mut ordered: Vec<&(BadgeTile, Rank)> = built.iter().collect();
+    ordered.sort_by(|(ta, ra), (tb, rb)| {
+        ra.order
+            .cmp(&rb.order)
+            .then_with(|| tb.added_ms.cmp(&ta.added_ms))
+            .then_with(|| ta.title.cmp(&tb.title))
+    });
+
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut seen: HashSet<(String, String)> = HashSet::new();
+    fn push_tile(
+        tile: &BadgeTile,
+        out: &mut Vec<(String, String)>,
+        seen: &mut HashSet<(String, String)>,
+        limit: usize,
+    ) {
+        for raw_key in &tile.keys {
+            if out.len() >= limit {
+                return;
+            }
+            if let Some((set_id, version)) = raw_key.split_once('/') {
+                let pair = (set_id.to_string(), version.to_string());
+                if seen.insert(pair.clone()) {
+                    out.push(pair);
+                }
+            }
+        }
+    }
+
+    for (tile, _) in &ordered {
+        if out.len() >= TOTAL_LIMIT {
+            break;
+        }
+        let needs_cache_refresh = tile.keys.iter().any(|raw_key| {
+            let Some((set_id, version)) = raw_key.split_once('/') else { return false };
+            match metadata.get(&metadata_key(set_id, version)) {
+                None => true,
+                Some(entry) => crate::commands::badge_metadata::needs_another_fetch(
+                    &entry.metadata.source,
+                    &entry.data,
+                ),
+            }
+        });
+        if needs_cache_refresh {
+            push_tile(tile, &mut out, &mut seen, TOTAL_LIMIT);
+        }
+    }
+
+    let mut inspected_recent = 0usize;
+    for (tile, _) in &ordered {
+        if out.len() >= TOTAL_LIMIT || inspected_recent >= RECENT_UNRESOLVED_LIMIT {
+            break;
+        }
+        if tile.owned {
+            continue;
+        }
+        inspected_recent += 1;
+        if tile.status.is_none() || tile.status.as_deref() == Some("coming-soon") {
+            push_tile(tile, &mut out, &mut seen, TOTAL_LIMIT);
+        }
+    }
+    out
+}
+
+/// Re-scrape `candidates` with `force = Some(true)` and announce when done so
+/// manual pull-to-refresh is never blocked by the one-shot `BACKFILL_STARTED`
+/// latch (SN-855).
+fn start_forced_refresh(app: &crate::rt::AppHandle, candidates: Vec<(String, String)>) {
+    if FORCE_REFRESH_RUNNING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        struct ResetGuard;
+        impl Drop for ResetGuard {
+            fn drop(&mut self) {
+                FORCE_REFRESH_RUNNING.store(false, Ordering::Release);
+            }
+        }
+        let _guard = ResetGuard;
+        use tauri::Emitter;
+        let total = candidates.len() as u32;
+        SYNC_LEFT.store(total, Ordering::Release);
+        let _ = app.emit(SYNC_EVENT, serde_json::json!({ "left": total }));
+        for (i, batch) in candidates.chunks(5).enumerate() {
+            let fetches = batch.iter().map(|(set, version)| {
+                crate::commands::badge_metadata::fetch_badge_metadata(
+                    set.clone(),
+                    version.clone(),
+                    Some(true),
+                )
             });
             futures::future::join_all(fetches).await;
             let left = total.saturating_sub(((i + 1) * 5) as u32);
@@ -1029,6 +1291,20 @@ mod tests {
     }
 
     #[test]
+    fn words_translate_to_other_locales() {
+        let de = Translator::new(sn_i18n::LocaleId::De);
+        assert_eq!(time_left_with(Some(13 * 86_400_000), 0, &de), "noch 13 T.");
+        assert_eq!(closes_in_with(Some(13 * 86_400_000), 0, &de), "in 13 T.");
+        assert_eq!(watch_time_with(63, &de), "1 Std. 3 Min.");
+        assert_eq!(chip_text_with(&EarnStep::Watch { minutes: Some(120), days: None }, &de), "2 Std.");
+        assert_eq!(chip_hint_with(&EarnStep::Watch { minutes: Some(120), days: None }, &de), "2 Std. schauen");
+        let ja = Translator::new(sn_i18n::LocaleId::Ja);
+        assert_ne!(time_left_with(Some(3 * 86_400_000), 0, &ja), "3d left");
+        assert_ne!(closes_in_with(Some(3 * 86_400_000), 0, &ja), "in 3d");
+        assert_ne!(chip_text_with(&EarnStep::Watch { minutes: Some(120), days: None }, &ja), "2 hr");
+    }
+
+    #[test]
     fn catch_up_reads_as_a_floor_with_draws() {
         let view = catch_up_view(&CatchUp {
             subs: 3,
@@ -1099,5 +1375,56 @@ mod tests {
         let body = body_of("pub async fn get(");
         assert!(body.contains("&standing.added, &standing.art, &owned, now)"));
         assert!(body.contains("&again.added, &again.art, &owned, now)"));
+    }
+
+    #[test]
+    fn force_refresh_candidates_picks_missing_and_recent_unresolved_badges() {
+        let owned: HashSet<&str> = HashSet::from(["other/1"]);
+        let built = tiles(&catalogue(), &HashMap::new(), &HashMap::new(), &HashMap::new(), &HashMap::new(), &owned, 0);
+        // With empty metadata cache, every uncached tile version is a candidate.
+        let all_missing = force_refresh_candidates(&built, &HashMap::new());
+        assert!(all_missing.contains(&("glhf".into(), "2".into())));
+        assert!(all_missing.contains(&("other".into(), "1".into())));
+
+        // Even when cached as socket-enrichment with no resolved window, unowned
+        // recent tiles with status == None are still included on forced refresh (SN-855).
+        let unowned_built = tiles(&catalogue(), &HashMap::new(), &HashMap::new(), &HashMap::new(), &HashMap::new(), &HashSet::new(), 0);
+        let mut meta = HashMap::new();
+        for (set_id, ver) in [("glhf", "1"), ("glhf", "2"), ("other", "1")] {
+            let k = metadata_key(set_id, ver);
+            meta.insert(
+                k.clone(),
+                universal_cache_service::UniversalCacheEntry {
+                    id: k,
+                    cache_type: CacheType::Badge,
+                    data: serde_json::json!({
+                        "more_info": "Watch any channel",
+                        "usage_stats": "100 users",
+                        "badgebase_supplemented": true
+                    }),
+                    metadata: universal_cache_service::CacheMetadata {
+                        timestamp: 0,
+                        expiry_days: 0,
+                        source: crate::commands::badge_metadata::ENRICHMENT_SOURCE.into(),
+                        version: 1,
+                    },
+                    position: None,
+                },
+            );
+        }
+        let cached_unresolved = force_refresh_candidates(&unowned_built, &meta);
+        assert!(cached_unresolved.contains(&("glhf".into(), "2".into())));
+        // Owned tiles with already-supplemented enrichment are skipped on forced refresh.
+        let owned_cached = force_refresh_candidates(&built, &meta);
+        assert!(!owned_cached.contains(&("glhf".into(), "2".into())));
+
+        // Owned tiles with thin, unsupplemented enrichment ARE picked once so BadgeBase can enrich them.
+        let mut thin_meta = meta.clone();
+        thin_meta.get_mut(&metadata_key("glhf", "2")).unwrap().data = serde_json::json!({
+            "more_info": "Reach Level 9 during Bonus Round",
+            "usage_stats": null
+        });
+        let thin_candidates = force_refresh_candidates(&built, &thin_meta);
+        assert!(thin_candidates.contains(&("glhf".into(), "2".into())));
     }
 }

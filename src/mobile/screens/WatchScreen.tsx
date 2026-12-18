@@ -35,6 +35,7 @@ import { PhoneTileStrip } from '../tiles/PhoneTileStrip';
 import { MobileOfflineChin } from '../player/MobileOfflineRoom';
 import { toggleLiveMute, useLiveVideoMuted, useLiveVideoPaused } from '../player/liveVideo';
 import { miniLayerTransform } from '../watch/miniLayer';
+import { useT } from '../../i18n';
 import { keepsAudioAfterPip } from '../player/lockScreenAudio';
 import { MobileChatPane } from '../chat/MobileChatPane';
 import { PHONE_SIDE_CHAT_MIN, composerFolds, sideChatShownWidth } from '../watch/sideChat';
@@ -95,7 +96,7 @@ import {
 } from '../watch/verticalView';
 import { VerticalChatButton, VerticalChatHandle } from '../watch/VerticalChat';
 import { foldedStack, VERTICAL_CHROME } from '../watch/verticalChatParts';
-import { DialIndicator, ZoomIndicator, type DialAxis, type DialReading } from '../watch/DialIndicator';
+import { WatchHudOverlay, type DialAxis, type WatchHudHandle } from '../watch/DialIndicator';
 import { dialCanStart, swipeDialsOn } from '../watch/dialZone';
 import {
   dialHundredth,
@@ -191,6 +192,7 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const insetsFor = (_viewport: { w: number; h: number }): ResolvedInsets => readInsets();
 
 export const WatchScreen: React.FC = () => {
+  const t = useT();
   const isLoading = useAppStore((s) => s.isLoading);
   const streamUrl = useAppStore((s) => s.streamUrl);
   const currentStream = useAppStore((s) => s.currentStream);
@@ -250,11 +252,8 @@ export const WatchScreen: React.FC = () => {
   // the stack's layout).
   const showPolls = useAppStore((s) => s.settings.show_polls) !== false;
   const showPredictions = useAppStore((s) => s.settings.show_predictions) !== false;
-  const [dial, setDial] = useState<DialReading | null>(null);
+  const hudRef = useRef<WatchHudHandle | null>(null);
   const dialHide = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The pinch's readout ("Zoomed to fill" / "Fit to screen"). It shares the dial
-  // readout's spot and timer, so the two never show at once.
-  const [zoomNote, setZoomNote] = useState<boolean | null>(null);
   const [touches] = useState(createBandTouches);
   // The zoom surface a pinch began on; a player replaced mid-pinch ends it with
   // no write.
@@ -315,6 +314,8 @@ export const WatchScreen: React.FC = () => {
     /** The chat swipe's last x and horizontal speed (CSS px per ms). */
     lastX?: number;
     vx?: number;
+    /** Snapshot of native safe-area insets taken at drag start so drag and commit agree. */
+    insets?: ResolvedInsets;
     /** SN-40, a press in the tall layout: where it began, the chat's state
      *  then (the drag decides from it), whether a drag up may start there (not
      *  in the bottom gesture strip), and what it latched to at the slop. */
@@ -1065,7 +1066,7 @@ export const WatchScreen: React.FC = () => {
     if (g.kind === 'move' && scaleModel) setMiniPos({ x: boxX.get(), y: boxY.get() });
     if (g.kind === 'dial') {
       if (dialHide.current) clearTimeout(dialHide.current);
-      dialHide.current = setTimeout(() => setDial(null), 650);
+      dialHide.current = setTimeout(() => hudRef.current?.setDial(null), 650);
     }
   }, [scaleModel, boxX, boxY]);
 
@@ -1080,9 +1081,9 @@ export const WatchScreen: React.FC = () => {
     if (!surface || surface !== began || want === startFill) return;
     void writeZoomToFill(want);
     if (dialHide.current) clearTimeout(dialHide.current);
-    setDial(null);
-    setZoomNote(want);
-    dialHide.current = setTimeout(() => setZoomNote(null), 900);
+    hudRef.current?.setDial(null);
+    hudRef.current?.setZoomNote(want);
+    dialHide.current = setTimeout(() => hudRef.current?.setZoomNote(null), 900);
   }, []);
 
   // A pinch in flight ends with no change when the picture stops being
@@ -1282,6 +1283,7 @@ export const WatchScreen: React.FC = () => {
         vy: 0,
         progress: 0,
         moved: false,
+        insets: mini ? readInsets() : undefined,
       };
       // Only ever armed by the gesture whose click it is meant to swallow. A
       // canceled drag produces no click, so without this the flag would sit
@@ -1409,7 +1411,7 @@ export const WatchScreen: React.FC = () => {
           suppressClick.current = true;
           setDragging(false);
           if (dialHide.current) clearTimeout(dialHide.current);
-          dialHide.current = setTimeout(() => setDial(null), 650);
+          dialHide.current = setTimeout(() => hudRef.current?.setDial(null), 650);
         };
         // The stream closed or went offline under the finger: there is no
         // picture left to dial.
@@ -1422,7 +1424,7 @@ export const WatchScreen: React.FC = () => {
           clearTimeout(dialHide.current);
           dialHide.current = null;
         }
-        setZoomNote(null);
+        hudRef.current?.setZoomNote(null);
         if (d.brightness) {
           // The rule decides the level, Auto past the bottom and the haptic
           // (brightnessDial.ts); this only applies what it says.
@@ -1436,7 +1438,7 @@ export const WatchScreen: React.FC = () => {
           // swipe ends rather than put the level back, and the readout says
           // what is on the screen now.
           if (move.stop) {
-            setDial(move.reading);
+            hudRef.current?.setDial(move.reading);
             endSwipe();
             return;
           }
@@ -1447,7 +1449,7 @@ export const WatchScreen: React.FC = () => {
           // The detent into Auto is one notch firmer than a tens digit crossed.
           if (move.haptic === 'detent') hapticTick();
           else if (move.haptic === 'step') hapticStep();
-          setDial(move.reading);
+          hudRef.current?.setDial(move.reading);
           return;
         }
         const value = Math.max(0, Math.min(1, d.start - dy / d.travel));
@@ -1464,11 +1466,11 @@ export const WatchScreen: React.FC = () => {
             hapticStep();
           }
         }
-        setDial({ axis: d.axis, value });
+        hudRef.current?.setDial({ axis: d.axis, value });
         return;
       }
       if (g.kind === 'move') {
-        const to = clampMini(g.px + dx, g.py + dy, viewport.w, viewport.h, readInsets(), BOTTOM_GAP, miniBox);
+        const to = clampMini(g.px + dx, g.py + dy, viewport.w, viewport.h, g.insets ?? tallInsets, BOTTOM_GAP, miniBox);
         if (scaleModel) {
           // Straight onto the transform: no render per move.
           boxX.set(to.x);
@@ -1485,7 +1487,7 @@ export const WatchScreen: React.FC = () => {
       if (scaleModel) prog.set(g.progress);
       else setShrink(g.progress);
     },
-    [viewport.w, viewport.h, chatColumnEl, scaleModel, boxX, boxY, prog, touches, miniBox],
+    [viewport.w, viewport.h, chatColumnEl, scaleModel, boxX, boxY, prog, touches, miniBox, tallInsets],
   );
 
   const onBandPointerUp = useCallback(
@@ -1529,7 +1531,7 @@ export const WatchScreen: React.FC = () => {
         // clears itself. A dial never moves the layer, so nothing to commit.
         if (g.moved) {
           if (dialHide.current) clearTimeout(dialHide.current);
-          dialHide.current = setTimeout(() => setDial(null), 650);
+          dialHide.current = setTimeout(() => hudRef.current?.setDial(null), 650);
         }
         return;
       }
@@ -1627,7 +1629,7 @@ export const WatchScreen: React.FC = () => {
     if (scaleModel && g.kind === 'move') setMiniPos({ x: boxX.get(), y: boxY.get() });
     if (g.kind === 'dial') {
       if (dialHide.current) clearTimeout(dialHide.current);
-      dialHide.current = setTimeout(() => setDial(null), 650);
+      dialHide.current = setTimeout(() => hudRef.current?.setDial(null), 650);
     }
   }, [scaleModel, boxX, boxY, touches]);
 
@@ -2047,7 +2049,7 @@ export const WatchScreen: React.FC = () => {
                   the 32px circle just marks where it lives. */}
               <button
                 className="absolute top-0 right-0 z-20 w-14 h-14 flex items-start justify-end p-1.5"
-                aria-label="Close stream"
+                aria-label={t('watch-screen-close')}
                 onPointerDown={(e) => {
                   // A new tap clears any stale trailing-click suppression: the band
                   // normally does it in ITS pointerdown, but this button stops
@@ -2073,7 +2075,7 @@ export const WatchScreen: React.FC = () => {
               {playingHere && !(vodPlayback && mediaType !== 'live') && (
                 <button
                   className="absolute bottom-0 left-0 z-20 w-14 h-14 flex items-end justify-start p-1.5"
-                  aria-label={liveMuted ? 'Unmute' : 'Mute'}
+                  aria-label={liveMuted ? t('watch-screen-unmute') : t('watch-screen-mute')}
                   onPointerDown={(e) => {
                     // As the X: a press here never starts a drag, and clears a
                     // stale trailing-click suppression.
@@ -2092,8 +2094,7 @@ export const WatchScreen: React.FC = () => {
               )}
             </div>
           )}
-          <DialIndicator dial={dial} />
-          <ZoomIndicator fill={zoomNote} />
+          <WatchHudOverlay ref={hudRef} />
           {/* The box's hairline edge, so it reads over any thumbnail under it.
               In the band's own pixels, so it is 1 px on screen in the box. */}
           {scaleModel && mini && (
@@ -2227,7 +2228,7 @@ export const WatchScreen: React.FC = () => {
                 <div
                   data-tall-region="lowerThird"
                   role="button"
-                  aria-label="Show full chat"
+                  aria-label={t('watch-screen-show-chat')}
                   className="absolute inset-0 z-10"
                   style={{ touchAction: 'none' }}
                   onPointerDown={onBandPointerDown}

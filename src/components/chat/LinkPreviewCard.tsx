@@ -21,6 +21,9 @@ import {
   type LinkPreview,
 } from '../../services/linkPreviewService';
 import type { LinkCardShape } from '../../services/twitchChat';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
+import { Rich } from '../../i18n/Rich';
 
 // Twitch clips and VODs deep-link into the in-app player (the user's stated
 // preference) rather than opening the browser. start_stream (via playMedia)
@@ -126,13 +129,6 @@ function formatMediaDuration(seconds: number): string {
   const s = total % 60;
   if (h > 0) return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   return `${m}:${s.toString().padStart(2, '0')}`;
-}
-
-// Compact view count: 1234 -> "1.2K", 3_400_000 -> "3.4M".
-function formatViews(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
-  return `${n}`;
 }
 
 // --- Fixed card frames ------------------------------------------------------
@@ -409,6 +405,8 @@ export const LinkPreviewCard = memo(function LinkPreviewCard({
    *  undefined when the caller does not know, and the card asks Rust. */
   expectedCard?: LinkCardShape | null;
 }) {
+  const t = useT();
+  const fmt = useFormat();
   // undefined = unresolved, null = no preview, object = card. Nothing is cached
   // (chat links are ephemeral), so every card starts unresolved and fetches once.
   const [preview, setPreview] = useState<LinkPreview | null | undefined>(resolved);
@@ -586,14 +584,14 @@ export const LinkPreviewCard = memo(function LinkPreviewCard({
             className="glass-panel no-live-blur inline-flex min-w-0 cursor-pointer items-center gap-1.5 px-2.5 py-1.5 align-middle transition-colors hover:bg-white/[0.03]"
           >
             <Eye size={13} className="flex-shrink-0 text-textSecondary" />
-            <span className="truncate text-xs text-textSecondary">Load preview · {hostOf(url)}</span>
+            <span className="truncate text-xs text-textSecondary">{t('link-preview-card-load', { host: hostOf(url) })}</span>
           </div>
         </Tooltip>
-        <Tooltip content={`Always trust ${hostOf(url)}`} side="top">
+        <Tooltip content={t('link-preview-card-always-trust', { host: hostOf(url) })} side="top">
           <button
             type="button"
             onClick={trustHostAndLoad}
-            aria-label={`Always trust ${hostOf(url)}`}
+            aria-label={t('link-preview-card-always-trust', { host: hostOf(url) })}
             className="glass-panel no-live-blur flex flex-shrink-0 cursor-pointer items-center justify-center p-1.5 text-textSecondary transition-colors hover:bg-white/[0.03] hover:text-textPrimary"
           >
             <ShieldCheck size={14} />
@@ -629,7 +627,7 @@ export const LinkPreviewCard = memo(function LinkPreviewCard({
         <Tooltip content={url} side="top">
           <div className="glass-panel no-live-blur mt-1 inline-flex max-w-md items-center gap-1.5 px-2.5 py-1.5 align-middle text-xs text-textSecondary">
             <Eye size={13} className="flex-shrink-0 opacity-50" />
-            <span className="truncate">No preview available · {hostOf(url)}</span>
+            <span className="truncate">{t('link-preview-card-unavailable', { host: hostOf(url) })}</span>
           </div>
         </Tooltip>
       );
@@ -652,7 +650,7 @@ export const LinkPreviewCard = memo(function LinkPreviewCard({
               {showImage && (
                 <img
                   src={preview.image as string}
-                  alt={preview.title ?? 'YouTube video'}
+                  alt={preview.title ?? t('link-preview-card-youtube-video')}
                   loading="lazy"
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-cover"
@@ -734,7 +732,7 @@ export const LinkPreviewCard = memo(function LinkPreviewCard({
                 <SocialLogo platform="instagram" size={13} />
                 <span className="flex-shrink-0 font-semibold">Instagram</span>
                 {typeof preview.member_count === 'number' && (
-                  <Line className="text-textSecondary/70">· {formatViews(preview.member_count)} followers</Line>
+                  <Line className="text-textSecondary/70">{t('link-preview-card-followers', { shown: fmt.compact(preview.member_count) })}</Line>
                 )}
               </div>
               <div className={`${TITLE} font-semibold`}>{preview.title && <Line>{preview.title}</Line>}</div>
@@ -807,7 +805,7 @@ export const LinkPreviewCard = memo(function LinkPreviewCard({
     const meta = [
       preview.author,
       preview.description,
-      typeof preview.view_count === 'number' ? `${formatViews(preview.view_count)} views` : null,
+      typeof preview.view_count === 'number' ? t('link-preview-card-views', { shown: fmt.compact(preview.view_count) }) : null,
     ].filter(Boolean);
     return wrap(
       <div {...cardProps} className={CARD}>
@@ -817,7 +815,7 @@ export const LinkPreviewCard = memo(function LinkPreviewCard({
               {showImage && (
                 <img
                   src={preview.image as string}
-                  alt={preview.title ?? (preview.kind === 'vod' ? 'Twitch VOD' : 'Twitch clip')}
+                  alt={preview.title ?? (preview.kind === 'vod' ? t('link-preview-card-twitch-vod') : t('link-preview-card-twitch-clip'))}
                   loading="lazy"
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-cover"
@@ -896,7 +894,11 @@ export const LinkPreviewCard = memo(function LinkPreviewCard({
                       <span className="relative inline-flex h-2 w-2 rounded-full bg-green-500" />
                     </span>
                     <Line>
-                      <span className="font-semibold text-textPrimary">{online.toLocaleString()}</span> Online
+                      <Rich
+                        id="link-preview-card-online"
+                        args={{ count: fmt.number(online) }}
+                        tags={{ n: (c) => <span className="font-semibold text-textPrimary">{c}</span> }}
+                      />
                     </Line>
                   </span>
                 )}
@@ -904,7 +906,11 @@ export const LinkPreviewCard = memo(function LinkPreviewCard({
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span className="h-2 w-2 flex-shrink-0 rounded-full bg-textMuted/50" />
                     <Line>
-                      <span className="font-semibold text-textPrimary">{members.toLocaleString()}</span> Members
+                      <Rich
+                        id="link-preview-card-members"
+                        args={{ count: fmt.number(members) }}
+                        tags={{ n: (c) => <span className="font-semibold text-textPrimary">{c}</span> }}
+                      />
                     </Line>
                   </span>
                 )}
@@ -914,7 +920,7 @@ export const LinkPreviewCard = memo(function LinkPreviewCard({
           join={
             <span className="discord-join-button flex flex-shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-[12px] font-semibold text-white">
               <DiscordGlyph size={14} />
-              Join
+              {t('link-preview-card-join')}
             </span>
           }
         />
@@ -1028,7 +1034,7 @@ export const LinkPreviewCard = memo(function LinkPreviewCard({
       >
         <img
           src={preview.image}
-          alt="Linked image"
+          alt={t('link-preview-card-linked-image')}
           loading="lazy"
           referrerPolicy="no-referrer"
           className={h ? 'block object-contain' : 'max-h-72 w-auto object-contain'}

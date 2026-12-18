@@ -19,6 +19,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
+use crate::services::i18n::t;
 use crate::services::twitch_service::TwitchService;
 
 const HELIX_URL: &str = "https://api.twitch.tv/helix/moderation/unban_requests";
@@ -190,6 +191,24 @@ pub enum Refusal {
     Other,
 }
 
+impl Refusal {
+    pub const ALL: &'static [Refusal] = &[
+        Refusal::NotReceiving,
+        Refusal::AlreadyHandled,
+        Refusal::NotAllowed,
+        Refusal::Other,
+    ];
+
+    pub fn label_key(&self) -> &'static str {
+        match self {
+            Refusal::NotReceiving => "rs-unban-requests-not-receiving",
+            Refusal::AlreadyHandled => "rs-unban-requests-already-handled",
+            Refusal::NotAllowed => "rs-unban-requests-not-allowed",
+            Refusal::Other => "rs-unban-requests-other",
+        }
+    }
+}
+
 pub fn refusal(status: u16) -> Refusal {
     match status {
         400 => Refusal::NotReceiving,
@@ -199,13 +218,8 @@ pub fn refusal(status: u16) -> Refusal {
     }
 }
 
-pub fn refusal_words(r: &Refusal) -> &'static str {
-    match r {
-        Refusal::NotReceiving => "This channel doesn't take unban requests",
-        Refusal::AlreadyHandled => "Someone already handled this request",
-        Refusal::NotAllowed => "Only this channel's moderators can answer unban requests",
-        Refusal::Other => "Twitch didn't take that, try again",
-    }
+pub fn refusal_words(r: &Refusal) -> String {
+    t(r.label_key())
 }
 
 /// The channel's rows with their ages worded for now.
@@ -357,8 +371,8 @@ pub fn on_moderate(event: &Value) {
 }
 
 async fn moderator_id() -> Result<(String, String), String> {
-    let token = TwitchService::get_token().await.map_err(|_| "Sign in to Twitch first".to_string())?;
-    let me = TwitchService::get_user_info().await.map_err(|_| "Sign in to Twitch first".to_string())?;
+    let token = TwitchService::get_token().await.map_err(|_| t("rs-unban-requests-sign-in-first"))?;
+    let me = TwitchService::get_user_info().await.map_err(|_| t("rs-unban-requests-sign-in-first"))?;
     Ok((token, me.id))
 }
 
@@ -486,7 +500,7 @@ pub async fn resolve_unban_request(
         .header("Authorization", format!("Bearer {}", token))
         .send()
         .await
-        .map_err(|_| refusal_words(&Refusal::Other).to_string())?;
+        .map_err(|_| refusal_words(&Refusal::Other))?;
     let status = resp.status().as_u16();
     if resp.status().is_success() {
         if let Some((channel, user_id)) = remove_id(&request_id, now_ms()) {
@@ -525,7 +539,7 @@ pub async fn resolve_unban_request(
         }
         _ => {}
     }
-    Err(refusal_words(&why).to_string())
+    Err(refusal_words(&why))
 }
 
 #[cfg(test)]
@@ -673,5 +687,16 @@ mod tests {
         assert_eq!(refusal_words(&refusal(404)), "Someone already handled this request");
         assert_eq!(refusal(403), Refusal::NotAllowed);
         assert_eq!(refusal(500), Refusal::Other);
+    }
+
+    #[test]
+    fn refusal_keys_resolve_everywhere() {
+        for locale in sn_i18n::LocaleId::ALL {
+            let tr = sn_i18n::Translator::new(*locale);
+            for r in Refusal::ALL {
+                let key = r.label_key();
+                assert!(tr.try_t(key).is_some(), "{key} does not resolve in {}", locale.code());
+            }
+        }
     }
 }

@@ -9,10 +9,12 @@ import { errorText } from '../../../utils/automations';
 import { convertReminder, restoreReminder, ruleMadeFrom } from '../../../utils/reminderRules';
 import { Tooltip } from '../../ui/Tooltip';
 import { QUIET_BUTTON } from './parts';
+import { useT } from '../../../i18n';
 
 const PROBLEM = 'max-w-xs text-right text-[11.5px] leading-snug text-error';
 
 export function MakeRuleButton({ reminderId }: { reminderId: string }) {
+  const t = useT();
   const openSettings = useAppStore((s) => s.openSettings);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -31,12 +33,12 @@ export function MakeRuleButton({ reminderId }: { reminderId: string }) {
       <Tooltip
         content={
           <span className="block max-w-[32ch] text-left leading-relaxed">
-            Build a rule from this reminder, in Test. The reminder switches off, and you can turn it back on.
+            {t('reminder-rule-actions-make-rule-tip')}
           </span>
         }
       >
         <button type="button" onClick={run} disabled={busy} className={QUIET_BUTTON}>
-          Make it a rule
+          {t('automations-reminder-make-rule')}
         </button>
       </Tooltip>
       {problem && (
@@ -49,6 +51,7 @@ export function MakeRuleButton({ reminderId }: { reminderId: string }) {
 }
 
 export function ConvertedNote({ reminderId, compact = false }: { reminderId: string; compact?: boolean }) {
+  const t = useT();
   const openSettings = useAppStore((s) => s.openSettings);
   const ruleId = useAutomationStatusStore((s) => ruleMadeFrom(s.status, reminderId));
   const [problem, setProblem] = useState<string | null>(null);
@@ -69,7 +72,7 @@ export function ConvertedNote({ reminderId, compact = false }: { reminderId: str
       >
         <span className="inline-flex items-center gap-1 text-[12px] text-textMuted">
           <Check size={12} className="text-accent" />
-          Now a rule
+          {t('automations-reminder-now-a-rule')}
         </span>
         <span className="flex items-center gap-2">
           {ruleId && (
@@ -78,11 +81,11 @@ export function ConvertedNote({ reminderId, compact = false }: { reminderId: str
               onClick={() => openSettings('Automations', undefined, `rule:${ruleId}`)}
               className={QUIET_BUTTON}
             >
-              Open rule
+              {t('automations-reminder-open-rule')}
             </button>
           )}
           <button type="button" onClick={back} className={QUIET_BUTTON}>
-            Turn back on
+            {t('automations-reminder-turn-back-on')}
           </button>
         </span>
       </div>

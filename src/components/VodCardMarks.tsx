@@ -1,6 +1,7 @@
 import type { VodProgressSummary } from '../types';
 import { vodProgressFraction } from '../utils/vodProgress';
 import { CardChip } from './ui/CardChip';
+import { useT } from '../i18n';
 
 /**
  * Watched-progress marks for a VOD card. Rust joins `progress` onto every
@@ -19,12 +20,13 @@ export function VodProgressBar({
   progress: VodProgressSummary | undefined;
   lengthSeconds: number | undefined;
 }) {
+  const t = useT();
   const frac = vodProgressFraction(progress, lengthSeconds);
   if (frac == null) return null;
   return (
     <div
       className="pointer-events-none absolute inset-x-1 -bottom-[5.5px] h-[3px] overflow-hidden rounded-full bg-textPrimary/15"
-      aria-label={progress?.completed ? 'Watched' : `Watched ${Math.round(frac * 100)}%`}
+      aria-label={progress?.completed ? t('vod-card-marks-watched') : t('vod-card-marks-watched-percent', { percent: Math.round(frac * 100) })}
     >
       <div className="h-full rounded-full bg-accent" style={{ width: `${frac * 100}%` }} />
     </div>
@@ -34,10 +36,11 @@ export function VodProgressBar({
 /** A VOD whose broadcast is still live (the recording grows): the stream
  *  cards' own LIVE chip, saying so. */
 export function VodRecordingBadge({ status }: { status: string | undefined }) {
+  const t = useT();
   if (status !== 'recording') return null;
   return (
     <CardChip kind="live" className="absolute top-1.5 right-1.5">
-      Live now
+      {t('vod-card-marks-live-now')}
     </CardChip>
   );
 }

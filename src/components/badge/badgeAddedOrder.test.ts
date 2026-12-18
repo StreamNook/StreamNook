@@ -177,11 +177,12 @@ describe('the surfaces read the date Rust resolved', () => {
     expect(detail).toContain('addedLabelFor(added, setId, badge.id)');
     expect(detail).toContain("listen('badge-standing-changed', read)");
     expect(detail).toContain('badgeBaseInfo?.usage_stats || addedLabel || isDrops');
-    expect(detail).toContain('Added {addedLabel}');
+    expect(detail).toContain("t('badge-detail-overlay-added', { when: addedLabel })");
   });
 
   it('the phone sheet shows the tile label Rust worked out', () => {
     const rewards = read('../../mobile/screens/RewardsScreen.tsx');
-    expect(rewards).toContain('Added {badgeDetail.added_label}');
+    expect(rewards).toContain("t('rewards-screen-added', { date: badgeDetail.added_label })");
+    expect(read('../../../src-tauri/crates/sn-i18n/locales/en-US.ftl')).toMatch(/^rewards-screen-added = Added \{ \$date \}$/m);
   });
 });

@@ -5,6 +5,7 @@
 import { HandHeart } from 'lucide-react';
 import type { CharityCampaign } from '../../types';
 import { Tooltip } from '../ui/Tooltip';
+import { useT } from '../../i18n';
 
 /** The charity's own logo, round, or the hand-heart when it has none. */
 export function CharityMark({ campaign, size }: { campaign: CharityCampaign; size: number }) {
@@ -58,11 +59,12 @@ export function CharityProgress({
 /** The charity's logo, then "Fundraising for" over its name: the head of the
  *  hover card and of the open fundraiser card at the top of chat. */
 export function CharityHeading({ campaign }: { campaign: CharityCampaign }) {
+  const t = useT();
   return (
     <div className="flex items-center gap-2">
       <CharityMark campaign={campaign} size={28} />
       <div className="min-w-0">
-        <div className="text-[11px] leading-tight text-textSecondary">Fundraising for</div>
+        <div className="text-[11px] leading-tight text-textSecondary">{t('donate-button-fundraising-for')}</div>
         <div className="truncate text-[13px] font-semibold leading-tight text-textPrimary">{campaign.charity_name}</div>
       </div>
     </div>
@@ -108,12 +110,13 @@ export function DonateButton({
   iconOnly = false,
   markFirst = false,
 }: DonateButtonProps) {
+  const t = useT();
   const mark = <CharityMark campaign={campaign} size={markSize} />;
   return (
     <Tooltip content={<CharityCard campaign={campaign} />} side={side} describe>
-      <button type="button" onClick={onClick} className={className} aria-label={`Donate to ${campaign.charity_name}`}>
+      <button type="button" onClick={onClick} className={className} aria-label={t('donate-button-aria', { name: campaign.charity_name })}>
         {markFirst && mark}
-        {!iconOnly && <span>Donate</span>}
+        {!iconOnly && <span>{t('donate-button-label')}</span>}
         {!markFirst && mark}
       </button>
     </Tooltip>

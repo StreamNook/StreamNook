@@ -8,7 +8,7 @@ import { create } from 'zustand';
 
 export type AccountStatus = 'connected' | 'expired' | 'not_connected';
 
-export type SignInReason = 'new_permissions';
+export type SignInReason = 'new_permissions' | 'session_expired';
 
 export type MainAccountId = 'twitch' | 'youtube' | 'kick' | 'tiktok';
 export type ExtraAccountId = 'twitch_drops' | 'seventv';

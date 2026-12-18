@@ -10,7 +10,12 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 use tauri::Emitter;
 
-use crate::services::{account_store::AccountStore, chat_rules::ChatRules, providers::key::normalize_channel};
+use crate::services::{
+    account_store::AccountStore,
+    chat_rules::ChatRules,
+    i18n::t,
+    providers::key::normalize_channel,
+};
 
 #[cfg(any(target_os = "android", test))]
 mod ban_probe;
@@ -292,11 +297,11 @@ pub fn active(channel: &str, account_id: &str) -> Option<ChatRestriction> {
     with_store(|s| s.get(&key(channel, account_id), chrono::Utc::now().timestamp_millis()))
 }
 
-pub fn refusal(channel: &str, account_id: &str) -> Option<&'static str> {
+pub fn refusal(channel: &str, account_id: &str) -> Option<String> {
     active(channel, account_id).map(
         |restriction| match (restriction.duration_unknown, restriction.expires_at_ms) {
-            (false, None) => "You are banned from this chat",
-            _ => "You are timed out in this chat",
+            (false, None) => t("rs-chat-restriction-banned"),
+            _ => t("rs-chat-restriction-timed-out"),
         },
     )
 }
@@ -1011,7 +1016,7 @@ mod tests {
         on_live_message(channel, viewer, &(sent + 1).to_string());
         assert!(active(channel, viewer).is_none());
         on_clearchat(channel, Some(viewer), None, sent, now);
-        assert_eq!(refusal(channel, viewer), Some("You are banned from this chat"));
+        assert_eq!(refusal(channel, viewer).as_deref(), Some("You are banned from this chat"));
         on_moderate(
             &json!({"broadcaster_user_login":channel,"action":"unban","unban":{"user_id":viewer}}),
             None,
@@ -1038,7 +1043,7 @@ mod tests {
         on_refusal(room, account, "user_timed_out", "Timed out");
         let unknown = active(room, account).unwrap();
         assert!(unknown.duration_unknown && unknown.expires_at_ms.is_none());
-        assert_eq!(refusal(room, account), Some("You are timed out in this chat"));
+        assert_eq!(refusal(room, account).as_deref(), Some("You are timed out in this chat"));
         update(&key(room, account), None);
     }
 }

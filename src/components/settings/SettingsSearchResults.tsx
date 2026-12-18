@@ -4,7 +4,7 @@ import { searchSettings, type SettingsIndexEntry } from './searchIndex';
 import { settingsBreadcrumbParts, settingsSearchGroup } from './settingsTree';
 import { useSettingNeedsVersion } from '../../utils/settingNeeds';
 import { useT } from '../../i18n';
-import { slugifyKey } from './_primitives';
+import { descKey, slugifyKey } from './_primitives';
 import { pluginSearchRows } from '../../utils/pluginSearch';
 import { useInstalledPlugins } from '../../stores/installedPluginsStore';
 import { usePluginCatalog } from '../../stores/pluginCatalogStore';
@@ -67,8 +67,8 @@ const SettingsSearchResults = ({
     // to run it again.
     void needsVersion;
     if (provided) return provided;
-    return [...pluginSearchRows(query, installedPlugins, catalog), ...searchSettings(query)];
-  }, [provided, query, needsVersion, installedPlugins, catalog]);
+    return [...pluginSearchRows(query, t, installedPlugins, catalog), ...searchSettings(query)];
+  }, [provided, query, needsVersion, installedPlugins, catalog, t]);
 
   // Relevance order is preserved: the best-matching destination rises to the top.
   const grouped = useMemo(() => {
@@ -112,8 +112,11 @@ const SettingsSearchResults = ({
     );
     const localizedDesc = entry.description
       ? t.or(
-          `settings-row-${secSlug}-${rowSlug}-desc`,
-          t.or(`settings-row-${rowSlug}-desc`, t.or(`settings-sub-${rowSlug}-desc`, entry.description)),
+          descKey(entry.description),
+          t.or(
+            `settings-row-${secSlug}-${rowSlug}-desc`,
+            t.or(`settings-row-${rowSlug}-desc`, t.or(`settings-sub-${rowSlug}-desc`, entry.description)),
+          ),
         )
       : '';
     return (

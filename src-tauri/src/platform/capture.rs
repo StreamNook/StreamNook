@@ -22,6 +22,8 @@
 //! failure, not a bug, and [`CaptureError::PermissionDenied`] exists so the UI
 //! can say so instead of reporting a generic failure.
 
+use crate::services::i18n::{t, t_args};
+use sn_i18n::FluentValue;
 use std::fmt;
 use std::path::Path;
 
@@ -40,13 +42,13 @@ pub enum CaptureError {
 impl fmt::Display for CaptureError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::EmptyRegion => write!(f, "capture region has zero size"),
-            Self::PermissionDenied => write!(
-                f,
-                "screen recording permission has not been granted to StreamNook"
-            ),
-            Self::Failed(e) => write!(f, "screen capture failed: {e}"),
-            Self::Unsupported => write!(f, "screen capture is not supported on this platform"),
+            Self::EmptyRegion => f.write_str(&t("rs-capture-empty-region")),
+            Self::PermissionDenied => f.write_str(&t("rs-capture-permission-denied")),
+            Self::Failed(e) => f.write_str(&t_args(
+                "rs-capture-failed",
+                &[("error", FluentValue::from(e.as_str()))],
+            )),
+            Self::Unsupported => f.write_str(&t("rs-capture-unsupported")),
         }
     }
 }

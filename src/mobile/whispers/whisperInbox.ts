@@ -13,6 +13,7 @@ import { useAppStore } from '../../stores/AppStore';
 import { useMobileNavStore } from '../navStore';
 import { bumpInbox, inboxHooks, useMentionsStore, type InboxSurface } from '../mentions/mentionInbox';
 import { Logger } from '../../utils/logger';
+import { t as translate } from '../../i18n';
 import { claimWhisper } from '../../utils/whisperClaim';
 import type {
   WhisperArchiveChangedPayload,
@@ -108,7 +109,7 @@ export async function archiveWhisper(key: string): Promise<void> {
     await invoke('whisper_archive', { key });
   } catch (err) {
     Logger.warn('[Whispers] archive failed:', err);
-    useAppStore.getState().addToast('Could not archive that conversation.', 'error');
+    useAppStore.getState().addToast(translate('whisper-inbox-archive-failed'), 'error');
   }
 }
 

@@ -1,3 +1,4 @@
+import { getLocaleSnapshot, type TranslateFn } from '../i18n';
 import { parseEmojisSync } from '../services/emojiService';
 import { getEmoteLookup, rememberRowEmoteFile, type EmoteSet } from '../services/emoteService';
 import type { BackendChatMessage, MessageSegment } from '../services/twitchChat';
@@ -28,29 +29,29 @@ export interface EmoteSegment {
 
 export const BLENDED_AUTO_TRANSLATE_KEY = '__blended__';
 
-export const TARGET_LANGUAGE_OPTIONS: readonly { code: string; label: string }[] = [
-  { code: 'en', label: 'English' },
-  { code: 'auto', label: 'Same as this device' },
-  { code: 'es', label: 'Spanish' },
-  { code: 'fr', label: 'French' },
-  { code: 'de', label: 'German' },
-  { code: 'pt', label: 'Portuguese' },
-  { code: 'it', label: 'Italian' },
-  { code: 'ja', label: 'Japanese' },
-  { code: 'ko', label: 'Korean' },
-  { code: 'zh-CN', label: 'Chinese (Simplified)' },
-  { code: 'zh-TW', label: 'Chinese (Traditional)' },
-  { code: 'ru', label: 'Russian' },
-  { code: 'ar', label: 'Arabic' },
-  { code: 'hi', label: 'Hindi' },
-  { code: 'tr', label: 'Turkish' },
-  { code: 'pl', label: 'Polish' },
-  { code: 'nl', label: 'Dutch' },
-  { code: 'sv', label: 'Swedish' },
-  { code: 'th', label: 'Thai' },
-  { code: 'vi', label: 'Vietnamese' },
-  { code: 'id', label: 'Indonesian' },
-  { code: 'uk', label: 'Ukrainian' },
+export const TARGET_LANGUAGE_OPTIONS: readonly { code: string; labelKey: string }[] = [
+  { code: 'en', labelKey: 'chat-translation-lang-en' },
+  { code: 'auto', labelKey: 'chat-translation-lang-auto' },
+  { code: 'es', labelKey: 'chat-translation-lang-es' },
+  { code: 'fr', labelKey: 'chat-translation-lang-fr' },
+  { code: 'de', labelKey: 'chat-translation-lang-de' },
+  { code: 'pt', labelKey: 'chat-translation-lang-pt' },
+  { code: 'it', labelKey: 'chat-translation-lang-it' },
+  { code: 'ja', labelKey: 'chat-translation-lang-ja' },
+  { code: 'ko', labelKey: 'chat-translation-lang-ko' },
+  { code: 'zh-CN', labelKey: 'chat-translation-lang-zh-cn' },
+  { code: 'zh-TW', labelKey: 'chat-translation-lang-zh-tw' },
+  { code: 'ru', labelKey: 'chat-translation-lang-ru' },
+  { code: 'ar', labelKey: 'chat-translation-lang-ar' },
+  { code: 'hi', labelKey: 'chat-translation-lang-hi' },
+  { code: 'tr', labelKey: 'chat-translation-lang-tr' },
+  { code: 'pl', labelKey: 'chat-translation-lang-pl' },
+  { code: 'nl', labelKey: 'chat-translation-lang-nl' },
+  { code: 'sv', labelKey: 'chat-translation-lang-sv' },
+  { code: 'th', labelKey: 'chat-translation-lang-th' },
+  { code: 'vi', labelKey: 'chat-translation-lang-vi' },
+  { code: 'id', labelKey: 'chat-translation-lang-id' },
+  { code: 'uk', labelKey: 'chat-translation-lang-uk' },
 ];
 
 export function fromRustSegments(segments: MessageSegment[], isProvider: boolean): EmoteSegment[] {
@@ -269,6 +270,7 @@ export function isTranslatableMessage(message: BackendChatMessage | string | nul
     return false;
   }
   if (msgId === 'raid' || sourceMsgId === 'raid') return false;
+  if (msgId === 'emotelevelingchestshare' || sourceMsgId === 'emotelevelingchestshare') return false;
   if (tags['sn-reward-title']) return false;
   const bits = tags.bits;
   if (bits && Number.parseInt(bits, 10) > 0) return false;
@@ -305,13 +307,17 @@ export function isChannelAutoTranslateEnabled(
 }
 
 /** A language's name in words ("German"), for the places people read. */
-export function languageName(code: string | null | undefined): string {
+export function languageName(
+  code: string | null | undefined,
+  t: TranslateFn,
+  locale?: string,
+): string {
   const clean = (code ?? '').trim();
-  if (!clean || clean.toLowerCase() === 'und') return 'another language';
+  if (!clean || clean.toLowerCase() === 'und') return t('chat-translation-another-language');
   const offered = TARGET_LANGUAGE_OPTIONS.find((option) => option.code.toLowerCase() === clean.toLowerCase());
-  if (offered) return offered.label;
+  if (offered) return t(offered.labelKey);
   try {
-    return new Intl.DisplayNames(['en'], { type: 'language' }).of(clean) ?? clean;
+    return new Intl.DisplayNames([locale ?? getLocaleSnapshot().locale], { type: 'language' }).of(clean) ?? clean;
   } catch {
     return clean;
   }

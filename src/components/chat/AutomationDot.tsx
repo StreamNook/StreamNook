@@ -3,14 +3,16 @@
 // tooltip, and a tap does nothing.
 import { Tooltip } from '../ui/Tooltip';
 import type { AutomationDotState } from '../../utils/automations';
+import { useT } from '../../i18n';
 
-export const AUTOMATION_DOT_WORDS: Record<AutomationDotState, string> = {
-  on: 'Automations are on here',
-  waiting: 'Automations are waiting for StreamNook',
+export const AUTOMATION_DOT_KEYS: Record<AutomationDotState, string> = {
+  on: 'automation-dot-on',
+  waiting: 'automation-dot-waiting',
 };
 
 export function AutomationDot({ state, onVideo = false }: { state: AutomationDotState; onVideo?: boolean }) {
-  const words = AUTOMATION_DOT_WORDS[state];
+  const t = useT();
+  const words = t(AUTOMATION_DOT_KEYS[state]);
   const look =
     state === 'on'
       ? onVideo

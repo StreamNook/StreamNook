@@ -6,6 +6,7 @@ import React, { useId } from 'react';
 import { motion } from 'framer-motion';
 import { ListBullets, SquaresFour } from 'phosphor-react';
 import { TitleMenu, type TitleMenuOption } from './PlatformMenu';
+import { useT } from '../../i18n';
 
 export const TitleCapsule: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
   <div className={`chrome-glaze flex h-11 items-center px-1 ${className}`}>{children}</div>
@@ -73,12 +74,15 @@ export function TitleSegments<T extends string>({
 export type StreamView = 'cards' | 'list';
 
 const VIEW_OPTIONS: TitleMenuOption<StreamView>[] = [
-  { value: 'cards', label: 'Cards', icon: <SquaresFour size={20} /> },
-  { value: 'list', label: 'List', icon: <ListBullets size={20} /> },
+  { value: 'cards', label: 'Cards', labelKey: 'title-controls-cards', icon: <SquaresFour size={20} /> },
+  { value: 'list', label: 'List', labelKey: 'title-controls-list', icon: <ListBullets size={20} /> },
 ];
 
-export const ViewMenu: React.FC<{ value: StreamView; onChange: (next: StreamView) => void }> = ({ value, onChange }) => (
-  <TitleCapsule>
-    <TitleMenu label="Layout" options={VIEW_OPTIONS} value={value} onChange={onChange} />
-  </TitleCapsule>
-);
+export const ViewMenu: React.FC<{ value: StreamView; onChange: (next: StreamView) => void }> = ({ value, onChange }) => {
+  const t = useT();
+  return (
+    <TitleCapsule>
+      <TitleMenu label={t('title-controls-layout')} options={VIEW_OPTIONS} value={value} onChange={onChange} />
+    </TitleCapsule>
+  );
+};

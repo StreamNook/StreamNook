@@ -40,6 +40,13 @@ object NotifyBridge {
   external fun pollOnce(baseDir: String): String
 
   /**
+   * Builds the compact Home Screen widget snapshot JSON directly from cached
+   * badge/drops/evolution stores in Rust (`< 25 KB`), worded in `app_language`.
+   * Blocking: call only from `WidgetRefreshWorker` / `Dispatchers.IO`.
+   */
+  external fun widgetSnapshot(baseDir: String, includeEmotes: Boolean): String
+
+  /**
    * Atomic "may I show this broadcast?" for the push lane: evaluates the
    * notification settings and mute list, then checks-and-records the
    * (channel, startedAt) pair in the same state file the poll dedupes against,

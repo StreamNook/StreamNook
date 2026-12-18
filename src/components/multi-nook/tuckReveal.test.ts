@@ -245,8 +245,8 @@ describe('wiring', () => {
     expect(src).toMatch(/tuck=\{\s*tucked\s*\?\s*\{[^}]*top: placement\.top/);
     expect(src).toMatch(/useTuckReveal\(\{[\s\S]*?publishHeld: true/);
   });
-  it('a tile keeps its offset under the pointer only while tucked', () => {
-    expect(read('multi-nook/MultiNookView.tsx')).toMatch(/holdOverlaps\(tileOverlaps, targetOverlaps, tucked \? pointerTile : null\)/);
+  it('a tile keeps its offset under the pointer while tucked or clearing an auto-hide TitleBar', () => {
+    expect(read('multi-nook/MultiNookView.tsx')).toMatch(/holdOverlaps\(tileOverlaps, targetOverlaps, overlapActive \? pointerTile : null\)/);
   });
   it('every toolbar menu holds the tucked toolbar, and the hook holds on keyboard focus only', () => {
     expect(read('multi-nook/MultiNookToolbar.tsx')).toMatch(/useTuckHold\(isSearchOpen\)/);

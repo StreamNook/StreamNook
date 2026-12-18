@@ -4,6 +4,7 @@ import { Minus, X, CornersOut, CornersIn } from 'phosphor-react';
 
 import { IS_MAC, IS_MOBILE } from '../../utils/platform';
 import { Tooltip } from '../ui/Tooltip';
+import { useT } from '../../i18n';
 
 /**
  * Minimize, maximize and close, for full-window surfaces that cover the title
@@ -19,6 +20,7 @@ import { Tooltip } from '../ui/Tooltip';
  * mobile, which has no window.
  */
 export function WindowCaptionButtons({ className = '' }: { className?: string }) {
+  const t = useT();
   const [isMaximized, setIsMaximized] = useState(false);
   const hidden = IS_MAC || IS_MOBILE;
 
@@ -39,29 +41,29 @@ export function WindowCaptionButtons({ className = '' }: { className?: string })
 
   return (
     <div className={`flex items-center titlebar-window-controls ${className}`}>
-      <Tooltip content="Minimize" delay={200}>
+      <Tooltip content={t('window-caption-buttons-minimize')} delay={200}>
         <button
           onClick={() => void Window.getCurrent().minimize()}
           className="titlebar-window-btn"
-          aria-label="Minimize"
+          aria-label={t('window-caption-buttons-minimize')}
         >
           <Minus size={14} />
         </button>
       </Tooltip>
-      <Tooltip content={isMaximized ? 'Restore' : 'Maximize'} delay={200}>
+      <Tooltip content={isMaximized ? t('window-caption-buttons-restore') : t('window-caption-buttons-maximize')} delay={200}>
         <button
           onClick={() => void Window.getCurrent().toggleMaximize()}
           className="titlebar-window-btn"
-          aria-label={isMaximized ? 'Restore' : 'Maximize'}
+          aria-label={isMaximized ? t('window-caption-buttons-restore') : t('window-caption-buttons-maximize')}
         >
           {isMaximized ? <CornersIn size={14} /> : <CornersOut size={14} />}
         </button>
       </Tooltip>
-      <Tooltip content="Close" delay={200}>
+      <Tooltip content={t('common-close')} delay={200}>
         <button
           onClick={() => void Window.getCurrent().close()}
           className="titlebar-window-btn titlebar-window-btn-close"
-          aria-label="Close"
+          aria-label={t('common-close')}
         >
           <X size={14} />
         </button>

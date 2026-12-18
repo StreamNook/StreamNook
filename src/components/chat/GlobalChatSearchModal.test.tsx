@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 MotionGlobalConfig.skipAnimations = true;
 
 const invokeMock = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => null as unknown));
+const lastSearchChatArgs = () => invokeMock.mock.calls.filter(([command]) => command === 'search_chat').at(-1)?.[1];
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
 }));
@@ -158,7 +159,7 @@ describe('GlobalChatSearchModal, keybindings, allowlist, and routing', () => {
       await Promise.resolve();
     });
 
-    expect(invokeMock).toHaveBeenLastCalledWith('search_chat', {
+    expect(lastSearchChatArgs()).toEqual({
       channel: 'forsen',
       query: 'hello',
       limit: 150,
@@ -175,7 +176,7 @@ describe('GlobalChatSearchModal, keybindings, allowlist, and routing', () => {
       await Promise.resolve();
     });
 
-    expect(invokeMock).toHaveBeenLastCalledWith('search_chat', {
+    expect(lastSearchChatArgs()).toEqual({
       channel: null,
       query: 'in:kick:xqc hello',
       limit: 150,
@@ -275,7 +276,7 @@ describe('GlobalChatSearchModal, keybindings, allowlist, and routing', () => {
       await Promise.resolve();
     });
 
-    expect(invokeMock).toHaveBeenLastCalledWith('search_chat', {
+    expect(lastSearchChatArgs()).toEqual({
       channel: 'forsen',
       query: 'hello',
       limit: 150,

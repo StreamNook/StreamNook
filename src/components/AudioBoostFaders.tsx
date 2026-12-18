@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { AudioBoostSettings } from '../types';
 import { audioBoostFaderDefs, audioBoostResetPatch } from '../utils/audioBoost';
 import { Tooltip } from './ui/Tooltip';
+import { useT } from '../i18n';
 
 // Presentational building blocks for the Audio Boost controls, shared by the
 // Player settings tab and the in-player popover so the two stay identical. The
@@ -83,16 +84,18 @@ export const AudioBoostControls = ({
   onPatch: (patch: Partial<AudioBoostSettings>) => void;
   note?: ReactNode;
   footer?: ReactNode;
-}) => (
+}) => {
+  const t = useT();
+  return (
   <>
     <div className="mb-3 flex items-center justify-between gap-3">
-      <span className="text-[13px] font-semibold text-textPrimary">Audio Boost</span>
+      <span className="text-[13px] font-semibold text-textPrimary">{t('audio-boost-faders-title')}</span>
       <Toggle enabled={boost.enabled} onChange={() => onPatch({ enabled: !boost.enabled })} />
     </div>
     {note && <p className="-mt-1 mb-3 text-[11px] text-textSecondary">{note}</p>}
     <div className={boost.enabled ? '' : 'opacity-50 pointer-events-none'}>
       <div className="flex flex-wrap items-end justify-center gap-x-3.5 gap-y-4">
-        {audioBoostFaderDefs(boost).map((d) => (
+        {audioBoostFaderDefs(boost, t).map((d) => (
           <Fader
             key={d.key}
             label={d.label}
@@ -113,9 +116,10 @@ export const AudioBoostControls = ({
         style={{ borderRadius: 8 }}
         className="glass-button text-textSecondary hover:text-textPrimary text-xs px-3 py-1.5"
       >
-        Reset to defaults
+        {t('audio-boost-faders-reset')}
       </button>
       {footer}
     </div>
   </>
-);
+  );
+};

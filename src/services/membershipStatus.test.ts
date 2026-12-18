@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
 
-import { membershipStatusCopy, shortDate, type MembershipStatus } from './membershipStatus';
+import { membershipStatusCopy as statusCopy, shortDate, type MembershipStatus } from './membershipStatus';
+import { t } from '../i18n';
+
+const membershipStatusCopy = (s: MembershipStatus, date: (iso: string) => string) => statusCopy(s, t, date);
 
 const fmt = (iso: string) => iso.slice(0, 10);
 

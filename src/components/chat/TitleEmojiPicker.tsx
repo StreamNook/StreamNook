@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { Clock, MagnifyingGlass } from 'phosphor-react';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { usePerformanceQuiet } from '../../utils/lowPower';
@@ -43,6 +44,18 @@ const TAB_GLYPH: Record<string, string> = {
   Flags: '🏁',
 };
 
+const CATEGORY_KEYS: Record<string, string> = {
+  Smileys: 'title-emoji-picker-cat-smileys',
+  People: 'title-emoji-picker-cat-people',
+  Animals: 'title-emoji-picker-cat-animals',
+  Food: 'title-emoji-picker-cat-food',
+  Travel: 'title-emoji-picker-cat-travel',
+  Activities: 'title-emoji-picker-cat-activities',
+  Objects: 'title-emoji-picker-cat-objects',
+  Symbols: 'title-emoji-picker-cat-symbols',
+  Flags: 'title-emoji-picker-cat-flags',
+};
+
 const YOURS = 'yours';
 const PICKER_W = 336;
 /** About the menu's height, to decide whether it opens below or above. */
@@ -59,6 +72,8 @@ interface Props {
 }
 
 export function TitleEmojiPicker({ anchorRef, recent, recentHeading, onPick, onClose }: Props) {
+  const t = useT();
+  const categoryName = (category: string) => (CATEGORY_KEYS[category] ? t(CATEGORY_KEYS[category]) : category);
   const rootRef = useRef<HTMLDivElement>(null);
   const [data, setData] = useState<EmojiData | null>(emojiDataCache);
   const [tab, setTab] = useState(YOURS);
@@ -141,14 +156,14 @@ export function TitleEmojiPicker({ anchorRef, recent, recentHeading, onPick, onC
           decoding={IMG_DECODING}
           className="h-[26px] w-[26px] object-contain"
           onError={(e) => {
-            const t = e.currentTarget;
-            if (!t.dataset.fe0f && t.src.endsWith('.png') && !t.src.includes('-fe0f')) {
-              t.dataset.fe0f = '1';
-              t.src = t.src.replace(/\.png$/, '-fe0f.png');
+            const img = e.currentTarget;
+            if (!img.dataset.fe0f && img.src.endsWith('.png') && !img.src.includes('-fe0f')) {
+              img.dataset.fe0f = '1';
+              img.src = img.src.replace(/\.png$/, '-fe0f.png');
               return;
             }
-            t.style.display = 'none';
-            if (t.nextSibling?.textContent !== emoji) t.insertAdjacentText('afterend', emoji);
+            img.style.display = 'none';
+            if (img.nextSibling?.textContent !== emoji) img.insertAdjacentText('afterend', emoji);
           }}
         />
       )}
@@ -168,11 +183,11 @@ export function TitleEmojiPicker({ anchorRef, recent, recentHeading, onPick, onC
   if (found) {
     body = found.length ? (
       <>
-        {heading('Results')}
+        {heading(t('title-emoji-picker-results'))}
         {grid(found, 'q')}
       </>
     ) : (
-      <p className="px-1 py-6 text-center text-[13px] text-textSecondary">No emoji match that</p>
+      <p className="px-1 py-6 text-center text-[13px] text-textSecondary">{t('title-emoji-picker-no-match')}</p>
     );
   } else if (tab === YOURS) {
     body = (
@@ -181,7 +196,7 @@ export function TitleEmojiPicker({ anchorRef, recent, recentHeading, onPick, onC
         {grid(recent, 'r')}
         {data && (
           <>
-            {heading('Smileys')}
+            {heading(categoryName('Smileys'))}
             {grid(data.EMOJI_CATEGORIES.Smileys ?? [], 's')}
           </>
         )}
@@ -190,7 +205,7 @@ export function TitleEmojiPicker({ anchorRef, recent, recentHeading, onPick, onC
   } else {
     body = (
       <>
-        {heading(tab)}
+        {heading(categoryName(tab))}
         {grid(data?.EMOJI_CATEGORIES[tab] ?? [], tab)}
       </>
     );
@@ -208,7 +223,7 @@ export function TitleEmojiPicker({ anchorRef, recent, recentHeading, onPick, onC
         onClose();
       }}
       role="dialog"
-      aria-label="Emoji for your title"
+      aria-label={t('title-emoji-picker-label')}
       data-sn-owns-keys=""
       initial={{ opacity: 0, y: -4, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -221,7 +236,7 @@ export function TitleEmojiPicker({ anchorRef, recent, recentHeading, onPick, onC
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search emoji"
+          placeholder={t('title-emoji-picker-search')}
           className="min-w-0 flex-1 bg-transparent text-[13.5px] text-textPrimary placeholder-textSecondary outline-none"
         />
       </label>
@@ -237,7 +252,7 @@ export function TitleEmojiPicker({ anchorRef, recent, recentHeading, onPick, onC
             <Clock size={15} className="text-textSecondary" aria-hidden />
           </TabButton>
           {categories.map((c) => (
-            <TabButton key={c} label={c} on={tab === c} onClick={() => setTab(c)}>
+            <TabButton key={c} label={categoryName(c)} on={tab === c} onClick={() => setTab(c)}>
               {style === 'system' ? (
                 <span className="text-[15px] leading-none">{TAB_GLYPH[c] ?? c[0]}</span>
               ) : (
@@ -248,7 +263,7 @@ export function TitleEmojiPicker({ anchorRef, recent, recentHeading, onPick, onC
         </div>
       )}
       <p className="mt-2 border-t border-white/[0.05] px-1 pt-2 text-[12px] leading-snug text-textSecondary/80">
-        Twitch titles take emoji, not Twitch emotes.
+        {t('title-emoji-picker-note')}
       </p>
     </motion.div>,
     document.body,

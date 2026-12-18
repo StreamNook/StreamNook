@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { t } from '../i18n';
 import {
   PROVIDER_IDS,
   PROVIDER_WATCH,
@@ -38,18 +39,18 @@ describe('canGridProvider', () => {
 describe('gridRefusal', () => {
   it('returns null exactly when the provider is allowed', () => {
     for (const p of PROVIDER_IDS) {
-      expect(gridRefusal(p) === null).toBe(canGridProvider(p));
+      expect(gridRefusal(p, t) === null).toBe(canGridProvider(p));
     }
   });
 
   it('gives a non-empty reason for every refused provider', () => {
     for (const p of PROVIDER_IDS.filter((p) => !canGridProvider(p))) {
-      expect(gridRefusal(p)).toBeTruthy();
+      expect(gridRefusal(p, t)).toBeTruthy();
     }
   });
 
   it('has no reason to give for a provider it allows', () => {
-    expect(gridRefusal('youtube')).toBeNull();
+    expect(gridRefusal('youtube', t)).toBeNull();
     expect(GRID_BLOCKED.youtube).toBeUndefined();
   });
 });

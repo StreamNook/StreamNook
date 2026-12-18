@@ -23,11 +23,13 @@ use crate::rt::AppHandle;
 use crate::services::drop_words;
 use crate::services::drops_auth_service::DropsAuthService;
 use crate::services::drops_service::{DropsService, UngrantedHandle};
+use crate::services::i18n::{t, t_args};
 use crate::services::watch_drop::WatchDrop;
 use crate::services::watch_heartbeat_service::Earning;
 use chrono::{DateTime, Utc};
 use once_cell::sync::Lazy;
 use serde::Serialize;
+use sn_i18n::FluentValue;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -64,16 +66,21 @@ const VERDICT_WAIT: Duration = Duration::from_secs(5);
 const GAMES_CAP: usize = 8;
 /// A reward whose minutes are in that Twitch grants only once the game
 /// account is linked.
-pub(crate) const WATCHED_LINK_TO_CLAIM: &str = "Watched · link to claim";
+pub(crate) fn watched_link_to_claim() -> String {
+    t("rs-watch-drops-watched-link-to-claim")
+}
 
 /// The line every surface shows beside Connect on a campaign whose rewards
 /// need a linked game account.
 pub(crate) fn link_prompt(game: &str) -> String {
     let game = game.trim();
     if game.is_empty() {
-        "Link your account to get these rewards".to_string()
+        t("rs-watch-drops-link-prompt")
     } else {
-        format!("Link your {game} account to get these rewards")
+        t_args(
+            "rs-watch-drops-link-prompt-game",
+            &[("game", FluentValue::from(game))],
+        )
     }
 }
 
@@ -591,7 +598,7 @@ fn rows<'a>(
     let mut tiers: Vec<&TimeBasedDrop> = c
         .time_based_drops
         .iter()
-        .filter(|d| d.required_minutes_watched > 0)
+        .filter(|d| d.required_minutes_watched > 0 && d.is_collectible)
         .collect();
     tiers.sort_by_key(|d| d.required_minutes_watched);
     let minutes = |d: &TimeBasedDrop| -> i32 {
@@ -776,23 +783,23 @@ fn here_drop(r: &Row, i: &Inputs, started: bool, lead: bool) -> HereDrop {
         .or(d.next_reward.as_ref())
         .or(d.benefit_edges.first());
     let status = if r.owned {
-        "Claimed".to_string()
+        t("rs-watch-drops-status-claimed")
     } else if r.pending {
-        "Claiming".to_string()
+        t("rs-watch-drops-status-claiming")
     } else if r.connect && r.link_first {
-        WATCHED_LINK_TO_CLAIM.to_string()
+        watched_link_to_claim()
     } else if r.connect {
-        "Connect".to_string()
+        t("common-connect")
     } else if r.watched {
-        "Watched".to_string()
+        t("rs-watch-drops-status-watched")
     } else if r.ready {
-        "Ready".to_string()
+        t("rs-watch-drops-status-ready")
     } else if r.locked.is_some() {
         // Out of reach reads like any reward that can't be had: no label,
         // only its `detail` saying what it needs first.
         String::new()
     } else if !started {
-        "Starts when you watch".to_string()
+        t("rs-watch-drops-status-starts-when-you-watch")
     } else {
         drop_words::watch_status(d, r.need - r.shown)
     };
@@ -804,7 +811,7 @@ fn here_drop(r: &Row, i: &Inputs, started: bool, lead: bool) -> HereDrop {
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| {
                 if d.name.is_empty() {
-                    "Drop".to_string()
+                    t("rs-watch-drops-fallback-name")
                 } else {
                     d.name.clone()
                 }
@@ -843,7 +850,14 @@ fn lead_drop(c: &DropCampaign, rows: &[Row], at: usize, i: &Inputs) -> WatchDrop
     let r = &rows[at];
     let d = r.d;
     let line = if rows.len() > 1 {
-        format!("{} · {} of {}", c.name, at + 1, rows.len())
+        t_args(
+            "rs-watch-drops-campaign-step",
+            &[
+                ("name", FluentValue::from(c.name.as_str())),
+                ("index", FluentValue::from((at + 1) as i64)),
+                ("total", FluentValue::from(rows.len() as i64)),
+            ],
+        )
     } else {
         c.name.clone()
     };
@@ -852,18 +866,18 @@ fn lead_drop(c: &DropCampaign, rows: &[Row], at: usize, i: &Inputs) -> WatchDrop
         .map(|b| b.name.clone())
         .filter(|n| !n.is_empty())
         .or_else(|| Some(d.name.clone()).filter(|n| !n.is_empty()))
-        .unwrap_or_else(|| "Drop".to_string());
+        .unwrap_or_else(|| t("rs-watch-drops-fallback-name"));
     let left = r.need - r.shown;
     let status = if r.pending {
-        "Claiming".to_string()
+        t("rs-watch-drops-status-claiming")
     } else if r.connect && r.link_first {
-        WATCHED_LINK_TO_CLAIM.to_string()
+        watched_link_to_claim()
     } else if r.connect {
-        "Connect".to_string()
+        t("common-connect")
     } else if r.watched {
-        "Watched".to_string()
+        t("rs-watch-drops-status-watched")
     } else if r.ready {
-        "Ready".to_string()
+        t("rs-watch-drops-status-ready")
     } else {
         drop_words::watch_status(d, left)
     };
@@ -874,17 +888,32 @@ fn lead_drop(c: &DropCampaign, rows: &[Row], at: usize, i: &Inputs) -> WatchDrop
         // A finished drop is said once, by its Claim button.
         trailing: if r.ready { String::new() } else { status.clone() },
         spoken: if r.pending {
-            format!("{name}, claiming")
+            t_args(
+                "rs-watch-drops-spoken-claiming",
+                &[("name", FluentValue::from(name.as_str()))],
+            )
         } else if r.connect {
-            format!("{name}, link your game account to claim")
+            t_args(
+                "rs-watch-drops-spoken-connect",
+                &[("name", FluentValue::from(name.as_str()))],
+            )
         } else if r.watched {
-            format!("{name}, watched, not granted yet")
+            t_args(
+                "rs-watch-drops-spoken-watched",
+                &[("name", FluentValue::from(name.as_str()))],
+            )
         } else if r.ready {
-            format!("{name}, ready to claim")
+            t_args(
+                "rs-watch-drops-spoken-ready",
+                &[("name", FluentValue::from(name.as_str()))],
+            )
         } else {
-            format!(
-                "{name}, {left} minute{} left",
-                if left == 1 { "" } else { "s" }
+            t_args(
+                "rs-watch-drops-spoken-minutes-left",
+                &[
+                    ("name", FluentValue::from(name.as_str())),
+                    ("count", FluentValue::from(left as i64)),
+                ],
             )
         },
         status,
@@ -1080,7 +1109,13 @@ pub fn build(i: &Inputs) -> WatchDrops {
                 )
                 .unwrap_or_default(),
                 claimed_label: if b.started {
-                    format!("{owned_count} of {} claimed", b.rows.len())
+                    t_args(
+                        "rs-watch-drops-claimed-of",
+                        &[
+                            ("claimed", FluentValue::from(owned_count as i64)),
+                            ("total", FluentValue::from(b.rows.len() as i64)),
+                        ],
+                    )
                 } else {
                     String::new()
                 },
@@ -1358,6 +1393,19 @@ pub fn poke() {
 
 /// The drops token was stored or removed.
 pub fn drops_auth_changed() {
+    poke();
+}
+
+/// The app returned to the screen (e.g. Android foreground wake): clear any
+/// accumulated read failure backoff and request an immediate inventory read
+/// whenever a channel is being watched (SN-555, SN-568).
+pub fn note_ui_on_screen() {
+    with_state(|s| {
+        s.failures = 0;
+        if s.place.is_some() {
+            want_read(s);
+        }
+    });
     poke();
 }
 
@@ -1856,6 +1904,57 @@ pub fn view_channel_id() -> String {
     with_state(|s| s.view.channel_id.clone())
 }
 
+#[cfg(desktop)]
+fn has_drops_campaign_in(
+    s: &State,
+    second: &[DropCampaign],
+    channel_id: &str,
+    login: &str,
+    game_id: &str,
+    game_name: &str,
+) -> bool {
+    if let Some(place) = s.place.as_ref().filter(|p| p.channel_id == channel_id) {
+        let same_game_or_empty = (game_id.is_empty() && game_name.is_empty())
+            || (place.game_id == game_id && place.game_name.eq_ignore_ascii_case(game_name));
+        if same_game_or_empty {
+            if s.gate_open {
+                return true;
+            }
+            if s.verdict_gen == s.place_gen
+                && s.view.channel_id == channel_id
+                && (!s.view.campaigns.is_empty() || s.view.complete)
+            {
+                return true;
+            }
+            if gate_open(place, &s.list, second) {
+                return true;
+            }
+        }
+    }
+    let fallback = Place {
+        channel_id: channel_id.to_string(),
+        login: login.to_string(),
+        game_id: game_id.to_string(),
+        game_name: game_name.to_string(),
+    };
+    gate_open(&fallback, &s.list, second)
+}
+
+/// Whether `channel_id` is currently running a Twitch drops campaign (whether or
+/// not the viewer still has unearned rewards left in it). Used by the heartbeat
+/// to hold legacy spade minute-watched pings while Autopilot collects drops
+/// elsewhere so Twitch's single drop-credit slot is never contested.
+#[cfg(desktop)]
+pub fn has_drops_campaign_for(
+    channel_id: &str,
+    login: &str,
+    game_id: &str,
+    game_name: &str,
+) -> bool {
+    let second = crate::services::reward_drops::cached();
+    with_state(|s| has_drops_campaign_in(s, &second, channel_id, login, game_id, game_name))
+}
+
 // ---- The watcher -------------------------------------------------------------
 
 /// Whether the cached campaign list is read again before the watched place
@@ -1879,16 +1978,22 @@ async fn campaigns(h: &Handles, place: &Place, second: &[DropCampaign]) -> Vec<D
     let age = cached.as_ref().map(|(_, at)| (Utc::now() - *at).num_seconds());
     let covers = cached.as_ref().is_some_and(|(list, _)| gate_open(place, list, second));
     if !list_stale(age, covers) {
-        return cached.map(|(c, _)| c).unwrap_or_default();
+        return crate::services::drops_service::filter_still_active(
+            cached.map(|(c, _)| c).unwrap_or_default(),
+            Utc::now(),
+        );
     }
     match DropsService::fetch_active_campaigns(&h.client, &h.device_id, &h.session_id).await {
         Ok(list) => {
-            *h.cached_campaigns.write().await = Some((list.clone(), Utc::now()));
+            crate::services::drops_service::store_campaigns(&h.cached_campaigns, &list).await;
             list
         }
         Err(e) => {
             log::debug!("[WatchDrops] campaign list: {e}");
-            cached.map(|(c, _)| c).unwrap_or_default()
+            crate::services::drops_service::filter_still_active(
+                cached.map(|(c, _)| c).unwrap_or_default(),
+                Utc::now(),
+            )
         }
     }
 }
@@ -2068,6 +2173,10 @@ pub fn start(app: AppHandle) {
     if APP.set(app.clone()).is_err() {
         return;
     }
+    crate::services::i18n::on_locale_changed(|_| {
+        send(with_state(rebuild));
+        poke();
+    });
     tauri::async_runtime::spawn(async move {
         let handles = {
             let state = app.state::<AppState>();
@@ -3791,5 +3900,81 @@ mod tests {
             clear_account(s);
             assert!(!s.inventory_stale);
         });
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn has_drops_campaign_catches_active_claimed_and_pre_verdict_streams_but_not_non_drops() {
+        let nioh = golden::campaign(
+            &json!({ "id": "nioh3", "game": "Nioh 3", "tiers": [{ "id": "d1", "name": "Armor", "need": 60, "have": 60, "claimed": true }] }),
+            true,
+        );
+        let place_nioh = Place {
+            channel_id: "100".into(),
+            login: "streamdatabase".into(),
+            game_id: nioh.game_id.clone(),
+            game_name: "Nioh 3".into(),
+        };
+
+        // 1. Already-claimed campaign: earns_here is false, yet complete is true and gate_open matches.
+        let mut s = State::default();
+        s.place = Some(place_nioh.clone());
+        s.place_gen = 2;
+        s.verdict_gen = 2;
+        s.view.channel_id = "100".into();
+        s.view.complete = true;
+        assert!(!earns_here(&s.view), "already-claimed campaign does not earn here");
+        assert!(
+            has_drops_campaign_in(&s, &[], "100", "streamdatabase", &nioh.game_id, "Nioh 3"),
+            "already-claimed drops channel must still be recognized as drops-enabled"
+        );
+
+        // 2. Pre-verdict switch: verdict_gen != place_gen, list has the active campaign.
+        let mut pre = State::default();
+        pre.place = Some(place_nioh.clone());
+        pre.place_gen = 3;
+        pre.verdict_gen = 1;
+        pre.list = vec![nioh.clone()];
+        assert!(has_drops_campaign_in(
+            &pre,
+            &[],
+            "100",
+            "streamdatabase",
+            &nioh.game_id,
+            "Nioh 3"
+        ));
+
+        // 3. Channel switched before watch_drops updated s.place: fallback matches s.list.
+        let mut fallback_only = State::default();
+        fallback_only.list = vec![nioh.clone()];
+        assert!(has_drops_campaign_in(
+            &fallback_only,
+            &[],
+            "100",
+            "streamdatabase",
+            &nioh.game_id,
+            "Nioh 3"
+        ));
+
+        // 4. Non-drops stream: returns false so legacy channel-points pings still run.
+        let mut non_drops = State::default();
+        non_drops.place = Some(Place {
+            channel_id: "200".into(),
+            login: "ludwig".into(),
+            game_id: "509658".into(),
+            game_name: "Just Chatting".into(),
+        });
+        non_drops.place_gen = 1;
+        non_drops.verdict_gen = 1;
+        non_drops.view.channel_id = "200".into();
+        non_drops.list = vec![nioh];
+        assert!(!has_drops_campaign_in(
+            &non_drops,
+            &[],
+            "200",
+            "ludwig",
+            "509658",
+            "Just Chatting"
+        ));
     }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ANY_LANGUAGE, DISCOVERY_LANGUAGE_OPTIONS, nextDiscoveryLanguages } from './discoveryLanguages';
+import { t } from '../i18n';
+import { ANY_LANGUAGE, discoveryLanguageOptions, nextDiscoveryLanguages } from './discoveryLanguages';
 
 describe('nextDiscoveryLanguages', () => {
   it('picking Any language clears the languages', () => {
@@ -17,8 +18,9 @@ describe('nextDiscoveryLanguages', () => {
   });
 
   it('offers Any language first and every language once', () => {
-    expect(DISCOVERY_LANGUAGE_OPTIONS[0].value).toBe(ANY_LANGUAGE);
-    const values = DISCOVERY_LANGUAGE_OPTIONS.map((o) => o.value);
+    const options = discoveryLanguageOptions(t);
+    expect(options[0].value).toBe(ANY_LANGUAGE);
+    const values = options.map((o) => o.value);
     expect(new Set(values).size).toBe(values.length);
   });
 });

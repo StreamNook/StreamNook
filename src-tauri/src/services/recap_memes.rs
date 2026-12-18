@@ -99,20 +99,44 @@ fn still_art(e: &BoardEmote) -> String {
 
 /// The verdict for knowing `known` of `of`: its title, its line and the emote
 /// that says it.
-fn verdict(known: usize, of: usize) -> (&'static str, &'static str, &'static str) {
+fn verdict(known: usize, of: usize) -> (String, String, &'static str) {
     let f = if of == 0 { 0.0 } else { known as f64 / of as f64 };
     if known == 0 {
-        ("Meme-free zone", "Not one of chat's top emotes. Are you even online?", "Clueless")
+        (
+            crate::services::i18n::t("rs-recap-memes-verdict-zero-title"),
+            crate::services::i18n::t("rs-recap-memes-verdict-zero-line"),
+            "Clueless",
+        )
     } else if f < 0.15 {
-        ("Tourist", "You have seen a meme or two. From a safe distance.", "modCheck")
+        (
+            crate::services::i18n::t("rs-recap-memes-verdict-tourist-title"),
+            crate::services::i18n::t("rs-recap-memes-verdict-tourist-line"),
+            "modCheck",
+        )
     } else if f < 0.35 {
-        ("Casual chatter", "You know enough to get by in chat.", "xdd")
+        (
+            crate::services::i18n::t("rs-recap-memes-verdict-casual-title"),
+            crate::services::i18n::t("rs-recap-memes-verdict-casual-line"),
+            "xdd",
+        )
     } else if f < 0.6 {
-        ("Fluent in chat", "You speak the language. Mostly.", "catJAM")
+        (
+            crate::services::i18n::t("rs-recap-memes-verdict-fluent-title"),
+            crate::services::i18n::t("rs-recap-memes-verdict-fluent-line"),
+            "catJAM",
+        )
     } else if f < 0.85 {
-        ("Chronically online", "Touch grass. Respectfully.", "Aware")
+        (
+            crate::services::i18n::t("rs-recap-memes-verdict-online-title"),
+            crate::services::i18n::t("rs-recap-memes-verdict-online-line"),
+            "Aware",
+        )
     } else {
-        ("Meme royalty", "You are not in the culture. You are the culture.", "GIGACHAD")
+        (
+            crate::services::i18n::t("rs-recap-memes-verdict-royalty-title"),
+            crate::services::i18n::t("rs-recap-memes-verdict-royalty-line"),
+            "GIGACHAD",
+        )
     }
 }
 
@@ -123,7 +147,16 @@ pub(crate) fn build(board: &Board, sent: &HashMap<String, u64>) -> Option<RecapM
         return None;
     }
     let count_of = |name: &str| sent.get(name).copied().filter(|n| *n > 0);
-    let uses = |n: u64| format!("{} {}", member_profile::grouped(n), if n == 1 { "use" } else { "uses" });
+    let uses = |n: u64| {
+        let shown = member_profile::grouped(n);
+        crate::services::i18n::t_args(
+            "rs-recap-memes-uses",
+            &[
+                ("count", sn_i18n::FluentValue::from(i64::try_from(n).unwrap_or(i64::MAX))),
+                ("shown", sn_i18n::FluentValue::from(shown.as_str())),
+            ],
+        )
+    };
     let wall: Vec<RecapMeme> = board
         .top
         .iter()
@@ -156,9 +189,12 @@ pub(crate) fn build(board: &Board, sent: &HashMap<String, u64>) -> Option<RecapM
         .map(|(e, n)| as_emote(e, uses(n)));
     Some(RecapMemes {
         known_text: known.to_string(),
-        known_label: format!("of chat's top {} emotes are in your vocabulary", wall.len()),
-        verdict: title.into(),
-        verdict_line: line.into(),
+        known_label: crate::services::i18n::t_args(
+            "rs-recap-memes-known-label",
+            &[("count", sn_i18n::FluentValue::from(wall.len() as i64))],
+        ),
+        verdict: title,
+        verdict_line: line,
         verdict_emote: board.top.iter().find(|e| e.name == face).map(|e| as_emote(e, String::new())),
         go_to,
         trending: board
@@ -299,6 +335,7 @@ pub(crate) fn sent_from(rows: &[Value]) -> HashMap<String, u64> {
 }
 
 struct Kept {
+    locale: sn_i18n::LocaleId,
     at: Instant,
     memes: Option<RecapMemes>,
 }
@@ -308,10 +345,11 @@ static KEPT: Mutex<Option<HashMap<String, Kept>>> = Mutex::new(None);
 /// The meme page for a member, or None when the board or their counts did not
 /// answer in time.
 pub(crate) async fn for_member(member_id: &str) -> Option<RecapMemes> {
+    let active_locale = crate::services::i18n::locale();
     {
         let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(k) = kept.as_ref().and_then(|m| m.get(member_id)) {
-            if k.at.elapsed() < COUNTS_KEEP {
+            if k.locale == active_locale && k.at.elapsed() < COUNTS_KEEP {
                 return k.memes.clone();
             }
         }
@@ -330,7 +368,7 @@ pub(crate) async fn for_member(member_id: &str) -> Option<RecapMemes> {
     KEPT.lock()
         .unwrap_or_else(|e| e.into_inner())
         .get_or_insert_with(HashMap::new)
-        .insert(member_id.to_string(), Kept { at: Instant::now(), memes: memes.clone() });
+        .insert(member_id.to_string(), Kept { locale: active_locale, at: Instant::now(), memes: memes.clone() });
     memes
 }
 

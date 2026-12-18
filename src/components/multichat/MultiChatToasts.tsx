@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { AtSign, Award, Download, MessageCircle, Radio, X } from 'lucide-react';
-import { Gift, Package, Sparkle } from 'phosphor-react';
+import { Gift, Package, Smiley, Sparkle } from 'phosphor-react';
+import { EmoteChestGlyph } from '../icons/EmoteChestGlyph';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
@@ -13,6 +14,7 @@ import {
   type MirroredNotice,
   type MirroredNoticeKind,
 } from '../../utils/notificationMirror';
+import { useT } from '../../i18n';
 
 // Minimal toast surface for the standalone MultiChat popout. The full ToastManager
 // also subscribes to live-stream Tauri events, so mounting it here would double the
@@ -53,9 +55,13 @@ const KIND_GLYPH: Record<MirroredNoticeKind, React.ReactNode> = {
   twitch_reward: <Award size={18} className="text-cyan-400" />,
   membership_gift: <Sparkle size={18} className="text-amber-400" weight="fill" />,
   mention: <AtSign size={18} className="text-accent" />,
+  legendary_chests: <EmoteChestGlyph size={18} className="text-purple-300" />,
+  emote_drop: <Smiley size={18} className="text-emerald-400" weight="duotone" />,
+  badge_ending_soon: <Award size={18} className="text-amber-400" />,
 };
 
 function MirroredCard({ notice, onDone }: { notice: MirroredNotice; onDone: (id: string) => void }) {
+  const t = useT();
   const [imageFailed, setImageFailed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clickable = !!notice.actionLabel;
@@ -125,7 +131,7 @@ function MirroredCard({ notice, onDone }: { notice: MirroredNotice; onDone: (id:
           onDone(notice.id);
         }}
         className="flex-none self-start text-textSecondary transition-colors hover:text-textPrimary"
-        aria-label="Dismiss"
+        aria-label={t('common-dismiss')}
       >
         <X size={14} />
       </button>
@@ -134,6 +140,7 @@ function MirroredCard({ notice, onDone }: { notice: MirroredNotice; onDone: (id:
 }
 
 function PopoutToast({ toast, onDone }: { toast: Toast; onDone: (id: number) => void }) {
+  const t = useT();
   // Only toasts the store left without a timer (an action, live) run one here.
   const ownTimer = !toast.timeoutId && toast.duration > 0;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -188,7 +195,7 @@ function PopoutToast({ toast, onDone }: { toast: Toast; onDone: (id: number) => 
         onClick={() => onDone(toast.id)}
         // Centers the cross on the message's first line.
         className="mt-[3px] shrink-0 text-textSecondary transition-colors hover:text-textPrimary"
-        aria-label="Dismiss"
+        aria-label={t('common-dismiss')}
       >
         <X size={14} />
       </button>

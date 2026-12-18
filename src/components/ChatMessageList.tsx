@@ -32,7 +32,9 @@ import { HoverPauseChip } from './chat/HoverPauseChip';
 import { useNewestFirst } from '../hooks/useFirstScreen';
 import { sameRepeatEntry, type RepeatEntry } from '../utils/messageRepeat';
 import { tsOf } from '../hooks/useBlendedChatSource';
+import { decideThreadJoin } from './chat/replyThread';
 import { findNearestTimestampIndex } from './multichat/splitSyncScroll';
+import { useT } from '../i18n';
 
 export interface ChatListScrollSyncApi {
   scrollToTimestamp: (targetMs: number) => void;
@@ -141,6 +143,12 @@ interface MessageRowProps {
   /** The tinted row of the alternating backgrounds, fixed per message
    *  (utils/chatStripes). False when the list is not striped. */
   stripe: boolean;
+  /** A reply to this row is drawn right under it, joined by a rail. */
+  threadDown: boolean;
+  /** This reply answers the row right above it (chat/replyThread). */
+  joinsAbove: boolean;
+  /** The message this reply answers was deleted or its author timed out. */
+  replyParentGone: boolean;
   intrinsicSizeCSS: string;
   /** Blended feed: the platform logo ChatMessage draws in the name line. */
   sourceProvider: ProviderId | undefined;
@@ -178,6 +186,9 @@ const messageRowAreEqual = (prev: MessageRowProps, next: MessageRowProps): boole
   if (prev.isModFocus !== next.isModFocus) return false;
   if (prev.isNewest !== next.isNewest) return false;
   if (prev.stripe !== next.stripe) return false;
+  if (prev.threadDown !== next.threadDown) return false;
+  if (prev.joinsAbove !== next.joinsAbove) return false;
+  if (prev.replyParentGone !== next.replyParentGone) return false;
   if (prev.intrinsicSizeCSS !== next.intrinsicSizeCSS) return false;
   if (prev.sourceProvider !== next.sourceProvider) return false;
   if (prev.message !== next.message) {
@@ -209,6 +220,9 @@ const MessageRow = memo(function MessageRow({
   isModFocus,
   isNewest,
   stripe,
+  threadDown,
+  joinsAbove,
+  replyParentGone,
   intrinsicSizeCSS,
   sourceProvider,
   message,
@@ -301,6 +315,7 @@ const MessageRow = memo(function MessageRow({
         sourceMark={sourceProvider}
         modLine={modLine}
         repeat={repeat}
+        thread={threadDown || joinsAbove || replyParentGone ? { down: threadDown, joinsAbove, parentGone: replyParentGone } : undefined}
       />
       )}
       {typeof message !== 'string' && message.own_send && <OwnSendRow rowId={message.id} own={message.own_send} />}
@@ -344,7 +359,7 @@ interface ChatMessageListProps {
    *  the touch, so a sideways drag never pauses chat (`touchPauseIntent`). Absent everywhere else,
    *  where any downward move pauses. */
   touchPauseRatio?: () => number | undefined;
-  onUsernameClick: (
+  onUsernameClick?: (
     userId: string,
     username: string,
     displayName: string,
@@ -352,14 +367,14 @@ interface ChatMessageListProps {
     badges: Array<{ key: string; info: Record<string, unknown> }>,
     event: React.MouseEvent
   ) => void;
-  onReplyClick: (parentMsgId: string, context?: ReplyClickContext) => void;
+  onReplyClick?: (parentMsgId: string, context?: ReplyClickContext) => void;
   onMessageCopy?: (content: string) => void;
   onEmoteRightClick: (emoteName: string) => void;
   /** The phone's emote sheet (ChatMessage `onEmoteOpen`). Must keep one identity: rows ignore a
    *  new callback. */
   onEmoteOpen?: (shown: EmoteCardTarget, stack: EmoteCardTarget[]) => void;
-  onUsernameRightClick: (messageId: string, username: string) => void;
-  onBadgeClick: (badgeKey: string, badgeInfo: Record<string, unknown>) => void;
+  onUsernameRightClick?: (messageId: string, username: string) => void;
+  onBadgeClick?: (badgeKey: string, badgeInfo: Record<string, unknown>) => void;
   highlightedMessageId: string | null;
   /** Message id with the persistent keyboard-moderation focus ring (or null). */
   modFocusId?: string | null;
@@ -453,6 +468,7 @@ const ChatMessageList = memo(function ChatMessageList({
   scrollSyncRef,
   onUserScrollTimestamp,
 }: ChatMessageListProps) {
+  const t = useT();
   const liveMessages = useNewestFirst(allMessages, FIRST_CHAT_ROWS, 'chat', highlightedMessageId !== null);
   // The spacer at the top of the list: how much of it the floating chrome (the
   // header, the top-of-chat stack) covers. A host that measured it says so with
@@ -1354,9 +1370,30 @@ const ChatMessageList = memo(function ChatMessageList({
     const target = contentRef.current;
     const container = containerRef.current;
     if (!target) return;
+    let prevClientHeight = container?.clientHeight ?? 0;
     const ro = new ResizeObserver(() => {
-      if (!containerRef.current) return;
-      if (isPaused) return;
+      const c = containerRef.current;
+      if (!c) return;
+      const nextClientHeight = c.clientHeight;
+      const heightDelta = prevClientHeight > 0 ? prevClientHeight - nextClientHeight : 0;
+      prevClientHeight = nextClientHeight;
+      if (isPausedRef.current) {
+        // While paused (e.g. typing a multi-line message or opening a Reply
+        // card above the composer), preserve the bottom-visible row anchor when
+        // the scroll viewport shrinks/grows so rows are not covered and
+        // distanceToBottom does not spuriously trip auto-resume (SN-642).
+        if (Math.abs(heightDelta) >= 1) {
+          isAdjustingSpacerRef.current = true;
+          c.scrollTop = Math.max(0, c.scrollTop + heightDelta);
+          lastScrollTopRef.current = c.scrollTop;
+          if (spacerAdjustRafRef.current !== null) cancelAnimationFrame(spacerAdjustRafRef.current);
+          spacerAdjustRafRef.current = requestAnimationFrame(() => {
+            spacerAdjustRafRef.current = null;
+            isAdjustingSpacerRef.current = false;
+          });
+        }
+        return;
+      }
       // A resume glide is driving the scroll itself; an instant re-pin here
       // would jump past the animation and kill the smoothness.
       if (isResumeAnimatingRef.current) return;
@@ -1384,8 +1421,8 @@ const ChatMessageList = memo(function ChatMessageList({
       if (!wasAtBottomRef.current) return;
       isScrollingProgrammatically.current = true;
       programmaticScrollModeRef.current = 'bottom';
-      containerRef.current.scrollTop = containerRef.current.scrollHeight;
-      lastScrollTopRef.current = containerRef.current.scrollTop;
+      c.scrollTop = c.scrollHeight;
+      lastScrollTopRef.current = c.scrollTop;
       if (resizeClearTimerRef.current !== null) window.clearTimeout(resizeClearTimerRef.current);
       resizeClearTimerRef.current = window.setTimeout(() => {
         resizeClearTimerRef.current = null;
@@ -1398,7 +1435,7 @@ const ChatMessageList = memo(function ChatMessageList({
     ro.observe(target);
     if (container) ro.observe(container);
     return () => ro.disconnect();
-  }, [isPaused]);
+  }, []);
 
   const lastMessageId = messages.length > 0 ? getMessageId(messages[messages.length - 1]) : null;
 
@@ -1547,14 +1584,19 @@ const ChatMessageList = memo(function ChatMessageList({
     if (!isScrollingProgrammatically.current) pauseOnSelectDrag(containerRef.current);
 
     const { scrollTop, scrollHeight, clientHeight } = containerRef.current;
+    const prevScrollTop = lastScrollTopRef.current;
+    const scrollingUp = prevScrollTop !== null && scrollTop < prevScrollTop - 0.5;
     lastScrollTopRef.current = scrollTop;
     const distanceToBottom = scrollHeight - clientHeight - scrollTop;
     
     if (!isScrollingProgrammatically.current) {
-      const atBottom = distanceToBottom < 100;
-      wasAtBottomRef.current = atBottom;
+      // Never clear userScrolledUpRef on an upward scroll gesture (e.g. a small
+      // wheel notch up inside <100px while typing/looking for a reply); only
+      // clear once the viewer scrolls back down to the bottom (SN-642).
+      const atBottom = !scrollingUp && distanceToBottom < 30;
+      wasAtBottomRef.current = !scrollingUp && distanceToBottom < 100;
       
-      const isUserScroll = userScrolledUpRef.current && distanceToBottom > 50;
+      const isUserScroll = userScrolledUpRef.current && (distanceToBottom > 50 || scrollingUp);
       
       if (atBottom) {
         userScrolledUpRef.current = false;
@@ -1927,11 +1969,19 @@ const ChatMessageList = memo(function ChatMessageList({
   // loaded above live rows alternates across the seam.
   const striped = !!chatDesign?.alternating_backgrounds;
   const drawnRows: StripeRow[] = [];
+  // Thread line (chat/replyThread): a reply to the row drawn right above it
+  // joins that row with a rail, so the upper row learns it once both are drawn.
+  const threadsOn = (chatDesign?.reply_style ?? 'full') === 'full';
+  const threadDown = new Set<string>();
   const withStripes = (rows: (ReactElement<MessageRowProps> | null)[]) => {
-    if (!striped) return rows;
+    const threaded =
+      threadDown.size === 0
+        ? rows
+        : rows.map((el) => (el && el.props.messageId && threadDown.has(el.props.messageId) ? cloneElement(el, { threadDown: true }) : el));
+    if (!striped) return threaded;
     const stripes = stripesFor(drawnRows);
     let next = 0;
-    return rows.map((el) => (el ? cloneElement(el, { stripe: stripes[next++] }) : el));
+    return threaded.map((el) => (el ? cloneElement(el, { stripe: stripes[next++] }) : el));
   };
 
   // Scrollbar marks: Rust stamps which rows are marked; this keeps the ones the
@@ -1967,7 +2017,7 @@ const ChatMessageList = memo(function ChatMessageList({
         // lines read aloud as they come (a busy room would never stop talking),
         // and the keyboard can scroll it once focused.
         role="log"
-        aria-label="Chat"
+        aria-label={t('chat-message-list-label')}
         aria-live="off"
         tabIndex={0}
         onKeyDown={handleScrollKey}
@@ -2068,6 +2118,22 @@ const ChatMessageList = memo(function ChatMessageList({
               showSource && typeof message !== 'string'
                 ? ((message as BackendChatMessage).provider as ProviderId | undefined)
                 : undefined;
+            const replyInfo = typeof message !== 'string' ? message.metadata?.reply_info : undefined;
+            let joinsAbove = false;
+            let replyParentGone = false;
+            if (replyInfo && messageId) {
+              const parentId = replyInfo.parent_msg_id;
+              if (threadsOn) {
+                const rowAbove = drawnRows.length > 0 ? drawnRows[drawnRows.length - 1].id ?? undefined : undefined;
+                const plainRow = typeof message !== 'string' && !message.metadata?.is_first_message;
+                joinsAbove = decideThreadJoin(messageId, parentId, plainRow ? rowAbove : undefined);
+                if (joinsAbove) threadDown.add(parentId);
+              }
+              replyParentGone =
+                deletedStyle !== 'keep' &&
+                (deletedMessageIds.has(parentId) ||
+                  !!clearedUserContexts.get(replyInfo.parent_user_id)?.affectedMessageIds.has(parentId));
+            }
             // Its stripe is stamped once every drawn row is known (withStripes).
             drawnRows.push({ row: message, id: messageId });
             return (
@@ -2078,6 +2144,9 @@ const ChatMessageList = memo(function ChatMessageList({
                 isModFocus={!!modFocusId && messageId === modFocusId}
                 isNewest={index >= messages.length - NEWEST_ROWS_PAINTED}
                 stripe={false}
+                threadDown={false}
+                joinsAbove={joinsAbove}
+                replyParentGone={replyParentGone}
                 intrinsicSizeCSS={intrinsicSizeCSS}
                 sourceProvider={sourceProvider}
                 message={message}

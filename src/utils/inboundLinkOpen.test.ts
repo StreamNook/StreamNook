@@ -57,7 +57,7 @@ describe('the shared link fixture', () => {
   // Catches a reader that drifts from the JSON Rust writes: an empty scan or a
   // missing kind in the fixture fails here instead of passing for nothing.
   it('holds every kind of link, every answer and a taken link', () => {
-    for (const kind of ['watch', 'badge', 'category']) {
+    for (const kind of ['watch', 'badge', 'category', 'rewards']) {
       expect(links.some((l) => l.kind === kind)).toBe(true);
     }
     for (const state of ['found', 'missing', 'unreachable']) {
@@ -129,6 +129,8 @@ describe('readInboundLink', () => {
       { kind: 'category', provider: 'twitch', id: '1234567890123456' },
       { kind: 'category', provider: 'twitch', id: 509658 },
       { kind: 'category', id: '509658' },
+      { kind: 'rewards', segment: 'somewhere' },
+      { kind: 'rewards' },
       { kind: 'other', key: 'x' },
     ]) {
       expect(readInboundLink(bad)).toBeNull();
@@ -637,7 +639,13 @@ describe('inboundLinkOpen source', () => {
 
 describe('createPhoneLinkDoors', () => {
   const label = (link: InboundLinkTarget) =>
-    link.kind === 'watch' ? `watch:${link.key}` : link.kind === 'badge' ? `badge:${link.setId}` : `category:${link.id}`;
+    link.kind === 'watch'
+      ? `watch:${link.key}`
+      : link.kind === 'badge'
+        ? `badge:${link.setId}`
+        : link.kind === 'category'
+          ? `category:${link.id}`
+          : `rewards:${link.segment}`;
 
   function doorsWith(opts: { hold?: boolean; now?: number } = {}) {
     const state = { hold: opts.hold ?? false, now: opts.now ?? 0 };

@@ -223,3 +223,64 @@ async fn account_moved_replaces_old_faces_with_the_new_accounts_helix_set() {
     );
     forget(key).await;
 }
+
+const WHOA_RARE: &str = "emotesv2_7d9b976f733e41fab643a746f48b5b90";
+
+fn pulled_whoa_rare() -> Emote {
+    let mut e = crate::services::twitch_smilies::face_row(WHOA_RARE, "WhoaFaceRare");
+    e.emote_type = Some("none".to_string());
+    e.owner_id = Some(String::new());
+    e
+}
+
+#[tokio::test]
+async fn a_pulled_legendary_emote_is_typed_at_once_in_every_held_twitch_table() {
+    let _lock = TEST_LOCK.lock().await;
+    let _t = begin_test();
+    let _rows = crate::services::legendary_chests::test_rows(vec![pulled_whoa_rare()]);
+    let (room, kick) = ("legendary_splice_chan", "legendary_splice_kick");
+    hold(room, robot_table()).await;
+    let mut kick_table = EmoteSet::new();
+    let mut face = crate::services::twitch_smilies::face_row("440", "KickFace");
+    face.provider = EmoteProvider::Kick;
+    kick_table.kick.push(face);
+    hold(kick, kick_table).await;
+    replace_own_smilies().await;
+    let table = with_channel_emotes(room, |set| set.twitch.clone())
+        .await
+        .expect("the table");
+    let typed = native_emote_positions("gg WhoaFaceRare", &table);
+    assert_eq!(
+        typed.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+        [WHOA_RARE]
+    );
+    let lookup = parse_lookup_for(room).expect("a parse table");
+    assert!(
+        lookup.natives.iter().any(|e| e.id == WHOA_RARE),
+        "the parse table was rebuilt"
+    );
+    assert!(held_ids(kick).await.is_empty(), "a Kick table never gets one");
+    forget(room).await;
+    forget(kick).await;
+}
+
+#[tokio::test]
+async fn a_table_fetched_while_the_chest_opened_still_holds_the_pull() {
+    let _lock = TEST_LOCK.lock().await;
+    let _t = begin_test();
+    let _rows = crate::services::legendary_chests::test_rows(vec![pulled_whoa_rare()]);
+    let key = "legendary_install_chan";
+    let installed = IrcService::install_fetched_set(
+        TableFor::WithoutJoin,
+        key,
+        "legendary-install-id",
+        0,
+        robot_table(),
+        true,
+        false,
+    )
+    .await;
+    assert!(installed);
+    assert!(held_ids(key).await.contains(&WHOA_RARE.to_string()));
+    forget(key).await;
+}

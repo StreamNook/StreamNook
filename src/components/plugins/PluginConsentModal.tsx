@@ -1,9 +1,22 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { PuzzlePiece } from 'phosphor-react';
-import { capabilityLines, consentButtonLabel, ConsentSubject } from '../../types/plugins';
+import { capabilityLines, ConsentSubject } from '../../types/plugins';
+import { useT } from '../../i18n';
 import TierBadge from './TierBadge';
 
 export type { ConsentSubject };
+
+const TITLE_KEYS: Record<ConsentSubject['action'], string> = {
+  Install: 'plugin-consent-title-install',
+  Enable: 'plugin-consent-title-enable',
+  Update: 'plugin-consent-title-update',
+};
+
+const CONFIRM_KEYS: Record<ConsentSubject['action'], string> = {
+  Install: 'plugin-consent-confirm-install',
+  Enable: 'plugin-consent-confirm-enable',
+  Update: 'plugin-consent-confirm-update',
+};
 
 interface Props {
   subject: ConsentSubject | null;
@@ -18,8 +31,9 @@ interface Props {
  * is the contract.
  */
 const PluginConsentModal = ({ subject, onConfirm, onCancel }: Props) => {
-  const lines = subject ? capabilityLines(subject.caps, subject.home) : [];
-  const newTexts = new Set(subject?.newCaps ? capabilityLines(subject.newCaps).map((l) => l.text) : []);
+  const t = useT();
+  const lines = subject ? capabilityLines(subject.caps, t, subject.home) : [];
+  const newTexts = new Set(subject?.newCaps ? capabilityLines(subject.newCaps, t).map((l) => l.text) : []);
   const fromCommunity = subject?.community ?? false;
 
   return (
@@ -43,10 +57,10 @@ const PluginConsentModal = ({ subject, onConfirm, onCancel }: Props) => {
               <PuzzlePiece size={28} className="flex-shrink-0 text-accent-on-surface" />
               <div className="min-w-0 flex-1">
                 <h2 className="text-[15px] font-bold leading-snug text-textPrimary">
-                  {subject.action} {subject.name}?
+                  {t(TITLE_KEYS[subject.action], { name: subject.name })}
                 </h2>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[12px] text-textSecondary">
-                  <span>by {subject.author}</span>
+                  <span>{t('plugin-by-author', { author: subject.author })}</span>
                   <span className="text-textMuted">·</span>
                   <span>v{subject.version}</span>
                   <span className="text-textMuted">·</span>
@@ -56,7 +70,7 @@ const PluginConsentModal = ({ subject, onConfirm, onCancel }: Props) => {
             </div>
 
             <p className="mt-4 text-[13px] leading-relaxed text-textSecondary">
-              It can do the following:
+              {t('plugin-consent-can-do')}
             </p>
 
             <div className="mt-3 rounded-lg bg-white/[0.03] py-1.5">
@@ -72,28 +86,27 @@ const PluginConsentModal = ({ subject, onConfirm, onCancel }: Props) => {
                   </span>
                   {newTexts.has(line.text) && (
                     <span className="flex-shrink-0 rounded border border-accent/30 bg-accent/15 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-textPrimary">
-                      New
+                      {t('plugin-consent-new')}
                     </span>
                   )}
                 </div>
               ))}
               {lines.length === 0 && (
                 <div className="px-3.5 py-1.5 text-[12.5px] text-textSecondary">
-                  This plugin requests nothing from StreamNook.
+                  {t('plugin-consent-requests-nothing')}
                 </div>
               )}
             </div>
 
             {subject.sourceChanged && (
               <p className="mt-3 text-[12px] leading-relaxed text-textSecondary">
-                This update comes from {subject.sourceName}, not the source it was installed from.
+                {t('plugin-consent-source-changed', { source: subject.sourceName ?? '' })}
               </p>
             )}
 
             {fromCommunity && (
               <p className="mt-3 text-[12px] leading-relaxed text-textMuted">
-                Community sources aren't reviewed by StreamNook. Install plugins from
-                sources you trust.
+                {t('plugin-consent-community-warning')}
               </p>
             )}
 
@@ -103,14 +116,14 @@ const PluginConsentModal = ({ subject, onConfirm, onCancel }: Props) => {
                 onClick={onCancel}
                 className="glass-button-secondary px-4 py-2 text-[13px] text-textSecondary hover:text-textPrimary"
               >
-                Cancel
+                {t('common-cancel')}
               </button>
               <button
                 type="button"
                 onClick={onConfirm}
                 className="glass-button-secondary !bg-accent/15 px-4 py-2 text-[13px] font-medium text-textPrimary hover:!bg-accent/25"
               >
-                {consentButtonLabel(subject.action)}
+                {t(CONFIRM_KEYS[subject.action])}
               </button>
             </div>
           </motion.div>

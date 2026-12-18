@@ -227,7 +227,8 @@ object TvScreen {
     if (shownOn != null && shownOn != d?.displayId) hide()
     val json = JSONObject().put("kind", "display").put("present", d != null)
     if (d != null) {
-      json.put("name", d.name ?: "TV").put("width", d.mode.physicalWidth).put("height", d.mode.physicalHeight)
+      val fallbackName = activity?.let { AppLocale.getString(it, R.string.sn_tv_fallback_name) } ?: "TV"
+      json.put("name", d.name ?: fallbackName).put("width", d.mode.physicalWidth).put("height", d.mode.physicalHeight)
       json.put("companion", isCompanion(d))
     }
     // onDisplayChanged fires for every state flicker; Rust only needs changes.

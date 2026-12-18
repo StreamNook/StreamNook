@@ -2,6 +2,7 @@ import { useState, useEffect, type JSX } from 'react';
 import { IS_MOBILE } from '../utils/platform';
 import PenroseMarch from './PenroseMarch';
 import { Tooltip } from './ui/Tooltip';
+import { useT } from '../i18n';
 
 // 7TV emote ids, each resolved from the 7TV API by popularity and fetched once to
 // confirm it actually returns image bytes. A guessed id renders as a broken image
@@ -38,102 +39,107 @@ const EMOTE_URLS: Record<string, string> = {
   'Okayeg': 'https://cdn.7tv.app/emote/01KQW1GM9RZ9T2VVNGPP62KQ0D/1x.webp',
 };
 
-const FUNNY_MESSAGES = [
-  'Twitch, made yours',
-  'Nine cubes, one impossible triangle',
-  'Bending the Penrose into place',
-  'The triangle stays impossible',
-  'Counting nine cubes, twice',
-  'Assembling something that should not exist',
-  'Your client, your rules',
-  'Every emote provider, one chat',
-  '7TV, BTTV and FFZ, all invited',
-  'Paints on, badges up',
-  'Chat, drops and clips in one window',
-  'Tuned for the way you actually watch',
-  'Built by someone who watches too much Twitch',
-  'Made for the second monitor',
+interface FunnyMessage {
+  key: string;
+  /** The 7TV emote drawn in place of the message's { $emote } slot. */
+  emote?: string;
+  /** Phones have no Ctrl key, so the command palette tips are desktop-only. */
+  desktopOnly?: boolean;
+}
 
-  'Somewhere a streamer just hit go live',
-  'Someone is about to clip this',
-  'Raid inbound',
-  'The chat is already typing',
-  'Somebody just got their first sub',
-  'Hype train departing shortly',
-  'First message in chat, incoming',
-  'The VOD will remember this',
-  'Clip it and ship it',
-  'Live is the best part',
-  'Chat is the second screen',
-  'Lurkers, we see you',
-  'A lurker still counts as a viewer',
-  'Go follow someone new tonight',
-  'Somebody is streaming to four people and loving it',
-  'The best moments are never planned',
-  'Nine hours in and still going',
-  'The subathon timer is still ticking',
-  'Someone in chat is asking for a clip',
-  'Mods are watching, be nice',
-  'That one emote is about to get spammed',
-  'The good clips come from the quiet nights',
+const FUNNY_MESSAGES: FunnyMessage[] = [
+  { key: 'loading-widget-twitch-yours' },
+  { key: 'loading-widget-nine-cubes' },
+  { key: 'loading-widget-bending-penrose' },
+  { key: 'loading-widget-triangle-impossible' },
+  { key: 'loading-widget-counting-cubes' },
+  { key: 'loading-widget-assembling' },
+  { key: 'loading-widget-your-client' },
+  { key: 'loading-widget-emote-providers' },
+  { key: 'loading-widget-emote-trio' },
+  { key: 'loading-widget-paints-badges' },
+  { key: 'loading-widget-one-window' },
+  { key: 'loading-widget-tuned' },
+  { key: 'loading-widget-built-by' },
+  { key: 'loading-widget-second-monitor' },
 
-  '{Bedge} still waiting',
-  '{PauseChamp} any second now',
-  '{Prayge} for good ping',
-  '{COPIUM} it is almost ready',
-  '{monkaS} the buffer is thinking',
-  '{Sadge} the packets got lost',
-  '{Deadge} loading took the L',
-  '{peepoLeave} do not go, it is nearly there',
-  '{Aware} this is taking a while',
-  '{Clueless} ETA unknown',
-  '{Susge} suspiciously slow',
-  '{Erm} that is not supposed to happen',
-  '{Hmm} interesting load times',
-  '{ThisIsFine} everything is fine',
-  '{NOOO} not another handshake',
-  '{catJAM} vibing until it loads',
-  '{vibePls} loading soundtrack playing',
-  '{Plink} plinking through the queue',
-  '{docSpin} spinning professionally',
-  '{peepoHappy} almost there',
-  '{Chatting} negotiating with the CDN',
-  '{SNIFFA} sniffing out the stream',
-  '{KEKW} the server said no',
-  '{PepeLaugh} you thought it was ready',
-  '{GIGACHAD} loading at maximum efficiency',
-  '{RIPBOZO} rip the first attempt',
-  '{WAYTOODANK} too fast to render',
-  '{Okayeg} loading, eg',
+  { key: 'loading-widget-streamer-live' },
+  { key: 'loading-widget-clip-this' },
+  { key: 'loading-widget-raid' },
+  { key: 'loading-widget-chat-typing' },
+  { key: 'loading-widget-first-sub' },
+  { key: 'loading-widget-hype-train' },
+  { key: 'loading-widget-first-message' },
+  { key: 'loading-widget-vod-remember' },
+  { key: 'loading-widget-clip-ship' },
+  { key: 'loading-widget-live-best' },
+  { key: 'loading-widget-second-screen' },
+  { key: 'loading-widget-lurkers' },
+  { key: 'loading-widget-lurker-counts' },
+  { key: 'loading-widget-follow-new' },
+  { key: 'loading-widget-four-people' },
+  { key: 'loading-widget-never-planned' },
+  { key: 'loading-widget-nine-hours' },
+  { key: 'loading-widget-subathon' },
+  { key: 'loading-widget-clip-ask' },
+  { key: 'loading-widget-mods' },
+  { key: 'loading-widget-emote-spam' },
+  { key: 'loading-widget-quiet-nights' },
 
-  'Ctrl+K opens the command palette, try it',
-  'Everything in this app is one Ctrl+K away',
-  'Ctrl+K searches streamers, settings and actions',
-  'Press Ctrl+K sometime, thank us later',
-  'Lost in the settings? Ctrl+K knows the way',
+  { key: 'loading-widget-bedge', emote: 'Bedge' },
+  { key: 'loading-widget-pausechamp', emote: 'PauseChamp' },
+  { key: 'loading-widget-prayge', emote: 'Prayge' },
+  { key: 'loading-widget-copium', emote: 'COPIUM' },
+  { key: 'loading-widget-monkas', emote: 'monkaS' },
+  { key: 'loading-widget-sadge', emote: 'Sadge' },
+  { key: 'loading-widget-deadge', emote: 'Deadge' },
+  { key: 'loading-widget-peepoleave', emote: 'peepoLeave' },
+  { key: 'loading-widget-aware', emote: 'Aware' },
+  { key: 'loading-widget-clueless', emote: 'Clueless' },
+  { key: 'loading-widget-susge', emote: 'Susge' },
+  { key: 'loading-widget-erm', emote: 'Erm' },
+  { key: 'loading-widget-hmm', emote: 'Hmm' },
+  { key: 'loading-widget-thisisfine', emote: 'ThisIsFine' },
+  { key: 'loading-widget-nooo', emote: 'NOOO' },
+  { key: 'loading-widget-catjam', emote: 'catJAM' },
+  { key: 'loading-widget-vibepls', emote: 'vibePls' },
+  { key: 'loading-widget-plink', emote: 'Plink' },
+  { key: 'loading-widget-docspin', emote: 'docSpin' },
+  { key: 'loading-widget-peepohappy', emote: 'peepoHappy' },
+  { key: 'loading-widget-chatting', emote: 'Chatting' },
+  { key: 'loading-widget-sniffa', emote: 'SNIFFA' },
+  { key: 'loading-widget-kekw', emote: 'KEKW' },
+  { key: 'loading-widget-pepelaugh', emote: 'PepeLaugh' },
+  { key: 'loading-widget-gigachad', emote: 'GIGACHAD' },
+  { key: 'loading-widget-ripbozo', emote: 'RIPBOZO' },
+  { key: 'loading-widget-waytoodank', emote: 'WAYTOODANK' },
+  { key: 'loading-widget-okayeg', emote: 'Okayeg' },
 
-  'It is always DNS',
-  'Blaming the router',
-  'Waiting for the keyframe',
-  'Chasing the live edge',
-  'The handshake is taking its time',
-  'Resolving every emote you own',
-  'Waking the websocket',
-  'Politely rate limiting ourselves',
-  'Reading the manifest out loud',
-  'Aligning the segments',
-  'Measuring twice, loading once',
-  'Any moment now, statistically',
-  'Almost certainly nearly ready',
-  'Yelling at the packets',
-  'Turning it off and on again',
-  'Pixels are on the way',
+  { key: 'loading-widget-palette-try', desktopOnly: true },
+  { key: 'loading-widget-palette-away', desktopOnly: true },
+  { key: 'loading-widget-palette-search', desktopOnly: true },
+  { key: 'loading-widget-palette-thanks', desktopOnly: true },
+  { key: 'loading-widget-palette-lost', desktopOnly: true },
+
+  { key: 'loading-widget-dns' },
+  { key: 'loading-widget-router' },
+  { key: 'loading-widget-keyframe' },
+  { key: 'loading-widget-live-edge' },
+  { key: 'loading-widget-handshake' },
+  { key: 'loading-widget-resolving-emotes' },
+  { key: 'loading-widget-websocket' },
+  { key: 'loading-widget-rate-limit' },
+  { key: 'loading-widget-manifest' },
+  { key: 'loading-widget-segments' },
+  { key: 'loading-widget-measure-twice' },
+  { key: 'loading-widget-statistically' },
+  { key: 'loading-widget-nearly-ready' },
+  { key: 'loading-widget-yelling-packets' },
+  { key: 'loading-widget-off-on' },
+  { key: 'loading-widget-pixels' },
 ];
 
-// Phones have no Ctrl key: keep the command palette tips desktop-only.
-const MESSAGES = IS_MOBILE
-  ? FUNNY_MESSAGES.filter((m) => !m.includes('Ctrl+K'))
-  : FUNNY_MESSAGES;
+const MESSAGES = IS_MOBILE ? FUNNY_MESSAGES.filter((m) => !m.desktopOnly) : FUNNY_MESSAGES;
 
 interface LoadingWidgetProps {
   message?: string;
@@ -144,6 +150,7 @@ interface LoadingWidgetProps {
 }
 
 const LoadingWidget = ({ message, useFunnyMessages = false, fullScreen = true, size }: LoadingWidgetProps) => {
+  const t = useT();
   const [currentMessageIndex, setCurrentMessageIndex] = useState(() =>
     Math.floor(Math.random() * MESSAGES.length)
   );
@@ -164,9 +171,10 @@ const LoadingWidget = ({ message, useFunnyMessages = false, fullScreen = true, s
     return () => clearInterval(interval);
   }, [useFunnyMessages]);
 
+  const funny = MESSAGES[currentMessageIndex];
   const displayMessage = useFunnyMessages
-    ? MESSAGES[currentMessageIndex]
-    : message || "Loading stream...";
+    ? t(funny.key, funny.emote ? { emote: `{${funny.emote}}` } : undefined)
+    : message || t('loading-widget-loading-stream');
 
   const renderMessage = (msg: string) => {
     const parts: (string | JSX.Element)[] = [];
@@ -207,7 +215,7 @@ const LoadingWidget = ({ message, useFunnyMessages = false, fullScreen = true, s
   };
 
   return (
-    <div className={`flex items-center justify-center ${fullScreen ? 'absolute inset-0 bg-black/70 backdrop-blur-sm' : 'h-full w-full'}`}>
+    <div className={`flex items-center justify-center ${fullScreen ? 'absolute inset-0 bg-black/70' : 'h-full w-full'}`}>
       <div className="flex flex-col items-center gap-6">
         <PenroseMarch size={size} />
 

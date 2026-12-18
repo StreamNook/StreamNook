@@ -544,7 +544,7 @@ const SettingsDialog = () => {
                 )}
               </div>
               <nav
-                aria-label="Settings sections"
+                aria-label={t('settings-dialog-sections')}
                 className="scrollbar-thin flex-1 overflow-y-auto px-2 pb-2"
               >
                 {SETTINGS_GROUPS.map((group) => (

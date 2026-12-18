@@ -15,6 +15,7 @@ import { useChannelHoldSheet } from './channelHoldStore';
 import { GlassHeart, favoriteLabel } from './menuIcons';
 import { favoriteRefOf, setFavoriteChannel, useIsFavorite } from '../../utils/favoriteDoor';
 import { useAppStore } from '../../stores/AppStore';
+import { t as translate, useT } from '../../i18n';
 import {
   isChannelQueued,
   isCurrentlyPlayingSoloStream,
@@ -84,6 +85,7 @@ export function useChannelHold(stream: TwitchStream, onPress: (stream: TwitchStr
 const ROW = 'sn-touch flex items-center gap-3 px-2 text-[15px] text-textPrimary active:opacity-70';
 
 export const ChannelHoldSheet: React.FC = () => {
+  const t = useT();
   const held = useChannelHoldSheet((s) => s.held);
   const close = useChannelHoldSheet((s) => s.close);
   // Until Rust's lists land the row holds its place and ignores a press.
@@ -123,7 +125,7 @@ export const ChannelHoldSheet: React.FC = () => {
             <span className="flex w-6 h-6 items-center justify-center">
               <ChatsCircle size={22} className="text-textSecondary" />
             </span>
-            <span className="flex-1 text-left">Open chat</span>
+            <span className="flex-1 text-left">{t('channel-hold-open-chat')}</span>
           </button>
           <button
             className={ROW}
@@ -135,7 +137,7 @@ export const ChannelHoldSheet: React.FC = () => {
             <span className="flex w-6 h-6 items-center justify-center">
               <Play size={22} className="text-textSecondary" />
             </span>
-            <span className="flex-1 text-left">Watch</span>
+            <span className="flex-1 text-left">{t('common-watch')}</span>
           </button>
           {canQueue && (
             <button
@@ -149,11 +151,11 @@ export const ChannelHoldSheet: React.FC = () => {
                 close();
                 if (inQueue) {
                   void queueStore.remove(item.provider, item.login, item.userId);
-                  useAppStore.getState().addToast(`Removed ${stream.user_name || stream.user_login} from queue`, 'info');
+                  useAppStore.getState().addToast(translate('channel-hold-removed', { name: stream.user_name || stream.user_login }), 'info');
                 } else {
                   void queueStore.add(item).then((ok) => {
                     if (ok) {
-                      useAppStore.getState().addToast(`Added ${stream.user_name || stream.user_login} to queue`, 'info');
+                      useAppStore.getState().addToast(translate('channel-hold-added', { name: stream.user_name || stream.user_login }), 'info');
                     }
                   });
                 }
@@ -162,8 +164,8 @@ export const ChannelHoldSheet: React.FC = () => {
               <span className="flex w-6 h-6 items-center justify-center">
                 <Queue size={22} className={inQueue ? 'text-accent' : 'text-textSecondary'} />
               </span>
-              <span className="flex-1 text-left">{inQueue ? 'Remove from queue' : 'Add to queue'}</span>
-              {isPlayingNow && <span className="text-[12px] text-textMuted">Currently playing</span>}
+              <span className="flex-1 text-left">{inQueue ? t('channel-hold-remove-from-queue') : t('channel-hold-add-to-queue')}</span>
+              {isPlayingNow && <span className="text-[12px] text-textMuted">{t('channel-hold-playing')}</span>}
             </button>
           )}
           {favoriteRef && (
@@ -179,7 +181,7 @@ export const ChannelHoldSheet: React.FC = () => {
               <span className="flex w-6 h-6 items-center justify-center">
                 <GlassHeart on={isFavorite} size={22} />
               </span>
-              <span className="flex-1 text-left">{favoriteLabel(isFavorite)}</span>
+              <span className="flex-1 text-left">{favoriteLabel(isFavorite, t)}</span>
             </button>
           )}
         </div>

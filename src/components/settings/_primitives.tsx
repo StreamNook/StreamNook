@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, createElement, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { CircleHelp, RotateCcw, type LucideIcon } from 'lucide-react';
 import { Tooltip } from '../ui/Tooltip';
 import { Toggle } from '../ui/Toggle';
@@ -15,12 +15,18 @@ import {
 import { useGroupRowFrame } from '../../mobile/ui/groupSurface';
 import { phoneSettingGlyph } from './phoneGlyphs';
 
-type PrimitiveTranslateFn = (id: string, fallback: string) => string;
+export type PrimitiveTranslateFn = (
+  id: string,
+  fallback: string,
+  args?: Record<string, string | number>,
+) => string;
 type PrimitiveTranslatorBridge = {
   subscribe: (listener: () => void) => () => void;
   getTranslate: () => PrimitiveTranslateFn;
+  getLocale?: () => string;
 };
 const DEFAULT_TRANSLATE: PrimitiveTranslateFn = (_id, fallback) => fallback;
+const DEFAULT_LOCALE = () => 'en-US';
 const NOOP_SUBSCRIBE = () => () => {};
 // Persist the registered bridge across Vite HMR reloads of `_primitives.tsx`
 // without importing app-only modules (kept verbatim for `streamnook.app` sync).
@@ -32,6 +38,7 @@ function getPrimitiveBridge(): PrimitiveTranslatorBridge {
     bridge = {
       subscribe: NOOP_SUBSCRIBE,
       getTranslate: () => DEFAULT_TRANSLATE,
+      getLocale: DEFAULT_LOCALE,
     };
     globalBridgeHost[PRIMITIVE_I18N_BRIDGE_KEY] = bridge;
   }
@@ -43,10 +50,12 @@ function getPrimitiveBridge(): PrimitiveTranslatorBridge {
 export function setPrimitiveTranslator(
   subscribe: (listener: () => void) => () => void,
   getTranslate: () => PrimitiveTranslateFn,
+  getLocale?: () => string,
 ): void {
   const bridge = getPrimitiveBridge();
   bridge.subscribe = subscribe;
   bridge.getTranslate = getTranslate;
+  bridge.getLocale = getLocale ?? DEFAULT_LOCALE;
 }
 
 export function usePrimitiveT(): PrimitiveTranslateFn {
@@ -55,6 +64,18 @@ export function usePrimitiveT(): PrimitiveTranslateFn {
     () => getPrimitiveBridge().getTranslate(),
     () => getPrimitiveBridge().getTranslate(),
   );
+}
+
+export function usePrimitiveLocale(): string {
+  return useSyncExternalStore(
+    (listener) => getPrimitiveBridge().subscribe(listener),
+    () => (getPrimitiveBridge().getLocale ?? DEFAULT_LOCALE)(),
+    () => (getPrimitiveBridge().getLocale ?? DEFAULT_LOCALE)(),
+  );
+}
+
+export function getPrimitiveTranslate(): PrimitiveTranslateFn {
+  return getPrimitiveBridge().getTranslate();
 }
 
 export function slugifyKey(raw: string): string {
@@ -696,6 +717,8 @@ export const SegmentedSelect = <T extends string>({
  * option's mark and name with its switch at the end. Settings never use a
  * cluster of toggle chips for this (they read unclearly); this is the one way.
  */
+const useDomLayoutEffect = typeof document !== 'undefined' ? useLayoutEffect : useEffect;
+
 export function SwitchList({
   items,
   isOn,
@@ -709,18 +732,29 @@ export function SwitchList({
   disabled?: boolean;
 }) {
   const pt = usePrimitiveT();
-  // A long list's row is marked, so the stylesheet needs no :has() to find it.
   const listRef = useRef<HTMLDivElement>(null);
-  const long = items.length >= 6;
-  useLayoutEffect(() => {
-    const row = listRef.current?.closest('.settings-row');
-    if (!row || !long) return;
-    row.setAttribute('data-long-list', '');
-    return () => row.removeAttribute('data-long-list');
-  }, [long]);
+  const isLong = items.length >= 6;
+  useDomLayoutEffect(() => {
+    const node = listRef.current;
+    const row = node?.closest('.settings-row');
+    if (!row) return;
+    row.toggleAttribute('data-long-list', !!row.querySelector('[data-switch-list][data-long-list]'));
+    return () => {
+      const others = Array.from(row.querySelectorAll('[data-switch-list][data-long-list]')).filter(
+        (el) => el !== node,
+      );
+      row.toggleAttribute('data-long-list', others.length > 0);
+    };
+  }, [isLong]);
   return (
-    // data-switch-list lets a host lay a long list across columns line by line.
-    <div ref={listRef} data-switch-list="" className={`flex w-full flex-col ${disabled ? 'pointer-events-none opacity-50' : ''}`}>
+    // data-switch-list + data-long-list let a host lay a long list across columns
+    // line by line without an expensive `:has([data-switch-list] > :nth-child(6))`.
+    <div
+      ref={listRef}
+      data-switch-list=""
+      data-long-list={isLong ? '' : undefined}
+      className={`flex w-full flex-col ${disabled ? 'pointer-events-none opacity-50' : ''}`}
+    >
       {items.map((item) => {
         const displayLabel = pt(`settings-opt-${slugifyKey(item.label)}`, item.label);
         return (

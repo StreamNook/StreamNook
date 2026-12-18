@@ -23,6 +23,7 @@ import { AtmosphereBackground } from './AtmosphereBackground';
 import { MajorCologneChrome } from './MajorCologneChrome';
 import { getAtmosphere } from '../services/atmospheres';
 import { MAJOR_COLOGNE_THEME_ID } from '../services/cologneEvent';
+import { useT } from '../i18n';
 
 interface StreamNookBadgeProps {
   /** The MEMBER: a Twitch user id. Everything this badge shows about who they
@@ -52,6 +53,9 @@ interface StreamNookBadgeProps {
 //
 // All Tailwind class strings are kept as literals so JIT can scan them.
 interface TierInfo {
+  /** Catalog key of the tier name; draw it with t(labelKey). */
+  labelKey: string | null;
+  /** English tier name, for callers that do not translate yet. */
   label: string | null;
   numberClassName: string;
   hairlineClassName: string;
@@ -59,6 +63,14 @@ interface TierInfo {
   /** Optional internal aura overlay (Ethereal only). */
   auraClassName?: string;
 }
+
+const TIER_NAMES = {
+  ethereal: 'Ethereal',
+  mythic: 'Mythic',
+  ascendant: 'Ascendant',
+  founder: 'Founder',
+  member: 'Member',
+};
 
 // Shared card chassis. Liquid-glass material with a stronger bevel than glass-button.
 const CARD_CLASS =
@@ -85,21 +97,21 @@ const LABEL_BASE_CLASS =
 // Keep this list deliberately small. The magic is in recognizing the number;
 // enumerating every meme would dilute the discovery. If a candidate doesn't
 // trigger immediate "oh!" recognition for a broad audience, leave it out.
-const EASTER_EGGS: Record<number, string> = {
-  42: 'The Answer',     // Hitchhiker's Guide to the Galaxy
-  67: 'Six Seven',      // TikTok meme (LaMelo Ball)
-  69: 'Nice',           // universal
-  141: 'Going Dark',    // Task Force 141 / Call of Duty
-  404: 'Not Found',     // web HTTP status
-  420: 'Blaze It',      // cannabis culture
-  1337: 'Leet',         // leetspeak / hacker culture
-  9000: 'Over 9000',    // Dragon Ball Z
+const EASTER_EGGS: Record<number, { key: string; english: string }> = {
+  42: { key: 'stream-nook-badge-egg-42', english: 'The Answer' },     // Hitchhiker's Guide to the Galaxy
+  67: { key: 'stream-nook-badge-egg-67', english: 'Six Seven' },      // TikTok meme (LaMelo Ball)
+  69: { key: 'stream-nook-badge-egg-69', english: 'Nice' },           // universal
+  141: { key: 'stream-nook-badge-egg-141', english: 'Going Dark' },   // Task Force 141 / Call of Duty
+  404: { key: 'stream-nook-badge-egg-404', english: 'Not Found' },    // web HTTP status
+  420: { key: 'stream-nook-badge-egg-420', english: 'Blaze It' },     // cannabis culture
+  1337: { key: 'stream-nook-badge-egg-1337', english: 'Leet' },       // leetspeak / hacker culture
+  9000: { key: 'stream-nook-badge-egg-9000', english: 'Over 9000' },  // Dragon Ball Z
 };
 
 export const getTier = (n: number): TierInfo => {
   const base = getTierBase(n);
   const easterEgg = EASTER_EGGS[n];
-  return easterEgg ? { ...base, label: easterEgg } : base;
+  return easterEgg ? { ...base, labelKey: easterEgg.key, label: easterEgg.english } : base;
 };
 
 export type { TierInfo };
@@ -126,7 +138,8 @@ export const getTierAccent = (n: number): TierAccent => {
 const getTierBase = (n: number): TierInfo => {
   if (n === 1) {
     return {
-      label: 'Ethereal',
+      labelKey: 'stream-nook-badge-tier-ethereal',
+      label: TIER_NAMES.ethereal,
       numberClassName: `${NUMBER_BASE_CLASS} sn-ethereal-text`,
       hairlineClassName: 'bg-gradient-to-r from-transparent via-violet-400/50 to-transparent',
       labelClassName: 'text-[11px] italic tracking-[0.22em] font-light text-violet-200',
@@ -138,7 +151,8 @@ const getTierBase = (n: number): TierInfo => {
     // Ethereal (italic light label, soft tier-tinted aura) to read as the
     // "inner circle," distinct from the bulk brand-color tiers below.
     return {
-      label: 'Mythic',
+      labelKey: 'stream-nook-badge-tier-mythic',
+      label: TIER_NAMES.mythic,
       numberClassName: `${NUMBER_BASE_CLASS} text-amber-200`,
       hairlineClassName: 'bg-gradient-to-r from-transparent via-amber-400/45 to-transparent',
       labelClassName: 'text-[11px] italic tracking-[0.22em] font-light text-amber-200',
@@ -147,7 +161,8 @@ const getTierBase = (n: number): TierInfo => {
   }
   if (n <= 100) {
     return {
-      label: 'Ascendant',
+      labelKey: 'stream-nook-badge-tier-ascendant',
+      label: TIER_NAMES.ascendant,
       numberClassName: `${NUMBER_BASE_CLASS} text-accent`,
       hairlineClassName: 'bg-gradient-to-r from-transparent via-cyan-400/35 to-transparent',
       labelClassName: `${LABEL_BASE_CLASS} text-accent`,
@@ -155,14 +170,16 @@ const getTierBase = (n: number): TierInfo => {
   }
   if (n <= 250) {
     return {
-      label: 'Founder',
+      labelKey: 'stream-nook-badge-tier-founder',
+      label: TIER_NAMES.founder,
       numberClassName: `${NUMBER_BASE_CLASS} text-textPrimary`,
       hairlineClassName: 'bg-gradient-to-r from-transparent via-white/20 to-transparent',
       labelClassName: `${LABEL_BASE_CLASS} text-textPrimary`,
     };
   }
   return {
-    label: 'Member',
+    labelKey: 'stream-nook-badge-tier-member',
+    label: TIER_NAMES.member,
     numberClassName: `${NUMBER_BASE_CLASS} text-textPrimary`,
     hairlineClassName: 'bg-gradient-to-r from-transparent via-white/15 to-transparent',
     labelClassName: `${LABEL_BASE_CLASS} text-textSecondary`,
@@ -202,6 +219,7 @@ interface MatrixDecodeProps {
 }
 
 const MatrixDecode = ({ numberText, tier, skipCypher = false, cosmeticName = null }: MatrixDecodeProps) => {
+  const t = useT();
   const padWidth = Math.max(numberText.length, MIN_SCRAMBLE_WIDTH);
 
   // Build the initial scramble synchronously so the first paint has glyphs in it
@@ -286,7 +304,7 @@ const MatrixDecode = ({ numberText, tier, skipCypher = false, cosmeticName = nul
             Nº is at opacity-0 (cypher) or opacity-1 (reveal). */}
         <div className="flex items-baseline justify-center gap-2 whitespace-nowrap">
           <span className={`text-[11px] text-white/30 font-light leading-none ${chromeOpacity}`}>
-            Nº
+            {t('stream-nook-badge-number-sign')}
           </span>
           {!revealed ? (
             <span className="font-mono text-[52px] font-extralight text-textPrimary tabular-nums leading-none tracking-tight whitespace-nowrap">
@@ -296,17 +314,17 @@ const MatrixDecode = ({ numberText, tier, skipCypher = false, cosmeticName = nul
             <span className={tier.numberClassName}>{numberText}</span>
           )}
           <span className="text-[11px] font-light leading-none invisible" aria-hidden="true">
-            Nº
+            {t('stream-nook-badge-number-sign')}
           </span>
         </div>
 
         <div className={`${collapsibleWrapper} ${belowCollapsed} flex flex-col items-center`}>
           <div className={`w-16 h-px ${tier.hairlineClassName} mt-3.5 mb-2.5`} />
-          {tier.label && <div className={tier.labelClassName}>{tier.label}</div>}
+          {tier.labelKey && <div className={tier.labelClassName}>{t(tier.labelKey)}</div>}
           {cosmeticName && (
             <div className="mt-3 flex flex-col items-center">
               <div className="text-[9px] uppercase tracking-[0.36em] font-medium text-white/35 mb-1.5">
-                Badge
+                {t('stream-nook-badge-cosmetic')}
               </div>
               <div className="text-[11px] uppercase tracking-[0.22em] font-light text-white/80">
                 {cosmeticName}
@@ -380,6 +398,7 @@ export function MemberReveal({
   chatKey?: string;
   userNumber: number;
 }) {
+  const t = useT();
   const cosmeticName = getWornBadgeCaption(userId);
 
   // A primitive selector means this only re-renders when THIS user's
@@ -416,7 +435,7 @@ export function MemberReveal({
       {tier.auraClassName && <div className={tier.auraClassName} />}
       <MatrixDecode numberText={String(userNumber)} tier={tier} cosmeticName={cosmeticName} />
       <div className="relative mt-3 text-[8px] font-medium uppercase tracking-[0.3em] text-white/35">
-        Click to open profile
+        {t('stream-nook-badge-open-profile')}
       </div>
     </>
   );

@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Volume1, Volume2, VolumeX } from 'lucide-react';
 import type { VolumeOsdState } from '../hooks/useVolumeOsd';
+import { useT } from '../i18n';
 
 // The readout that appears when volume is changed by mouse rather than by the
 // control bar. Plyr's controls auto-hide, so without this a scroll gesture gives
@@ -48,6 +49,7 @@ interface PlayerVolumeOsdProps {
 }
 
 export function PlayerVolumeOsd({ osd, boost = 1 }: PlayerVolumeOsdProps) {
+  const t = useT();
   const level = osd ? Math.min(1, Math.max(0, osd.volume)) : 0;
   const muted = osd?.muted ?? false;
   const gain = Number.isFinite(boost) && boost > 0 ? boost : 1;
@@ -61,13 +63,13 @@ export function PlayerVolumeOsd({ osd, boost = 1 }: PlayerVolumeOsdProps) {
   // Its COLOUR is keyed to the effective level instead, so a boosted stream runs
   // hot earlier — which is the honest reading, since a 1.5x boost really is at
   // full loudness by 67%.
-  const barFill = Math.max(level * 100, 1);
+  const barFill = level > 0 ? Math.max(level * 100, 1) : 0;
   const barColor = muted ? 'var(--color-text-muted)' : levelColor(Math.min(1, effective));
   // Garnish, deliberately: the bar picks up a faint bloom as it gets loud, and
   // none at all when muted or quiet.
   const glow = muted ? 0 : Math.min(1, effective) * 0.55;
 
-  const Icon = muted ? VolumeX : effective <= 0.5 ? Volume1 : Volume2;
+  const Icon = muted || level === 0 ? VolumeX : effective <= 0.5 ? Volume1 : Volume2;
 
   return (
     <div className="player-volume-osd pointer-events-none absolute inset-0 z-[70] flex items-center justify-center">
@@ -97,7 +99,7 @@ export function PlayerVolumeOsd({ osd, boost = 1 }: PlayerVolumeOsdProps) {
               />
               {muted ? (
                 <span className="text-[22px] font-semibold leading-none tracking-tight text-textMuted">
-                  Muted
+                  {t('player-volume-osd-muted')}
                 </span>
               ) : (
                 <span className="flex items-baseline gap-1.5">

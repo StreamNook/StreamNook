@@ -6,9 +6,9 @@
 // services/badge_wall.rs). This file lays them out. Connecting drops uses the
 // redirect grant in the in-app login overlay; Twitch closed the device-code
 // grant on the drops client.
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowSquareOut, CalendarBlank, CaretRight, CheckCircle, Gift, Warning } from 'phosphor-react';
+import { ArrowSquareOut, Bell, BellSlash, CalendarBlank, CaretRight, CheckCircle, Clock, Gift, Medal, Smiley, Star, Warning } from 'phosphor-react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useAppStore } from '../../stores/AppStore';
@@ -20,13 +20,27 @@ import { SettleIn, useSettleIn } from '../ui/SettleIn';
 import { badgeGalleryIsWarm, followBadgeSync, loadBadgeGallery, useBadgeGallery } from '../rewards/badgeGalleryStore';
 import { MobileMissingNow } from '../rewards/MobileMissingNow';
 import { MobileEvolution } from '../rewards/MobileEvolution';
+import { MobileEmotes } from '../rewards/MobileEmotes';
+import { MobileCollectionTile } from '../rewards/MobileCollectionTile';
 import { BadgeSortMenu } from '../rewards/BadgeSortMenu';
 import { ScreenHeader } from '../ui/ScreenHeader';
-import { TitleSegments } from '../ui/TitleControls';
+import { TitleCapsule } from '../ui/TitleControls';
+import { TitleMenu, type TitleMenuOption } from '../ui/PlatformMenu';
+import {
+  EMOTE_STANDING_CHANGED_EVENT,
+  getEmoteStanding,
+  getLastEmoteStanding,
+  getRewardsCounts,
+  type EmoteRefresh,
+  type EmoteStanding,
+  type RewardsCounts,
+} from '../../services/emoteStanding';
+import { LEGENDARY_UPDATED_EVENT } from '../../services/legendaryChests';
+import { useLocale } from '../../i18n';
 import { ProviderMark } from '../../components/ProviderLogo';
 import { SharpBadgeImg } from '../../components/badge/SharpBadgeImg';
 import { badgeLinkOutcome } from '../rewards/badgeLinkTile';
-import { BADGE_LINK_LIMIT_MS, BADGE_LOAD_FAILED_TEXT, BADGE_NOT_FOUND_TEXT, applyBadgeAnswer } from '../../utils/badgeLinkOpen';
+import { BADGE_LINK_LIMIT_MS, BADGE_LOAD_FAILED_KEY, BADGE_NOT_FOUND_KEY, applyBadgeAnswer } from '../../utils/badgeLinkOpen';
 import type { SelectedBadge } from '../../components/BadgeDetailSlot';
 import {
   blurbText,
@@ -42,17 +56,30 @@ import { RewardDetailBody } from '../rewards/RewardDetailBody';
 import { getBadgeEarnGuide, type EarnGuide } from '../../services/badgeStanding';
 import { openExternal } from '../../utils/openExternal';
 import { Logger } from '../../utils/logger';
+import { useT } from '../../i18n';
 import type { TwitchCategory } from '../../types';
 import { resolveWatchPlaces, type PlaceChannel, type WatchPlaces } from '../../services/watchPlaces';
 import { PlaceCategoryCard, PlaceChannelCard } from '../rewards/WatchPlaceCards';
 import { CampaignLinkMark, CampaignLinkToClaim } from '../rewards/CampaignLinkMarks';
 import { InventoryStalePill } from '../../components/drops/InventoryStalePill';
+import {
+  formatReminderTime,
+  formatRemainingShort,
+  getBadgeReminderStatus,
+  setBadgeReminderTracked,
+  type BadgeReminderStatus,
+} from '../../services/badgeReminders';
+import {
+  NOTIFY_CHANNEL,
+  applyDelivery,
+  ensureNotificationPermission,
+  getNotifyDelivery,
+  type NotifyDelivery,
+} from '../notifications';
+import { openChannelSettings, openNotificationSettings, refreshAndroidWidgets } from '../nativeBridge';
+import { setSettingsFields } from '../../utils/settingsFields';
 
-type RewardsTab = 'drops' | 'badges';
-const REWARDS_TABS: { value: RewardsTab; label: string }[] = [
-  { value: 'drops', label: 'Drops' },
-  { value: 'badges', label: 'Badges' },
-];
+type RewardsTab = 'drops' | 'badges' | 'emotes';
 
 /**
  * One game, collapsed to a single row until you open it.
@@ -188,6 +215,7 @@ async function readLinkedTile(key: string, sort: () => BadgeSort): Promise<LinkR
 const LinkedBadgeBody: React.FC<{ sheet: LinkedBadgeSheet; onRetry: () => void }> = ({ sheet, onRetry }) => {
   const retrying = sheet.state === 'loading' && sheet.retry === true;
   const loading = sheet.state === 'loading' && !retrying;
+  const t = useT();
   return (
     <div className="flex flex-col items-center text-center pb-1">
       <div
@@ -198,16 +226,16 @@ const LinkedBadgeBody: React.FC<{ sheet: LinkedBadgeSheet; onRetry: () => void }
       {loading ? (
         <>
           <div data-testid="badge-title-slot" aria-hidden className="h-6 w-36 max-w-full rounded-md bg-surface animate-pulse" />
-          <span className="sr-only">Loading badge</span>
+          <span className="sr-only">{t('rewards-screen-loading-badge')}</span>
         </>
       ) : sheet.state === 'missing' ? (
         <div data-testid="badge-title-slot" className="text-[16px] font-semibold text-textPrimary">
-          {BADGE_NOT_FOUND_TEXT}
+          {t(BADGE_NOT_FOUND_KEY)}
         </div>
       ) : (
         <>
           <div data-testid="badge-title-slot" className="text-[16px] font-semibold text-textPrimary">
-            {BADGE_LOAD_FAILED_TEXT}
+            {t(BADGE_LOAD_FAILED_KEY)}
           </div>
           <button
             type="button"
@@ -215,7 +243,7 @@ const LinkedBadgeBody: React.FC<{ sheet: LinkedBadgeSheet; onRetry: () => void }
             aria-disabled={retrying || undefined}
             className={`sn-touch mt-1 text-[13.5px] font-semibold text-accent ${retrying ? 'opacity-60' : ''}`}
           >
-            Try again
+            {t('common-try-again')}
           </button>
         </>
       )}
@@ -235,23 +263,37 @@ const wordColor = (tile: BadgeTile) =>
         : 'text-textMuted';
 
 export const RewardsScreen: React.FC = () => {
+  const t = useT();
+  const { locale } = useLocale();
   const addToast = useAppStore((s) => s.addToast);
   const currentUser = useAppStore((s) => s.currentUser);
   const [tab, setTab] = useState<RewardsTab>('drops');
+  const [counts, setCounts] = useState<RewardsCounts>({ drops: null, badges: null, emotes: null });
+  const [emoteStanding, setEmoteStanding] = useState<EmoteStanding | null>(() => getLastEmoteStanding(locale));
+  const [emotesInitialQuery, setEmotesInitialQuery] = useState('');
+
+  const rewardsOptions: TitleMenuOption<RewardsTab>[] = [
+    { value: 'drops', label: t('rewards-screen-tab-drops'), icon: <Gift size={18} />, count: counts.drops },
+    { value: 'badges', label: t('rewards-screen-tab-badges'), icon: <Medal size={18} />, count: counts.badges },
+    { value: 'emotes', label: t('emote-menu-emotes'), icon: <Smiley size={18} />, count: counts.emotes },
+  ];
 
   // Arriving from a tap on the live drop progress: land on Drops, scroll that
   // campaign into view and flash it, so the jump obviously ends somewhere rather
   // than dumping you at the top of a list to hunt.
   const focusDropCampaignId = useMobileNavStore((s) => s.focusDropCampaignId);
   const clearDropFocus = useMobileNavStore((s) => s.clearDropFocus);
+  const rewardsSegmentAsk = useMobileNavStore((s) => s.rewardsSegmentAsk);
+  const clearRewardsSegmentAsk = useMobileNavStore((s) => s.clearRewardsSegmentAsk);
   const openBrowseCategory = useMobileNavStore((s) => s.openBrowseCategory);
   // Named apart from this screen's own `setTab`, which switches drops/badges.
   const setNavTab = useMobileNavStore((s) => s.setTab);
   const campaignRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [flashedCampaign, setFlashedCampaign] = useState<string | null>(null);
   // Tapping a campaign opens every reward in it, the way the desktop Drops
-  // Center does.
-  const [campaignDetail, setCampaignDetail] = useState<CampaignCard | null>(null);
+  // Center does. Store the campaign ID (not a copied snapshot) so live minute
+  // updates refresh the open detail sheet in place (SN-597).
+  const [campaignDetailId, setCampaignDetailId] = useState<string | null>(null);
   const [dropsQuery, setDropsQuery] = useState('');
   // Participating-channels list inside the campaign sheet. Stamped with the
   // campaign it was opened for and compared during render, so opening a
@@ -269,6 +311,16 @@ export const RewardsScreen: React.FC = () => {
   // How the open badge is earned and where, from Rust (badge_earn.rs).
   const [badgeGuide, setBadgeGuide] = useState<{ key: string; guide: EarnGuide } | null>(null);
   const [drops, setDrops] = useState<RewardsDrops | null>(null);
+  const [firstLoadFailed, setFirstLoadFailed] = useState(false);
+  const campaignDetail = useMemo<CampaignCard | null>(
+    () =>
+      campaignDetailId
+        ? [...(drops?.in_progress ?? []), ...(drops?.available ?? [])]
+            .flatMap((g) => g.campaigns)
+            .find((c) => c.id === campaignDetailId) ?? null
+        : null,
+    [campaignDetailId, drops],
+  );
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
 
@@ -311,13 +363,13 @@ export const RewardsScreen: React.FC = () => {
   // stream when there is one, so the player starts with its metadata.
   const watchPlace = (place: PlaceChannel) => {
     setBadgeDetail(null);
-    setCampaignDetail(null);
+    setCampaignDetailId(null);
     setChannelsOpenFor(null);
     void startStream(place.login, place.live ?? undefined);
   };
   const browsePlace = (category: TwitchCategory) => {
     setBadgeDetail(null);
-    setCampaignDetail(null);
+    setCampaignDetailId(null);
     openBrowseCategory(category);
     setNavTab('browse');
   };
@@ -325,17 +377,26 @@ export const RewardsScreen: React.FC = () => {
   // A campaign's live channels as stream cards above its full list, the way
   // desktop's channel picker shows who is live (Rust's first 100).
   const [campaignLive, setCampaignLive] = useState<{ id: string; channels: PlaceChannel[] } | null>(null);
+  const campaignDetailRef = useRef<CampaignCard | null>(null);
+  campaignDetailRef.current = campaignDetail;
+  const campaignDetailIdLive = campaignDetail?.id ?? null;
   useEffect(() => {
-    if (!campaignDetail || campaignDetail.channels.length === 0) return;
+    if (campaignDetailId && drops && !campaignDetail) {
+      setCampaignDetailId(null);
+    }
+  }, [campaignDetailId, drops, campaignDetail]);
+  useEffect(() => {
+    const detail = campaignDetailRef.current;
+    if (!detail || detail.channels.length === 0) return;
     let live = true;
-    const id = campaignDetail.id;
-    resolveWatchPlaces([], campaignDetail.channels.map((c) => c.name), 100)
+    const id = detail.id;
+    resolveWatchPlaces([], detail.channels.map((c) => c.name), 100)
       .then((places) => {
         if (live) setCampaignLive({ id, channels: places.channels.filter((c) => c.live) });
       })
       .catch((e) => Logger.debug('[Rewards] campaign channels failed:', e));
     return () => { live = false; };
-  }, [campaignDetail]);
+  }, [campaignDetailIdLive]);
   const liveInCampaign = campaignDetail && campaignLive?.id === campaignDetail.id ? campaignLive.channels : [];
 
   // A reward opened inside the campaign sheet: a grid tile (by its id) or a
@@ -343,7 +404,7 @@ export const RewardsScreen: React.FC = () => {
   const [rewardPick, setRewardPick] = useState<{ campaign: string; tile: string | null; drop: string } | null>(null);
   const pick = rewardPick && campaignDetail && rewardPick.campaign === campaignDetail.id ? rewardPick : null;
   const closeCampaign = () => {
-    setCampaignDetail(null);
+    setCampaignDetailId(null);
     setRewardPick(null);
   };
   // Where the opened reward can be earned, each a tap away: the campaign's
@@ -351,15 +412,17 @@ export const RewardsScreen: React.FC = () => {
   // channels, or who is live across those categories. Rust resolves them.
   const [rewardPlaces, setRewardPlaces] = useState<{ id: string; places: WatchPlaces } | null>(null);
   const pickCampaign = pick ? campaignDetail : null;
+  const pickCampaignId = pickCampaign?.id ?? null;
   useEffect(() => {
-    if (!pickCampaign) return;
+    const detail = pickCampaignId ? campaignDetailRef.current : null;
+    if (!detail) return;
     let live = true;
-    const id = pickCampaign.id;
+    const id = detail.id;
     resolveWatchPlaces(
-      pickCampaign.find_stream ? [pickCampaign.find_stream.name] : [],
-      pickCampaign.channels.map((c) => c.name),
+      detail.find_stream ? [detail.find_stream.name] : [],
+      detail.channels.map((c) => c.name),
       10,
-      pickCampaign.category_ids ?? [],
+      detail.category_ids ?? [],
     )
       .then((places) => {
         if (live) setRewardPlaces({ id, places });
@@ -368,7 +431,7 @@ export const RewardsScreen: React.FC = () => {
     return () => {
       live = false;
     };
-  }, [pickCampaign]);
+  }, [pickCampaignId]);
   const pickPlaces = pickCampaign && rewardPlaces?.id === pickCampaign.id ? rewardPlaces.places : null;
 
   // A read on mount and on pull-to-refresh asks Twitch again; a new search
@@ -383,6 +446,7 @@ export const RewardsScreen: React.FC = () => {
     const current = () => latestQuery.current.trim();
     try {
       const next = await getRewardsDrops(query, refresh);
+      setFirstLoadFailed(false);
       if (next.query === current()) {
         setDrops(next);
         return;
@@ -393,30 +457,75 @@ export const RewardsScreen: React.FC = () => {
     } catch (err) {
       Logger.warn('[Rewards] load failed:', err);
       if (query.trim() !== current()) return;
-      setDrops({
-        connected: false,
-        query: '',
-        in_progress: [],
-        available: [],
-        earned: [],
-        in_progress_empty: '',
-        no_match: '',
-      });
+      setFirstLoadFailed(true);
     }
   }, []);
 
+  const refreshCounts = useCallback(() => {
+    void getRewardsCounts()
+      .then((next) => setCounts(next))
+      .catch(() => {});
+  }, []);
+
+  const loadEmotes = useCallback(
+    async (refresh: EmoteRefresh) => {
+      try {
+        const next = await getEmoteStanding(refresh, locale);
+        if (next) setEmoteStanding(next);
+        refreshCounts();
+      } catch (err) {
+        Logger.warn('[Rewards] emotes load failed:', err);
+      }
+    },
+    [locale, refreshCounts],
+  );
+
   useEffect(() => {
     void load('', true);
-  }, [load]);
+    void loadEmotes('none');
+    refreshCounts();
+  }, [load, loadEmotes, refreshCounts]);
 
-  // Drops can be connected from elsewhere (a Follow tap, sign-in), so the
-  // screen catches up when the approval lands.
   useEffect(() => {
-    const unlisten = listen('drops-login-complete', () => void load(latestQuery.current, true));
+    if (!rewardsSegmentAsk) return;
+    setTab(rewardsSegmentAsk.segment);
+    if (rewardsSegmentAsk.segment === 'emotes' && rewardsSegmentAsk.query !== undefined) {
+      setEmotesInitialQuery(rewardsSegmentAsk.query);
+    }
+    clearRewardsSegmentAsk(rewardsSegmentAsk.seq);
+  }, [rewardsSegmentAsk, clearRewardsSegmentAsk]);
+
+  // Drops can be connected from elsewhere (a Follow tap, sign-in), and watch
+  // progress advances every minute while streaming: re-read the cached Rust
+  // view (which overlays live watch_drops minutes at zero network cost) on
+  // watch-drops://changed and do a fresh read when a drop is claimed (SN-597).
+  useEffect(() => {
+    const unlistenLogin = listen('drops-login-complete', () => {
+      void load(latestQuery.current, true);
+      void loadEmotes('if_stale');
+    });
+    const unlistenProgress = listen('watch-drops://changed', () => {
+      void load(latestQuery.current, false);
+      refreshCounts();
+    });
+    const unlistenClaimed = listen('drop-claimed', () => {
+      void load(latestQuery.current, true);
+      void loadEmotes('if_stale');
+    });
+    const unlistenEmotes = listen(EMOTE_STANDING_CHANGED_EVENT, () => {
+      void loadEmotes('if_stale');
+    });
+    const unlistenLegendary = listen(LEGENDARY_UPDATED_EVENT, () => {
+      void loadEmotes('if_stale');
+    });
     return () => {
-      void unlisten.then((fn) => fn());
+      void unlistenLogin.then((fn) => fn());
+      void unlistenProgress.then((fn) => fn());
+      void unlistenClaimed.then((fn) => fn());
+      void unlistenEmotes.then((fn) => fn());
+      void unlistenLegendary.then((fn) => fn());
     };
-  }, [load]);
+  }, [load, loadEmotes, refreshCounts]);
 
   useEffect(() => {
     if (!drops?.connected) return;
@@ -437,6 +546,7 @@ export const RewardsScreen: React.FC = () => {
   useEffect(() => {
     if (!focusDropCampaignId) return;
     if (tab !== 'drops') setTab('drops');
+    if (dropsQuery) setDropsQuery('');
     const el = campaignRefs.current[focusDropCampaignId];
     if (!el) return;
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -446,7 +556,7 @@ export const RewardsScreen: React.FC = () => {
     clearDropFocus();
     const t = setTimeout(() => setFlashedCampaign(null), 1800);
     return () => clearTimeout(t);
-  }, [focusDropCampaignId, focusGroup, drops, tab, clearDropFocus]);
+  }, [focusDropCampaignId, focusGroup, drops, tab, dropsQuery, clearDropFocus]);
 
   // The account is the signed-in main one, which Rust resolves itself; the id
   // only re-runs the load when the account changes.
@@ -470,6 +580,11 @@ export const RewardsScreen: React.FC = () => {
     void loadBadgeGallery(badgeSort, fresh);
   }, [tab, uid, badgeSort]);
 
+  useEffect(() => {
+    if (tab !== 'emotes') return;
+    void loadEmotes('if_stale');
+  }, [tab, uid, loadEmotes]);
+
   // A relay push, a claim, a finished collection read, the metadata backfill
   // or an earn window opening or closing: Rust says so, and the wall is read
   // again, but only once it has been read at all; the segment's own first
@@ -477,11 +592,12 @@ export const RewardsScreen: React.FC = () => {
   useEffect(() => {
     const unlisten = listen('badge-standing-changed', () => {
       if (useBadgeGallery.getState().wall) void loadBadgeGallery(badgeSort, false);
+      refreshCounts();
     });
     return () => {
       void unlisten.then((fn) => fn());
     };
-  }, [badgeSort]);
+  }, [badgeSort, refreshCounts]);
 
   // A streamnook:///badge/... link (navStore.openBadgeLink) sets `badgeLinkKey`.
   // The sheet opens at once on a placeholder for the key, and the read only
@@ -518,6 +634,145 @@ export const RewardsScreen: React.FC = () => {
   // first run and StrictMode's second setup do nothing, and declared before the
   // link effect, so a link taken in the same commit as a bump keeps its sheet.
   const linkSheetSeq = useMobileNavStore((s) => s.linkSheetSeq);
+  const liveNotifications = useAppStore((s) => s.settings?.live_notifications);
+  const masterNotificationsOn = liveNotifications?.enabled !== false;
+  const [badgeReminderStatus, setBadgeReminderStatus] = useState<BadgeReminderStatus | null>(null);
+  const [badgeReminderBusy, setBadgeReminderBusy] = useState(false);
+  const [badgeReminderMasterPrompt, setBadgeReminderMasterPrompt] = useState(false);
+  const [notifyDelivery, setNotifyDelivery] = useState<NotifyDelivery | null>(null);
+  const [pinnedKeys, setPinnedKeys] = useState<string[]>([]);
+  const [showPinnedOnly, setShowPinnedOnly] = useState(false);
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pinLimitError, setPinLimitError] = useState(false);
+
+  const loadPinnedKeys = useCallback(async () => {
+    try {
+      const res = await invoke<string[]>('get_widget_favorite_badges');
+      const list = Array.isArray(res) ? res : [];
+      setPinnedKeys(list);
+      if (list.length === 0) setShowPinnedOnly(false);
+    } catch {
+      /* ignore when command unavailable */
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPinnedKeys();
+    const unlisten = listen('badge-standing-changed', () => void loadPinnedKeys());
+    return () => {
+      void unlisten.then((fn) => fn());
+    };
+  }, [loadPinnedKeys]);
+
+  const badgeDetailKey = badgeDetail && !('kind' in badgeDetail)
+    ? (badgeDetail.keys?.[0] ?? badgeDetail.key)
+    : null;
+  const badgeDetailPinned = !!(
+    badgeDetail &&
+    !('kind' in badgeDetail) &&
+    (badgeDetail.keys?.some((k) => pinnedKeys.includes(k)) || pinnedKeys.includes(badgeDetail.key))
+  );
+
+  const handleTogglePinToWidget = useCallback(async () => {
+    if (!badgeDetailKey || pinBusy) return;
+    setPinBusy(true);
+    setPinLimitError(false);
+    try {
+      const res = await invoke<string[]>('set_widget_favorite_badge', {
+        key: badgeDetailKey,
+        pinned: !badgeDetailPinned,
+      });
+      const list = Array.isArray(res) ? res : [];
+      setPinnedKeys(list);
+      if (list.length === 0) setShowPinnedOnly(false);
+      refreshAndroidWidgets();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('pin_limit_reached')) {
+        setPinLimitError(true);
+      }
+    } finally {
+      setPinBusy(false);
+    }
+  }, [badgeDetailKey, badgeDetailPinned, pinBusy]);
+
+  useEffect(() => {
+    setBadgeReminderMasterPrompt(false);
+    setPinLimitError(false);
+    if (!badgeDetailKey) {
+      setBadgeReminderStatus(null);
+      return;
+    }
+    let live = true;
+    void getBadgeReminderStatus(badgeDetailKey).then((st) => {
+      if (live) setBadgeReminderStatus(st);
+    });
+    void getNotifyDelivery().then((del) => {
+      if (live) setNotifyDelivery(del);
+    }).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [badgeDetailKey]);
+
+  const handleMobileToggleReminder = useCallback(async () => {
+    if (!badgeDetailKey || !badgeReminderStatus || badgeReminderBusy) return;
+    if (!badgeReminderStatus.tracked && !masterNotificationsOn) {
+      setBadgeReminderMasterPrompt(true);
+      return;
+    }
+    setBadgeReminderBusy(true);
+    try {
+      if (!badgeReminderStatus.tracked) {
+        const curDelivery = await getNotifyDelivery().catch(() => null);
+        if (curDelivery && (curDelivery.permission === 'default' || curDelivery.permission === 'denied')) {
+          await ensureNotificationPermission();
+        }
+        const refreshed = await getNotifyDelivery().catch(() => null);
+        if (refreshed) setNotifyDelivery(refreshed);
+      }
+      const next = await setBadgeReminderTracked(
+        badgeDetailKey,
+        !badgeReminderStatus.tracked,
+        !badgeReminderStatus.tracked && badgeReminderStatus.offer_2h_fallback ? 2 : undefined,
+      );
+      if (next) setBadgeReminderStatus(next);
+      setBadgeReminderMasterPrompt(false);
+    } finally {
+      setBadgeReminderBusy(false);
+    }
+  }, [badgeDetailKey, badgeReminderBusy, badgeReminderStatus, masterNotificationsOn]);
+
+  const handleMobileTurnOnAndRemind = useCallback(async () => {
+    if (!badgeDetailKey || !badgeReminderStatus || badgeReminderBusy) return;
+    setBadgeReminderBusy(true);
+    try {
+      await setSettingsFields({
+        'live_notifications.enabled': true,
+        'live_notifications.use_native_notifications': true,
+      });
+      applyDelivery({
+        ...(useAppStore.getState().settings?.live_notifications ?? {}),
+        enabled: true,
+        use_native_notifications: true,
+      });
+      const curDelivery = await getNotifyDelivery().catch(() => null);
+      if (curDelivery && (curDelivery.permission === 'default' || curDelivery.permission === 'denied')) {
+        await ensureNotificationPermission();
+      }
+      const refreshed = await getNotifyDelivery().catch(() => null);
+      if (refreshed) setNotifyDelivery(refreshed);
+      const next = await setBadgeReminderTracked(
+        badgeDetailKey,
+        true,
+        badgeReminderStatus.offer_2h_fallback ? 2 : undefined,
+      );
+      if (next) setBadgeReminderStatus(next);
+      setBadgeReminderMasterPrompt(false);
+    } finally {
+      setBadgeReminderBusy(false);
+    }
+  }, [badgeDetailKey, badgeReminderBusy, badgeReminderStatus]);
   const seenLinkSheetSeq = useRef(linkSheetSeq);
   useEffect(() => {
     if (linkSheetSeq === seenLinkSheetSeq.current) return;
@@ -557,7 +812,7 @@ export const RewardsScreen: React.FC = () => {
       const reason = err instanceof Error ? err.message : String(err);
       Logger.error('[Rewards] drops connect failed:', err);
       setConnectError(reason);
-      addToast(`Drops connection failed: ${reason}`, 'error');
+      addToast(t('rewards-screen-connect-failed', { reason }), 'error');
     } finally {
       setConnecting(false);
     }
@@ -606,14 +861,40 @@ export const RewardsScreen: React.FC = () => {
       {/* The same header as Following and Browse, so the title sits on one
           baseline on every tab. Drops and Badges sit beside it in the
           title row, so the row under it goes and the content moves up. */}
-      <ScreenHeader title="Rewards">
-        <TitleSegments<RewardsTab> label="Rewards" segments={REWARDS_TABS} value={tab} onChange={setTab} />
+      <ScreenHeader title={t('rewards-screen-title')}>
+        <TitleCapsule>
+          <TitleMenu<RewardsTab>
+            showLabel
+            label={t('rewards-screen-title')}
+            options={rewardsOptions}
+            value={tab}
+            onChange={setTab}
+          />
+        </TitleCapsule>
       </ScreenHeader>
-      <PullToRefresh onRefresh={tab === 'drops' ? () => load(dropsQuery, true) :() => loadBadgeGallery(badgeSort, true)}>
-        <div className={`px-4 sn-tabbar-clearance ${tab === 'badges' ? '' : 'hidden'}`}>
+      <PullToRefresh
+        onRefresh={
+          tab === 'drops'
+            ? () => load(dropsQuery, true)
+            : tab === 'badges'
+              ? () => loadBadgeGallery(badgeSort, true)
+              : () => loadEmotes('now')
+        }
+      >
+        {tab === 'emotes' ? (
+          <MobileEmotes
+            standing={emoteStanding}
+            initialQuery={emotesInitialQuery}
+            onConnectDrops={() => {
+              setTab('drops');
+              void connect();
+            }}
+          />
+        ) : tab === 'badges' ? (
+        <div className="px-4 sn-tabbar-clearance">
           {tiles.length === 0 ? (
             <div className="py-10 text-center text-sm text-textMuted">
-              {badgesLoading || !wall || wall.loading ? 'Loading badges…' : 'No badges available right now.'}
+              {badgesLoading || !wall || wall.loading ? t('rewards-screen-loading-badges') : t('rewards-screen-no-badges')}
             </div>
           ) : (
             <>
@@ -627,31 +908,52 @@ export const RewardsScreen: React.FC = () => {
               )}
               <div className="flex items-center gap-2 pb-3">
                 <div className="flex-1 min-w-0">
-                  <h2 className="text-[12px] font-semibold text-textMuted uppercase tracking-wide">All badges</h2>
+                  <h2 className="text-[12px] font-semibold text-textMuted uppercase tracking-wide">{t('rewards-screen-all-badges')}</h2>
                   <div className="mt-[3px] flex items-center gap-1.5 text-[12px] text-textMuted min-w-0">
                     <span className="truncate">{wall?.count_label}</span>
                     {syncLeft > 0 && (
                       // The metadata backfill, in the strip's own "checking" language.
                       <span className="flex items-center gap-1.5 shrink-0">
                         <span aria-hidden className="missing-now-pulse" />
-                        <span>Updating badges</span>
+                        <span>{t('rewards-screen-updating-badges')}</span>
                       </span>
                     )}
                   </div>
                 </div>
+                {pinnedKeys.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPinnedOnly((v) => !v)}
+                    className={`sn-touch rounded-lg px-2.5 py-1.5 text-[12px] font-semibold flex items-center gap-1.5 transition-colors ${
+                      showPinnedOnly
+                        ? 'bg-accent text-white'
+                        : 'glass-button text-textSecondary'
+                    }`}
+                  >
+                    <Star size={13} weight={showPinnedOnly ? 'fill' : 'regular'} />
+                    <span>{t('widget-pinned-filter', { count: pinnedKeys.length })}</span>
+                  </button>
+                )}
                 <BadgeSortMenu sort={badgeSort} onChange={setBadgeSort} />
               </div>
               <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-7 gap-2">
-                {tiles.map((tile, bi) => {
+                {(showPinnedOnly
+                  ? tiles.filter((tile) =>
+                      tile.keys.some((k) => pinnedKeys.includes(k)) || pinnedKeys.includes(tile.key),
+                    )
+                  : tiles
+                ).map((tile, bi) => {
                   const lit = tile.owned || tile.status === 'available';
-                  return (
-                    <SettleIn key={tile.key} index={bi} settled={badgesSettled} className="sn-badge-tile">
-                      <button
-                        onClick={() => setBadgeDetail(tile)}
-                        className={`glass-panel p-2 flex flex-col items-center gap-1.5 relative active:opacity-80 w-full h-full ${
-                          tile.status === 'available' && !tile.owned ? 'ring-1 ring-success/70' : ''
-                        } ${tile.owned ? 'ring-1 ring-accent/60' : ''}`}
-                      >
+                  const ring = `${tile.status === 'available' && !tile.owned ? 'ring-1 ring-success/70' : ''} ${tile.owned ? 'ring-1 ring-accent/60' : ''}`.trim();
+                  const tileButton = (
+                    <MobileCollectionTile
+                      title={tile.title}
+                      word={tile.word}
+                      wordClassName={wordColor(tile)}
+                      ringClassName={ring}
+                      lit={lit}
+                      onClick={() => setBadgeDetail(tile)}
+                      image={
                         <SharpBadgeImg
                           src={tile.image}
                           art={tile.art}
@@ -662,40 +964,56 @@ export const RewardsScreen: React.FC = () => {
                           className={`w-11 h-11 object-contain ${lit ? '' : 'opacity-45 grayscale'}`}
                           draggable={false}
                         />
-                        {/* Two lines reserved whether the name needs them or
-                            not, so the status word lines up across a row. */}
-                        <span
-                          className={`w-full min-h-[28px] text-[11px] text-center line-clamp-2 leading-[14px] [overflow-wrap:anywhere] ${
-                            lit ? 'text-textPrimary' : 'text-textMuted'
-                          }`}
-                        >
-                          {tile.title}
-                        </span>
-                        <span className={`text-[11px] font-semibold leading-none ${wordColor(tile)}`}>{tile.word}</span>
-                      </button>
+                      }
+                    />
+                  );
+                  // Only animate the first screenful of tiles so mounting 400+
+                  // motion.div nodes never stalls Android WebView taps (SN-596/598).
+                  return bi < 18 ? (
+                    <SettleIn key={tile.key} index={bi} settled={badgesSettled} className="sn-badge-tile">
+                      {tileButton}
                     </SettleIn>
+                  ) : (
+                    <div key={tile.key} className="sn-badge-tile">
+                      {tileButton}
+                    </div>
                   );
                 })}
               </div>
             </>
           )}
         </div>
-        <div className={`px-4 sn-tabbar-clearance ${tab === 'drops' ? '' : 'hidden'}`}>
+        ) : (
+        <div className="px-4 sn-tabbar-clearance">
+          {drops === null && !firstLoadFailed && (
+            <div className="py-10 text-center text-sm text-textMuted">{t('rewards-screen-loading-drops')}</div>
+          )}
+          {drops === null && firstLoadFailed && (
+            <button
+              onClick={() => {
+                setFirstLoadFailed(false);
+                void load(latestQuery.current, true);
+              }}
+              className="sn-touch w-full py-10 text-center text-sm text-textMuted"
+            >
+              {t('rewards-screen-unreachable')}
+            </button>
+          )}
           {drops?.connected === false && (
             <div className="glass-panel p-4 mt-2">
               <div className="flex items-center gap-2 mb-1.5">
                 <ProviderMark provider="twitch" size={15} />
-                <span className="text-[15px] font-semibold text-textPrimary">Twitch Drops</span>
+                <span className="text-[15px] font-semibold text-textPrimary">{t('rewards-screen-twitch-drops')}</span>
               </div>
               <p className="text-[13px] text-textSecondary mb-3 leading-relaxed">
-                Twitch asks once before StreamNook can track your drops.
+                {t('rewards-screen-approval-note')}
               </p>
               <button
                 onClick={() => void connect()}
                 disabled={connecting}
                 className="glass-button sn-touch w-full text-[14px] font-semibold text-textPrimary disabled:opacity-60 flex items-center justify-center gap-1.5"
               >
-                {connecting ? 'Waiting for Twitch…' : 'Approve on Twitch'}
+                {connecting ? t('rewards-screen-waiting') : t('rewards-screen-approve')}
                 {!connecting && <ArrowSquareOut size={15} />}
               </button>
               {connectError && (
@@ -711,7 +1029,7 @@ export const RewardsScreen: React.FC = () => {
               <SearchField
                 value={dropsQuery}
                 onChange={changeQuery}
-                placeholder="Search games or campaigns"
+                placeholder={t('rewards-screen-search')}
                 className="mb-1"
               />
               {drops.inventory_stale && <InventoryStalePill className="mt-2" />}
@@ -722,58 +1040,66 @@ export const RewardsScreen: React.FC = () => {
                 <p className="mt-4 text-[12.5px] text-textMuted leading-snug">{drops.no_match}</p>
               ) : (
                 <>
-                  <div className="text-[12px] font-semibold text-textMuted uppercase tracking-wide mt-2 mb-1.5">
-                    In progress
-                  </div>
-                  {inProgressGroups.length === 0 ? (
-                    <div className="glass-panel p-4 text-[13px] text-textMuted">{drops.in_progress_empty}</div>
-                  ) : (
-                    inProgressGroups.map((group, gIdx) => (
-                      <SettleIn key={group.key} index={gIdx} settled={dropsSettled}>
-                        <GameGroupSection
-                          art={group.art}
-                          game={group.game}
-                          countLabel={group.count_label}
-                          expanded={isGroupOpen(group.key)}
-                          onToggle={() => toggleGroup(group.key)}
-                        >
-                          {group.campaigns.map((card) => (
-                            <div
-                              key={card.id}
-                              ref={(el) => {
-                                campaignRefs.current[card.id] = el;
-                              }}
-                              role="button"
-                              tabIndex={0}
-                              onClick={() => setCampaignDetail(card)}
-                              className={`glass-panel p-2.5 flex gap-2.5 transition-shadow duration-500 active:opacity-80 ${
-                                flashedCampaign === card.id ? 'ring-2 ring-accent' : ''
-                              }`}
+                  {(inProgressGroups.length > 0 || (availableGroups.length === 0 && drops.earned.length === 0)) && (
+                    <>
+                      <div className="text-[12px] font-semibold text-textMuted uppercase tracking-wide mt-2 mb-1.5">
+                        {t('rewards-screen-in-progress')}
+                      </div>
+                      {inProgressGroups.length === 0 ? (
+                        <div className="glass-panel p-4 text-[13px] text-textMuted">{drops.in_progress_empty}</div>
+                      ) : (
+                        inProgressGroups.map((group, gIdx) => (
+                          <SettleIn key={group.key} index={gIdx} settled={dropsSettled}>
+                            <GameGroupSection
+                              art={group.art}
+                              game={group.game}
+                              countLabel={group.count_label}
+                              expanded={isGroupOpen(group.key)}
+                              onToggle={() => toggleGroup(group.key)}
                             >
-                              <div className="flex-1 min-w-0 flex flex-col justify-center">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-[13.5px] font-medium text-textPrimary truncate">{card.name}</span>
-                                  <span className="text-[12px] text-textMuted shrink-0">{card.claimed_label}</span>
+                              {group.campaigns.map((card) => (
+                                <div
+                                  key={card.id}
+                                  ref={(el) => {
+                                    campaignRefs.current[card.id] = el;
+                                  }}
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={() => setCampaignDetailId(card.id)}
+                                  className={`glass-panel p-2.5 flex gap-2.5 transition-shadow duration-500 active:opacity-80 ${
+                                    flashedCampaign === card.id ? 'ring-2 ring-accent' : ''
+                                  }`}
+                                >
+                                  <div className="flex-1 min-w-0 flex flex-col justify-center">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-[13.5px] font-medium text-textPrimary truncate">{card.name}</span>
+                                      <span className="text-[12px] text-textMuted shrink-0">{card.claimed_label}</span>
+                                    </div>
+                                    <div className="h-1.5 rounded-full bg-surface overflow-hidden mt-1.5">
+                                      <div
+                                        className="h-full rounded-full bg-accent transition-[width]"
+                                        style={{ width: `${card.percent}%` }}
+                                      />
+                                    </div>
+                                    <CampaignLinkToClaim card={card} />
+                                  </div>
                                 </div>
-                                <div className="h-1.5 rounded-full bg-surface overflow-hidden mt-1.5">
-                                  <div
-                                    className="h-full rounded-full bg-accent transition-[width]"
-                                    style={{ width: `${card.percent}%` }}
-                                  />
-                                </div>
-                                <CampaignLinkToClaim card={card} />
-                              </div>
-                            </div>
-                          ))}
-                        </GameGroupSection>
-                      </SettleIn>
-                    ))
+                              ))}
+                            </GameGroupSection>
+                          </SettleIn>
+                        ))
+                      )}
+                    </>
                   )}
 
                   {availableGroups.length > 0 && (
                     <>
-                      <div className="text-[12px] font-semibold text-textMuted uppercase tracking-wide mt-4 mb-1.5">
-                        Available now
+                      <div
+                        className={`text-[12px] font-semibold text-textMuted uppercase tracking-wide ${
+                          inProgressGroups.length > 0 ? 'mt-4' : 'mt-2'
+                        } mb-1.5`}
+                      >
+                        {t('rewards-screen-available-now')}
                       </div>
                       {availableGroups.map((group, gIdx) => (
                         <SettleIn key={group.key} index={inProgressGroups.length + gIdx} settled={dropsSettled}>
@@ -792,7 +1118,7 @@ export const RewardsScreen: React.FC = () => {
                                 }}
                                 role="button"
                                 tabIndex={0}
-                                onClick={() => setCampaignDetail(card)}
+                                onClick={() => setCampaignDetailId(card.id)}
                                 className="glass-panel p-2.5 flex gap-2.5 active:opacity-80"
                               >
                                 {card.art ? (
@@ -825,8 +1151,12 @@ export const RewardsScreen: React.FC = () => {
 
                   {drops.earned.length > 0 && (
                     <>
-                      <div className="text-[12px] font-semibold text-textMuted uppercase tracking-wide mt-4 mb-1.5">
-                        Recently earned
+                      <div
+                        className={`text-[12px] font-semibold text-textMuted uppercase tracking-wide ${
+                          inProgressGroups.length > 0 || availableGroups.length > 0 ? 'mt-4' : 'mt-2'
+                        } mb-1.5`}
+                      >
+                        {t('rewards-screen-recently-earned')}
                       </div>
                       <div className="flex flex-col gap-2">
                         {drops.earned.map((drop) => (
@@ -851,6 +1181,7 @@ export const RewardsScreen: React.FC = () => {
             </>
           )}
         </div>
+        )}
       </PullToRefresh>
 
       <MobileSheet open={!!badgeDetail} onClose={() => setBadgeDetail(null)} maxHeightFraction={0.8}>
@@ -873,7 +1204,7 @@ export const RewardsScreen: React.FC = () => {
                 <span className={`text-[11px] font-semibold ${wordColor(badgeDetail)}`}>{badgeDetail.sheet_word}</span>
               )}
               {badgeDetail.added_label && (
-                <span className="text-[12px] text-textMuted tabular-nums">Added {badgeDetail.added_label}</span>
+                <span className="text-[12px] text-textMuted tabular-nums">{t('rewards-screen-added', { date: badgeDetail.added_label })}</span>
               )}
             </div>
             {(() => {
@@ -925,15 +1256,150 @@ export const RewardsScreen: React.FC = () => {
                       <CalendarBlank size={16} className="text-accent shrink-0" />
                       <div className="min-w-0 text-left">
                         <div className="text-[10.5px] font-semibold uppercase tracking-wide text-textMuted leading-none mb-1">
-                          Event duration
+                          {t('rewards-screen-event-duration')}
                         </div>
                         <div className="text-[12.5px] text-textPrimary leading-snug">{window}</div>
                       </div>
                     </div>
                   )}
+                  {(badgeDetail.status === 'available' || badgeDetail.status === 'coming-soon') && !badgeDetail.owned && (
+                    <div className="mt-3 w-full min-h-[44px] flex flex-col gap-2">
+                      {badgeReminderStatus && badgeReminderStatus.covered_by_global ? (
+                        <div className="w-full rounded-lg bg-accent/12 border border-accent/25 px-3 py-2.5 flex items-center justify-center gap-2 text-[13px] font-medium text-textPrimary">
+                          <Bell size={15} weight="fill" className="text-accent shrink-0" />
+                          <span className="truncate">
+                            {badgeReminderStatus.next_fire_ms
+                              ? t('badge-reminder-set-global', {
+                                  time: formatReminderTime(badgeReminderStatus.next_fire_ms, locale),
+                                })
+                              : t('badge-reminder-remove')}
+                          </span>
+                        </div>
+                      ) : badgeReminderStatus && badgeReminderStatus.tracked ? (
+                        <button
+                          type="button"
+                          disabled={badgeReminderBusy}
+                          onClick={() => void handleMobileToggleReminder()}
+                          className="sn-touch w-full rounded-lg bg-accent/15 border border-accent/35 px-3 py-2.5 flex items-center justify-center gap-2 text-[13px] font-semibold text-textPrimary"
+                        >
+                          <Bell size={15} weight="fill" className="text-accent shrink-0" />
+                          <span className="truncate">
+                            {badgeReminderStatus.next_fire_ms
+                              ? t('badge-reminder-set-time', {
+                                  time: formatReminderTime(badgeReminderStatus.next_fire_ms, locale),
+                                })
+                              : t('badge-reminder-remove')}
+                          </span>
+                        </button>
+                      ) : badgeReminderStatus && badgeReminderStatus.eligible ? (
+                        <button
+                          type="button"
+                          disabled={badgeReminderBusy}
+                          onClick={() => void handleMobileToggleReminder()}
+                          className="glass-button sn-touch w-full flex items-center justify-center gap-2 text-[13.5px] font-semibold text-textPrimary"
+                        >
+                          <Bell size={15} className="text-textSecondary shrink-0" />
+                          <span>
+                            {badgeReminderStatus.offer_2h_fallback
+                              ? t('badge-reminder-remind-2h')
+                              : t('badge-reminder-remind-me')}
+                          </span>
+                        </button>
+                      ) : badgeReminderStatus?.reason === 'too_late' ? (
+                        <div className="w-full rounded-lg bg-surface px-3 py-2.5 flex items-center justify-center gap-2 text-[12.5px] text-textSecondary">
+                          <Clock size={14} className="text-amber-400 shrink-0" />
+                          <span>
+                            {t('badge-reminder-ending-now', {
+                              remaining: formatRemainingShort(Date.now() + 60_000),
+                            })}
+                          </span>
+                        </div>
+                      ) : null}
+
+                      {badgeReminderMasterPrompt && (
+                        <div className="w-full rounded-lg bg-surface border border-borderSubtle p-3 flex flex-col gap-2">
+                          <div className="flex items-center gap-2 text-[12.5px] font-medium text-textPrimary">
+                            <BellSlash size={14} className="text-amber-400 shrink-0" />
+                            <span>{t('badge-reminder-notifications-off')}</span>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={badgeReminderBusy}
+                            onClick={() => void handleMobileTurnOnAndRemind()}
+                            className="sn-touch w-full rounded-lg bg-accent py-2.5 text-[13px] font-semibold text-white"
+                          >
+                            {t('badge-reminder-turn-on')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBadgeReminderMasterPrompt(false);
+                              openNotificationSettings();
+                            }}
+                            className="glass-button sn-touch w-full text-[13px] font-medium text-textSecondary"
+                          >
+                            {t('badge-reminder-open-settings')}
+                          </button>
+                        </div>
+                      )}
+
+                      {(badgeReminderStatus?.tracked || badgeReminderStatus?.covered_by_global) &&
+                        notifyDelivery &&
+                        (notifyDelivery.permission === 'blocked' ||
+                          notifyDelivery.appEnabled === false ||
+                          notifyDelivery.blockedChannels.includes(NOTIFY_CHANNEL.badgeReminders)) && (
+                          <div className="w-full rounded-lg bg-amber-500/10 border border-amber-500/25 p-3 flex flex-col gap-2">
+                            <span className="text-[12.5px] text-amber-300 leading-snug text-left">
+                              {notifyDelivery.blockedChannels.includes(NOTIFY_CHANNEL.badgeReminders)
+                                ? t('badge-reminder-channel-muted')
+                                : t('badge-reminder-os-blocked')}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                notifyDelivery.blockedChannels.includes(NOTIFY_CHANNEL.badgeReminders)
+                                  ? openChannelSettings(NOTIFY_CHANNEL.badgeReminders)
+                                  : openNotificationSettings()
+                              }
+                              className="glass-button sn-touch w-full text-[12.5px] font-medium text-textPrimary"
+                            >
+                              {t('badge-reminder-open-settings')}
+                            </button>
+                          </div>
+                        )}
+                    </div>
+                  )}
                 </>
               );
             })()}
+            {badgeDetail.owned && (
+              <div className="mt-3 w-full flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  disabled={pinBusy}
+                  onClick={() => void handleTogglePinToWidget()}
+                  className={`sn-touch w-full rounded-lg px-3 py-2.5 flex items-center justify-center gap-2 text-[13px] font-semibold transition-colors ${
+                    badgeDetailPinned
+                      ? 'bg-accent/15 border border-accent/35 text-textPrimary'
+                      : 'glass-button text-textPrimary'
+                  }`}
+                >
+                  <Star
+                    size={15}
+                    weight={badgeDetailPinned ? 'fill' : 'regular'}
+                    className={badgeDetailPinned ? 'text-amber-400 shrink-0' : 'text-textSecondary shrink-0'}
+                  />
+                  <span>
+                    {badgeDetailPinned ? t('widget-pinned-to-widget') : t('widget-pin-to-widget')}
+                  </span>
+                </button>
+                {pinLimitError && (
+                  <p className="text-[12px] text-amber-300 text-center">
+                    {t('widget-pin-limit-reached')}
+                  </p>
+                )}
+              </div>
+            )}
             {badgeDetail.usage_label && (
               <p className="text-[12px] text-textMuted mt-3 self-center">{badgeDetail.usage_label}</p>
             )}
@@ -944,7 +1410,7 @@ export const RewardsScreen: React.FC = () => {
                 }}
                 className="glass-button sn-touch mt-4 w-full text-[13.5px] font-semibold text-textPrimary"
               >
-                More info
+                {t('rewards-screen-more-info')}
               </button>
             )}
           </div>
@@ -999,7 +1465,7 @@ export const RewardsScreen: React.FC = () => {
                   const url = campaignDetail.link_url;
                   if (!url) return;
                   void openExternal(url).then((ok) => {
-                    if (!ok) addToast('Could not open the account link page.', 'error');
+                    if (!ok) addToast(t('rewards-screen-link-page-failed'), 'error');
                   });
                 }}
                 disabled={!campaignDetail.link_url}
@@ -1016,7 +1482,7 @@ export const RewardsScreen: React.FC = () => {
             {liveInCampaign.length > 0 && (
               <div className="flex flex-col gap-1.5 my-1.5">
                 {/* On the cards' content edge (their px-3). */}
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-textMuted px-3">Live now</div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-textMuted px-3">{t('rewards-screen-live-now')}</div>
                 {liveInCampaign.slice(0, 5).map((c) => (
                   <PlaceChannelCard key={c.login} place={c} onWatch={() => watchPlace(c)} />
                 ))}
@@ -1058,7 +1524,7 @@ export const RewardsScreen: React.FC = () => {
                               <button
                                 key={c.id || c.name}
                                 onClick={() => {
-                                  setCampaignDetail(null);
+                                  setCampaignDetailId(null);
                                   setChannelsOpenFor(null);
                                   // The broadcaster id rides along so drops
                                   // monitoring targets this channel even when it
@@ -1075,13 +1541,13 @@ export const RewardsScreen: React.FC = () => {
                                     started_at: new Date().toISOString(),
                                   });
                                 }}
-                                aria-label={`Watch ${c.name}`}
+                                aria-label={t('rewards-screen-watch-channel', { name: c.name })}
                                 className="shrink-0 h-10 px-3 flex items-center gap-2 text-left border-b border-borderSubtle last:border-b-0 active:opacity-70"
                               >
                                 <span className="flex-1 min-w-0 truncate text-[13px] text-textPrimary">{c.name}</span>
                                 {/* Says what the tap does: it leaves the sheet
                                     and starts that channel. */}
-                                <span className="shrink-0 text-[12px] text-textMuted">Watch</span>
+                                <span className="shrink-0 text-[12px] text-textMuted">{t('common-watch')}</span>
                               </button>
                             ))}
                           </div>
@@ -1099,7 +1565,7 @@ export const RewardsScreen: React.FC = () => {
             {(campaignDetail.rewards?.length ?? 0) > 0 && (
               <div className="glass-panel px-3 pt-2.5 pb-3 mb-1.5">
                 <div className="flex items-baseline mb-2.5">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-textMuted">Rewards</span>
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-textMuted">{t('rewards-screen-title')}</span>
                   <span className="ml-auto text-[11px] text-textMuted tabular-nums">{campaignDetail.rewards_label}</span>
                 </div>
                 <div className="grid grid-cols-4 gap-x-2.5 gap-y-3">
@@ -1107,7 +1573,7 @@ export const RewardsScreen: React.FC = () => {
                     <button
                       key={r.id}
                       onClick={() => setRewardPick({ campaign: campaignDetail.id, tile: r.id, drop: r.drop_id })}
-                      aria-label={`${r.name}, more about this reward`}
+                      aria-label={t('rewards-screen-reward-more', { name: r.name })}
                       className="min-w-0 flex flex-col items-center active:opacity-70"
                     >
                       <div className="w-full aspect-square rounded-lg bg-surface ring-1 ring-white/10 overflow-hidden flex items-center justify-center">
@@ -1130,7 +1596,7 @@ export const RewardsScreen: React.FC = () => {
                         {r.name}
                       </div>
                       <div className={`mt-0.5 text-[10.5px] ${r.held ? 'text-success' : 'text-textMuted'}`}>
-                        {r.held ? 'Earned' : r.kind}
+                        {r.held ? t('rewards-screen-earned') : r.kind}
                       </div>
                     </button>
                   ))}
@@ -1142,7 +1608,7 @@ export const RewardsScreen: React.FC = () => {
               <button
                 key={drop.id}
                 onClick={() => setRewardPick({ campaign: campaignDetail.id, tile: null, drop: drop.id })}
-                aria-label={`${drop.name}, more about this reward`}
+                aria-label={t('rewards-screen-reward-more', { name: drop.name })}
                 className="w-full flex items-center gap-2.5 py-1 text-left active:opacity-70"
               >
                 {drop.image ? (
@@ -1210,7 +1676,7 @@ export const RewardsScreen: React.FC = () => {
                   }}
                   className="glass-button sn-touch w-full rounded-lg text-[13.5px] font-semibold text-textPrimary"
                 >
-                  Find a stream
+                  {t('rewards-screen-find-stream')}
                 </button>
               </div>
             )}

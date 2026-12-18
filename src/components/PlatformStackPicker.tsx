@@ -4,6 +4,7 @@ import { ProviderMark } from './ProviderLogo';
 import { Tooltip } from './ui/Tooltip';
 import { useOutsidePress } from '../hooks/useOutsidePress';
 import { PROVIDERS, WATCHABLE_PROVIDERS, type ProviderId } from '../types/providers';
+import { useT } from '../i18n';
 import { setSuggestOff, suggestOn, toggledOff, useSuggestOff } from '../utils/suggestPlatforms';
 
 // The badge fold's motion (chat/BadgeFold.tsx), so both pop-outs feel alike.
@@ -61,6 +62,7 @@ export function PlatformStackPicker({
   size?: keyof typeof SIZES;
   align?: 'start' | 'end';
 }) {
+  const t = useT();
   const s = SIZES[size];
   const dir: 1 | -1 = align === 'end' ? -1 : 1;
   const off = useSuggestOff();
@@ -133,7 +135,7 @@ export function PlatformStackPicker({
       <button
         ref={stackRef}
         type="button"
-        aria-label={`Platforms on: ${names}`}
+        aria-label={t('platform-stack-picker-on', { names })}
         aria-expanded={open}
         onMouseDown={(e) => e.preventDefault()}
         onPointerMove={(e) => {
@@ -166,7 +168,7 @@ export function PlatformStackPicker({
         {open && (
           <motion.div
             role="group"
-            aria-label="Platforms to search and suggest from"
+            aria-label={t('platform-stack-picker-group')}
             className={`sn-popover absolute top-1/2 z-10 flex items-center gap-0.5 rounded-[10px] p-0.5 ${align === 'end' ? 'right-0' : 'left-0'}`}
             style={{ transformOrigin: align === 'end' ? 'right center' : 'left center' }}
             variants={STRIP}

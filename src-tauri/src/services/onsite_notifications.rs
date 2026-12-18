@@ -266,6 +266,12 @@ pub fn reward_kind(node: &serde_json::Value) -> Option<RewardKind> {
     None
 }
 
+/// A bell row saying an Emote Chest was granted (`quests_emote_leveling_chest_earned`).
+/// It is never shown here: it makes `legendary_season` read the chests now.
+pub fn is_emote_chest_row(node: &serde_json::Value) -> bool {
+    node.get("type").and_then(|v| v.as_str()).is_some_and(|t| t.starts_with("quests_emote_leveling_chest"))
+}
+
 fn node_to_reward(node: &serde_json::Value, kind: RewardKind) -> Option<TwitchRewardNotification> {
     let id = node.get("id").and_then(|v| v.as_str())?;
     let created_at = node.get("createdAt").and_then(|v| v.as_str())?;
@@ -366,6 +372,7 @@ pub async fn collect_new(gifts: bool, rewards: bool) -> Result<Collected> {
     let mut fresh = Vec::new();
     let mut fresh_rewards = Vec::new();
     let mut newest = watermark.clone();
+    let mut chest_granted = false;
 
     for edge in edges {
         let node = match edge.get("node") {
@@ -385,6 +392,17 @@ pub async fn collect_new(gifts: bool, rewards: bool) -> Result<Collected> {
         // chronological and needs no date parse.
         if newest.as_deref().is_none_or(|n| created_at > n) {
             newest = Some(created_at.to_string());
+        }
+
+        if is_emote_chest_row(node) {
+            if !state.seen_ids.iter().any(|s| s == id) {
+                state.seen_ids.push_back(id.to_string());
+                while state.seen_ids.len() > SEEN_CAP {
+                    state.seen_ids.pop_front();
+                }
+                chest_granted = true;
+            }
+            continue;
         }
 
         let is_gift = node.get("category").and_then(|v| v.as_str()) == Some("gift_subscriptions");
@@ -432,6 +450,9 @@ pub async fn collect_new(gifts: bool, rewards: bool) -> Result<Collected> {
         info!("[OnsiteNotif] reward rows seeded silently");
     }
     write_state(&state);
+    if chest_granted {
+        crate::services::legendary_season::note_grant();
+    }
 
     if seeding {
         info!("[OnsiteNotif] first run, seeded {} ids silently", state.seen_ids.len());
@@ -458,6 +479,14 @@ pub fn init(app: AppHandle) {
 /// Called from `save_settings` alongside `ChatRules::refresh` and
 /// `StreamerMode::refresh`, so a toggle takes effect without a restart and
 /// disabled genuinely costs nothing: no task, no timer, no connection.
+fn should_poll(settings: &Settings) -> bool {
+    let n = &settings.live_notifications;
+    n.enabled
+        && (n.show_gift_sub_notifications
+            || n.show_twitch_reward_notifications
+            || n.show_legendary_chest_notifications)
+}
+
 pub fn refresh(settings: &Settings) {
     let on = settings.live_notifications.enabled;
     let gifts = on && settings.live_notifications.show_gift_sub_notifications;
@@ -468,7 +497,7 @@ pub fn refresh(settings: &Settings) {
     } else if !rewards {
         REWARDS_ON.store(false, Ordering::Release);
     }
-    let want = gifts || rewards;
+    let want = should_poll(settings);
 
     let mut guard = POLL.lock().unwrap_or_else(|p| p.into_inner());
     match (want, guard.is_some()) {
@@ -515,6 +544,9 @@ fn spawn_poll() -> JoinHandle<()> {
                         // of date now, not in ten minutes.
                         if found.rewards.iter().any(|r| r.kind == RewardKind::Badge) {
                             crate::services::badge_standing::collection_may_have_changed(app);
+                        }
+                        if !found.rewards.is_empty() {
+                            crate::services::emote_standing::rewards_may_have_changed();
                         }
                         for item in found.rewards {
                             let _ = app.emit("twitch-reward-received", &item);
@@ -599,12 +631,12 @@ pub async fn emit_preview(app: &AppHandle) -> Result<()> {
     let item = real.unwrap_or_else(|| {
         // Placeholder names on purpose: a mock must never bake in a real
         // handle. Empty thumbnail so the glyph fallback gets exercised too.
-        let body = "**Someone** gifted you a **Tier 1** Subscription (1 Month) to **a_channel**!";
+        let body = crate::services::i18n::t("rs-onsite-notifications-gift-sub-preview");
         let now = chrono::Utc::now();
         GiftSubNotification {
             id: format!("preview-{}", now.timestamp_millis()),
-            body_plain: strip_bold(body),
-            body_spans: parse_body(body),
+            body_plain: strip_bold(&body),
+            body_spans: parse_body(&body),
             created_at: now.to_rfc3339(),
             thumbnail_url: String::new(),
             channel_login: None,
@@ -635,6 +667,18 @@ mod tests {
         // Streaks and gift subs are not rewards.
         assert_eq!(reward_kind(&row("watch_streaks", "recovering_watch_streaks_recovered_streak")), None);
         assert_eq!(reward_kind(&row("gift_subscriptions", "sub_gift_received")), None);
+    }
+
+    #[test]
+    fn an_emote_chest_row_is_a_grant_and_never_a_reward() {
+        use serde_json::json;
+        let row = |category: &str, kind: &str| json!({ "category": category, "type": kind });
+        let earned = row("transactional", "quests_emote_leveling_chest_earned");
+        assert!(is_emote_chest_row(&earned));
+        assert_eq!(reward_kind(&earned), None);
+        assert!(is_emote_chest_row(&row("transactional", "quests_emote_leveling_chest_earned_v2")));
+        assert!(!is_emote_chest_row(&row("transactional", "quests_viewer_reward_campaign_earned_badge")));
+        assert!(!is_emote_chest_row(&json!({ "category": "transactional" })));
     }
 
     #[test]
@@ -714,5 +758,20 @@ mod tests {
         // and those link to a real channel. Documented so a future category
         // does not inherit the assumption silently.
         assert_eq!(channel_login_from_url("www.twitch.tv/inventory"), Some("inventory".into()));
+    }
+
+    #[test]
+    fn poll_runs_when_only_legendary_chest_notifications_are_enabled() {
+        let mut s = Settings::default();
+        s.live_notifications.enabled = true;
+        s.live_notifications.show_gift_sub_notifications = false;
+        s.live_notifications.show_twitch_reward_notifications = false;
+        s.live_notifications.show_legendary_chest_notifications = true;
+        assert!(should_poll(&s));
+        s.live_notifications.show_legendary_chest_notifications = false;
+        assert!(!should_poll(&s));
+        s.live_notifications.show_legendary_chest_notifications = true;
+        s.live_notifications.enabled = false;
+        assert!(!should_poll(&s));
     }
 }

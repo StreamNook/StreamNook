@@ -6,6 +6,7 @@ import React, { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef
 import { acceptsComposerEvent, type PaneEventDetail } from '../../components/chat/managerStore';
 import { HandPointing, Translate, X } from 'phosphor-react';
 import ChatMessageList from '../../components/ChatMessageList';
+import { t as translate, useT } from '../../i18n';
 import {
   setChannelPaused,
   useChannelChat,
@@ -14,7 +15,7 @@ import {
 } from '../../stores/chatConnectionStore';
 import { useAppStore } from '../../stores/AppStore';
 import {
-  LOCAL_VIEW_LABEL,
+  LOCAL_VIEW_LABEL_KEY,
   passesLocalViews,
   useActiveLocalViews,
   useLocalChatViewStore,
@@ -46,7 +47,7 @@ import {
   resolveTranslationId,
 } from '../../utils/chatTranslation';
 import { stopTranslatingEveryChat, translateWholeChat, useTargetName } from '../../utils/translateWholeChat';
-import { passesProfileFilters } from '../../utils/chatProfiles';
+import { chatProfileDisplayName, passesProfileFilters } from '../../utils/chatProfiles';
 import { sectionIdFromLabel } from '../../components/settings/sectionId';
 import { MobileChatProfileSheet } from './MobileChatProfileSheet';
 import { ChatSettingsSheet } from './ChatSettingsSheet';
@@ -56,7 +57,7 @@ import { parseMessage } from '../../services/twitchChat';
 import type { BackendChatMessage } from '../../services/twitchChat';
 import { Logger } from '../../utils/logger';
 import { moderateWithToast } from '../../services/moderation';
-import { MobileChatInput, composerRoomKey, type ChatGating, type ComposerFold } from './MobileChatInput';
+import { MobileChatInput, type ChatGating, type ComposerFold } from './MobileChatInput';
 import { MobileDropsLip } from './MobileDropsLip';
 import { UserProfileSheet, type SheetUser } from '../profile/UserProfileSheet';
 import { EmoteSheet } from './EmoteSheet';
@@ -72,7 +73,6 @@ import { isModeratorFrom, pinMessage } from './modActions';
 import { ChatFanOut, type FanAction, type FanTarget, type FanThreadContext } from './ChatFanOut';
 import { ReplyThreadSheet, type OpenMobileReplyThread } from './ReplyThreadSheet';
 import {
-  isRealMessageId,
   readReplyThread,
   repliedThreadRootOf,
   type ReplyClickContext,
@@ -132,12 +132,6 @@ const OTHER_PLATFORM_READ_ONLY_HIDES: FanAction[] = ['reply', 'profile'];
 /** What Hold menu buttons off takes out of the fan (Settings > Moderation); the
  *  user card's Moderate row and the swipe keep them. */
 const MOD_TILES: FanAction[] = ['delete', 'timeout', 'ban'];
-
-/** The desktop's VOD chat switch, word for word. */
-const REPLAY_SEGMENTS: Segment<ReplayShowing>[] = [
-  { value: 'replay', label: 'VOD Chat' },
-  { value: 'live', label: 'Live Chat' },
-];
 
 /** The mention that buzzed last. The watch layer keeps its pane mounted under
  *  the mini player while the Chats screen shows another, so one mention reaches
@@ -201,6 +195,12 @@ const MobileChatPaneInner: React.FC<{
   lowerTouch,
   composerFold,
 }) => {
+  const t = useT();
+  /** The desktop's VOD chat switch, word for word. */
+  const replaySegments: Segment<ReplayShowing>[] = [
+    { value: 'replay', label: t('m-mobile-chat-pane-vod-chat') },
+    { value: 'live', label: t('m-mobile-chat-pane-live-chat') },
+  ];
   const folded = vertical === 'lower' || vertical === 'cleared';
   // Chat straight over the video (the lower third, the landscape overlay, which is the only
   // read-only pane) takes dark ink in a light theme (overVideo.ts): the lower third's list
@@ -232,6 +232,8 @@ const MobileChatPaneInner: React.FC<{
   // Rust in step with the player (as on desktop and the iPhone), with the
   // switch back to the channel's live chat. Replay is read-only.
   const currentMediaType = useAppStore((s) => s.currentMediaType);
+  const currentStreamUrl = useAppStore((s) => s.streamUrl);
+  const currentVodPlayback = useAppStore((s) => s.vodPlayback);
   const replayActive = useVodReplayStore((s) => s.active);
   const replayShowing = useVodReplayStore((s) => s.showing);
   const replayError = useVodReplayStore((s) => s.error);
@@ -239,7 +241,12 @@ const MobileChatPaneInner: React.FC<{
     surface === 'watch' &&
     replayActive &&
     !!activeTab?.pinnedToStream &&
-    (currentMediaType === 'video' || currentMediaType === 'clip' || currentMediaType === 'offline_chat');
+    (currentMediaType === 'video' ||
+      currentMediaType === 'clip' ||
+      (currentMediaType === 'offline_chat' &&
+        Boolean(currentVodPlayback) &&
+        Boolean(currentStreamUrl) &&
+        currentStreamUrl !== 'offline'));
   const replayOn = vodHere && replayShowing === 'replay';
   const noSend = readOnly || replayOn;
   const replayChat = useVodReplaySnapshot();
@@ -254,10 +261,12 @@ const MobileChatPaneInner: React.FC<{
     userBadges,
     roomState,
     isConnected,
+    error: chatError,
   } = chat;
+  const isAuthChatError =
+    !!chatError && /sign[- ]in|session|expired|not authenticated|log in/i.test(chatError);
 
   const activeProvider = activeTab?.provider ?? 'twitch';
-  const activeRoomKey = composerRoomKey(activeProvider, activeTab?.login);
   const isTwitchRoom = activeProvider === 'twitch';
   const emotes = useChannelEmotes(activeTab?.login ?? null, activeTab?.channelId ?? null, activeProvider);
   const chatTranslationSettings = useAppStore((s) => s.settings.chat_translation);
@@ -346,6 +355,7 @@ const MobileChatPaneInner: React.FC<{
   // What the reply rule reads of this room's composer (replySwipe.ts `canReplyTo`): a swipe that
   // ticks where no reply can be typed would be a lie.
   const kickConnected = usePlatformAccountStore((s) => s.kick.connected);
+  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const readOnlyComposer = noSend || !!restriction;
   const composer = useMemo<ComposerState>(
     () => ({
@@ -353,8 +363,9 @@ const MobileChatPaneInner: React.FC<{
       blocked: gating.blocked,
       warning: !!gating.warning,
       kickSignedOut: activeProvider === 'kick' && !kickConnected,
+      twitchSignedOut: activeProvider === 'twitch' && !isAuthenticated && !currentUser,
     }),
-    [readOnlyComposer, gating.blocked, gating.warning, activeProvider, kickConnected],
+    [readOnlyComposer, gating.blocked, gating.warning, activeProvider, kickConnected, isAuthenticated, currentUser],
   );
   // The room's own platform threads replies (YouTube and TikTok send a reply as a plain line).
   // Never on the lower third's inert rows (SN-40).
@@ -403,64 +414,33 @@ const MobileChatPaneInner: React.FC<{
   const [replyDraft, setReplyDraft] = useState<{
     messageId: string;
     username: string;
+    shownName?: string;
+    color?: string;
     channel: string;
   } | null>(null);
   const replyTo = replyDraft && replyDraft.channel === activeChannel ? replyDraft : null;
   const draftStateRef = useRef<((roomKey: string) => { isEmpty: boolean; edits: number }) | null>(null);
   const [openThread, setOpenThread] = useState<OpenMobileReplyThread | null>(null);
-  const autoReplyRef = useRef<{
-    messageId: string;
-    channel: string;
-    roomKey: string;
-    edits: number;
-  } | null>(null);
-
-  const clearAutoReply = useCallback(() => {
-    const mine = autoReplyRef.current;
-    autoReplyRef.current = null;
-    if (!mine) return;
-    const draft = draftStateRef.current?.(mine.roomKey) ?? null;
-    if (!draft || (draft.isEmpty && draft.edits === mine.edits)) {
-      setReplyDraft((prev) =>
-        prev && prev.channel === mine.channel && prev.messageId === mine.messageId ? null : prev,
-      );
-    }
-  }, []);
-
-  const closeThreadSheet = useCallback(() => {
-    setOpenThread(null);
-    clearAutoReply();
-  }, [clearAutoReply]);
+  const closeThreadSheet = useCallback(() => setOpenThread(null), []);
 
   const prevThreadEnvRef = useRef({ activeChannel, replayOn });
   useEffect(() => {
     const prev = prevThreadEnvRef.current;
     const envChanged = prev.activeChannel !== activeChannel || prev.replayOn !== replayOn;
     prevThreadEnvRef.current = { activeChannel, replayOn };
-    if (envChanged || paused || hidden) {
-      setOpenThread(null);
-      clearAutoReply();
-    }
-  }, [activeChannel, replayOn, paused, hidden, clearAutoReply]);
+    if (envChanged || paused || hidden) setOpenThread(null);
+  }, [activeChannel, replayOn, paused, hidden]);
 
   // Held still so the memoized children below actually stay memoized. This pane
   // re-renders on every arriving message, and an inline arrow prop is a new
   // reference each time, which defeats React.memo entirely. onCloseChat is the
   // easy one to miss: it is conditional, so it silently churns whenever the
   // active tab is a room you added by hand.
-  const handleCancelReply = useCallback(() => {
-    autoReplyRef.current = null;
-    setReplyDraft(null);
-  }, []);
+  const handleCancelReply = useCallback(() => setReplyDraft(null), []);
   // A finished send clears the reply only if it is still the one it went out with: a reply started
   // while it was on its way stays.
   const handleReplySent = useCallback(
-    (sentWith: string | null) => {
-      if (sentWith && autoReplyRef.current?.messageId === sentWith) {
-        autoReplyRef.current = null;
-      }
-      setReplyDraft((d) => (replyAfterSend(d?.messageId ?? null, sentWith) ? null : d));
-    },
+    (sentWith: string | null) => setReplyDraft((d) => (replyAfterSend(d?.messageId ?? null, sentWith) ? null : d)),
     [],
   );
   const handleAddChat = useCallback(() => setAddChatOpen(true), []);
@@ -504,18 +484,36 @@ const MobileChatPaneInner: React.FC<{
       processed.current = { channel: activeChannel, ids: new Set() };
     }
     const seen = processed.current.ids;
-    const currentIds = new Set<string>();
+    if (messages.length === 0) return;
 
-    for (const message of messages) {
-      let msgId: string | undefined;
-      if (typeof message === 'string') {
-        const m = message.match(/(?:^@|;)id=([^;\s]+)/);
-        msgId = m ? m[1] : undefined;
-      } else {
-        msgId = (message as BackendChatMessage).id;
+    const extractId = (m: string | BackendChatMessage): string | undefined => {
+      if (typeof m === 'string') {
+        const match = m.match(/(?:^@|;)id=([^;\s]+)/);
+        return match ? match[1] : undefined;
       }
+      return m.id;
+    };
+
+    // Walk only newly appended tail messages on ordinary live flushes (O(K)
+    // instead of scanning all 300 rows and allocating a Set every flush, SN-596).
+    // If history backfill prepended an unseen oldest row (or first flush), scan
+    // the full buffer once.
+    const oldestId = extractId(messages[0]);
+    const needsFullScan = seen.size === 0 || (oldestId !== undefined && !seen.has(oldestId));
+    let startIdx = 0;
+    if (!needsFullScan) {
+      startIdx = messages.length;
+      for (let i = messages.length - 1; i >= 0; i--) {
+        const id = extractId(messages[i]);
+        if (id && seen.has(id)) break;
+        startIdx = i;
+      }
+    }
+
+    for (let i = startIdx; i < messages.length; i++) {
+      const message = messages[i];
+      const msgId = extractId(message);
       if (msgId) {
-        currentIds.add(msgId);
         if (seen.has(msgId)) continue;
         seen.add(msgId);
       }
@@ -541,7 +539,7 @@ const MobileChatPaneInner: React.FC<{
           // Namespaced the way the desktop keys this store: bare for Twitch,
           // `provider:id` otherwise. Only Twitch carries a `user-id` tag, so a
           // Kick or YouTube chatter falls through to the raw platform id, and a
-          // bare Kick id is indistinguishable from a Twitch one — same numeric
+          // bare Kick id is indistinguishable from a Twitch one - same numeric
           // range, so the two chatters would share a row, share cosmetics, and
           // overwrite each other in the mention index.
           const rawId = backend.tags['user-id'] || backend.user_id;
@@ -570,8 +568,17 @@ const MobileChatPaneInner: React.FC<{
       }
     }
 
-    for (const id of seen) {
-      if (!currentIds.has(id)) seen.delete(id);
+    // Cap `seen` strictly above the live buffer length (300 on mobile) so
+    // `messages[0]` is never evicted while still in the buffer, preventing
+    // repeated full-buffer rescans on long sessions (SN-596).
+    const maxSeen = Math.max(600, messages.length + 250);
+    const keepSeen = Math.max(400, messages.length + 50);
+    if (seen.size > maxSeen) {
+      let drop = seen.size - keepSeen;
+      for (const oldId of seen) {
+        seen.delete(oldId);
+        if (--drop <= 0) break;
+      }
     }
   }, [messages, renderToken, activeChannel, activeTab?.channelId, activeTab?.channel]);
 
@@ -708,21 +715,26 @@ const MobileChatPaneInner: React.FC<{
     [isTwitchRoom],
   );
 
+  const messagesRef = useRef(messages);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
   // Slash command page actions (utils/slashUi.ts). /usercard and /user open the
   // profile sheet; /clearmessages hides what this room shows right now (visual
   // only: new rows still arrive, and another room is untouched).
   const [hiddenRows, setHiddenRows] = useState<{ channel: string; ids: ReadonlySet<string> } | null>(null);
   useEffect(() => {
     const openCard = (e: Event) => {
-      const d = (e as CustomEvent<{ userId?: string; username?: string; displayName?: string }>).detail;
+      const d = (e as CustomEvent<{ userId?: string; username?: string; displayName?: string; color?: string }>).detail;
       if (!isTwitchRoom || !d?.userId || !d.username) return;
-      setSheetUser({ userId: d.userId, username: d.username, displayName: d.displayName ?? d.username, color: '' });
+      setSheetUser({ userId: d.userId, username: d.username, displayName: d.displayName ?? d.username, color: d.color ?? '' });
     };
     const clearRows = (e: Event) => {
       if (!activeChannel) return;
       if (!acceptsComposerEvent((e as CustomEvent<PaneEventDetail>).detail, paneSource, null)) return;
       const ids = new Set<string>();
-      for (const message of messages) {
+      for (const message of messagesRef.current) {
         const id = getMessageId(message);
         if (id) ids.add(id);
       }
@@ -734,14 +746,14 @@ const MobileChatPaneInner: React.FC<{
       window.removeEventListener('streamnook-open-user-card', openCard);
       window.removeEventListener('streamnook-clear-local-chat', clearRows);
     };
-  }, [isTwitchRoom, activeChannel, messages, getMessageId, paneSource]);
+  }, [isTwitchRoom, activeChannel, getMessageId, paneSource]);
   const heldKey = isModerator && activeChannel ? activeChannel.toLowerCase() : '';
   const heldNow = useAutomodStore((s) => (heldKey ? s.held[heldKey] : undefined));
   const decidedNow = useAutomodStore((s) => (heldKey ? s.decided[heldKey] : undefined));
   useEffect(() => {
     if (heldKey) void useAutomodStore.getState().seed(heldKey);
   }, [heldKey]);
-  const heldMessages = useMemo(() => heldRows(heldNow, decidedNow).map(heldRowMessage), [heldNow, decidedNow]);
+  const heldMessages = useMemo(() => heldRows(heldNow, decidedNow, t).map(heldRowMessage), [heldNow, decidedNow, t]);
   const localR9k = useLocalR9kActive(activeChannel);
   const activeLocalViews = useActiveLocalViews(activeChannel);
   const localFilterIds = useLocalViewFilterIds(activeChannel);
@@ -840,6 +852,15 @@ const MobileChatPaneInner: React.FC<{
     localFilterIds,
     effectiveChat,
   ]);
+  // The answered row for the reply bar, looked up once per reply started.
+  const messagesNowRef = useRef(messages);
+  messagesNowRef.current = messages;
+  const replyMessageId = replyTo?.messageId ?? null;
+  const replyRow = useMemo(() => {
+    if (!replyMessageId) return null;
+    const hit = messagesNowRef.current.find((m) => typeof m !== 'string' && m.id === replyMessageId);
+    return typeof hit === 'object' ? (hit as BackendChatMessage) : null;
+  }, [replyMessageId]);
   const viewerUserId = currentUser?.user_id ?? null;
   const viewerLogin = (currentUser?.login || currentUser?.username)?.toLowerCase() ?? null;
   const repeatProjection = useMemo(
@@ -868,47 +889,27 @@ const MobileChatPaneInner: React.FC<{
   }, [shownMessages, messages, isRowHidden, savedFilterId, localFilterIds, activeProfile, effectiveChat]);
 
   const openThreadSheet = useCallback(
-    (rootId: string, parentMsgId: string, context?: ReplyClickContext, resolvedRoot?: ReplyThreadEntry) => {
+    (rootId: string, parentMsgId: string, context?: ReplyClickContext) => {
       if (!activeChannel) return;
-      const root =
-        resolvedRoot ??
-        readReplyThread(filteredMessages, parentMsgId, context, (id) => !isHeldRowId(id)).view.root;
       setOpenThread({ channelKey: activeChannel, rootId, parentMsgId, context });
-      const canReplyToRoot = !noSend && replyEnabled && isRealMessageId(root.id);
-      const draft = draftStateRef.current?.(activeRoomKey) ?? { isEmpty: true, edits: 0 };
-      if (
-        canReplyToRoot &&
-        draft.isEmpty &&
-        (replyTo == null ||
-          (autoReplyRef.current?.channel === activeChannel &&
-            autoReplyRef.current?.messageId === replyTo.messageId))
-      ) {
-        setReplyDraft({ messageId: root.id, username: root.username, channel: activeChannel });
-        autoReplyRef.current = {
-          messageId: root.id,
-          channel: activeChannel,
-          roomKey: activeRoomKey,
-          edits: draft.edits,
-        };
-      }
     },
-    [activeChannel, filteredMessages, noSend, replyEnabled, activeRoomKey, replyTo],
+    [activeChannel],
   );
 
   useEffect(() => {
     replyClickRef.current = (parentMsgId: string, context?: ReplyClickContext) => {
       const { view } = readReplyThread(filteredMessages, parentMsgId, context, (id) => !isHeldRowId(id));
       if (view.shouldOpenDrawer) {
-        openThreadSheet(view.rootId, parentMsgId, context, view.root);
+        openThreadSheet(view.rootId, parentMsgId, context);
         return;
       }
       const present = !!paneRef.current?.querySelector(`[data-message-id="${CSS.escape(parentMsgId)}"]`);
       if (present) {
         pause(true, { force: true });
         const ok = scrollChatToMessage(parentMsgId, { align: 'center', flash: true, root: paneRef.current });
-        if (!ok) openThreadSheet(view.rootId, parentMsgId, context, view.root);
+        if (!ok) openThreadSheet(view.rootId, parentMsgId, context);
       } else {
-        openThreadSheet(view.rootId, parentMsgId, context, view.root);
+        openThreadSheet(view.rootId, parentMsgId, context);
       }
     };
   });
@@ -934,6 +935,8 @@ const MobileChatPaneInner: React.FC<{
               parentMsgId: parsed.replyInfo.parentMsgId,
               context: {
                 threadParentMsgId,
+                threadParentUserLogin: parsed.tags.get('reply-thread-parent-user-login') || undefined,
+                threadParentDisplayName: parsed.tags.get('reply-thread-parent-display-name') || undefined,
                 parentDisplayName: parsed.replyInfo.parentShownName || parsed.replyInfo.parentDisplayName,
                 parentUserLogin: parsed.replyInfo.parentUserLogin || undefined,
                 parentMsgBody: parsed.replyInfo.parentMsgBody,
@@ -1145,7 +1148,6 @@ const MobileChatPaneInner: React.FC<{
   const composerFocusRef = useRef<(() => void) | null>(null);
   const startReply = useCallback(
     (t: ReplyTarget, via: 'swipe' | 'menu') => {
-      autoReplyRef.current = null;
       setReplyDraft({ messageId: t.messageId, username: t.username, channel: activeChannel ?? '' });
       const focus = composerFocusRef.current;
       focus?.();
@@ -1162,8 +1164,7 @@ const MobileChatPaneInner: React.FC<{
   );
   const handleThreadReply = useCallback(
     (root: ReplyThreadEntry) => {
-      autoReplyRef.current = null;
-      setReplyDraft({ messageId: root.id, username: root.username, channel: activeChannel ?? '' });
+      setReplyDraft({ messageId: root.id, username: root.username, shownName: root.displayName || undefined, color: root.color || undefined, channel: activeChannel ?? '' });
       setOpenThread(null);
       composerFocusRef.current?.();
     },
@@ -1379,7 +1380,7 @@ const MobileChatPaneInner: React.FC<{
           if (broadcasterId) {
             void pinMessage(broadcasterId, t.messageId).then((ok) => {
               if (ok) usePinStore.getState().requestRefresh();
-              else addToast('Could not pin that message.', 'error');
+              else addToast(translate('m-mobile-chat-pane-pin-failed'), 'error');
             });
           }
           break;
@@ -1402,8 +1403,8 @@ const MobileChatPaneInner: React.FC<{
     return () => ro.disconnect();
   }, []);
   const hintWords = useMemo(
-    () => replyHintWords(hintBox.width, (t) => measureText(t, hintBox.font), swipeFlipped),
-    [hintBox, swipeFlipped],
+    () => replyHintWords(hintBox.width, (text) => measureText(text, hintBox.font), swipeFlipped, t),
+    [hintBox, swipeFlipped, t],
   );
 
 
@@ -1471,16 +1472,16 @@ const MobileChatPaneInner: React.FC<{
         const profileRejected = hasProfileFilter && !passesProfile(rawRow);
         const message =
           adHocRejected && profileRejected
-            ? 'Your filters and chat profile hide this message'
+            ? translate('m-mobile-chat-pane-hidden-by-both')
             : profileRejected
-              ? 'Your chat profile hides this message'
-              : 'Your filters hide this message';
+              ? translate('m-mobile-chat-pane-hidden-by-profile')
+              : translate('m-mobile-chat-pane-hidden-by-filters');
         const label =
           adHocRejected && profileRejected
-            ? 'Clear filters and profile'
+            ? translate('m-mobile-chat-pane-clear-both')
             : profileRejected
-              ? 'Switch to Default'
-              : 'Clear filters';
+              ? translate('m-mobile-chat-pane-switch-default')
+              : translate('m-mobile-chat-pane-clear-filters');
         useAppStore.getState().addToast(message, 'info', {
           label,
           onClick: () => {
@@ -1508,10 +1509,10 @@ const MobileChatPaneInner: React.FC<{
       if (outcome === 'collapsed_or_hidden') {
         useAppStore
           .getState()
-          .addToast('Your chat settings hide this message', 'info');
+          .addToast(translate('m-mobile-chat-pane-hidden-by-settings'), 'info');
         return;
       }
-      useAppStore.getState().addToast('This message is too old to still be in chat', 'info');
+      useAppStore.getState().addToast(translate('m-mobile-chat-pane-too-old'), 'info');
     };
     const take = () => {
       if (!paneRef.current || paneRef.current.getClientRects().length === 0) return;
@@ -1587,7 +1588,7 @@ const MobileChatPaneInner: React.FC<{
 
   const onHeldRowMoved = useCallback(() => {
     hapticTick();
-    useAppStore.getState().addToast("Chat moved as you pressed, so it's paused. Tap again to choose.", 'info');
+    useAppStore.getState().addToast(translate('m-mobile-chat-pane-moved-paused'), 'info');
   }, []);
   const inboxSide = useAppStore((s) => (s.settings.chat_input?.inbox_button_side === 'right' ? 'right' : 'left'));
   const cardHere =
@@ -1611,6 +1612,31 @@ const MobileChatPaneInner: React.FC<{
   return (
     <div ref={paneRef} data-stack-bottom={topInset} className="flex-1 min-h-0 flex flex-col">
       {strip && <ChatTabStrip />}
+      {!folded && !replayOn && chatError && (
+        <div
+          data-mobile-chat-error=""
+          className="shrink-0 flex items-center justify-between gap-2 border-b border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-textPrimary"
+        >
+          <span className="min-w-0 leading-snug">{chatError}</span>
+          {isAuthChatError && isTwitchRoom ? (
+            <button
+              type="button"
+              onClick={() => void useAppStore.getState().loginToTwitch()}
+              className="shrink-0 rounded-md bg-accent px-2.5 py-1 text-[11.5px] font-semibold text-white active:opacity-80"
+            >
+              {t('m-mobile-chat-pane-sign-in-again')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleReload}
+              className="shrink-0 rounded-md border border-borderSubtle bg-surfaceElevated px-2.5 py-1 text-[11.5px] font-semibold text-textPrimary active:opacity-80"
+            >
+              {t('m-mobile-chat-pane-reload')}
+            </button>
+          )}
+        </div>
+      )}
       {!folded &&
         !readOnly &&
         (hasActiveFilters || activeProfile !== null || autoTranslateActive) &&
@@ -1627,7 +1653,7 @@ const MobileChatPaneInner: React.FC<{
               <button
                 type="button"
                 onClick={handleOpenProfiles}
-                aria-label={`Chat profile: ${activeProfile.name}`}
+                aria-label={t('m-mobile-chat-pane-profile-label', { name: chatProfileDisplayName(activeProfile, t) })}
                 className="inline-flex items-center gap-1 py-1 pl-2.5 pr-1 active:opacity-75"
               >
                 <ChatProfileIconGlyph
@@ -1636,12 +1662,12 @@ const MobileChatPaneInner: React.FC<{
                   weight="fill"
                   style={activeProfile.color ? { color: activeProfile.color } : undefined}
                 />
-                <span className="max-w-[120px] truncate">{activeProfile.name}</span>
+                <span className="max-w-[120px] truncate">{chatProfileDisplayName(activeProfile, t)}</span>
               </button>
               <button
                 type="button"
                 onClick={() => void switchActiveChatProfile(null)}
-                aria-label={`Reset ${activeProfile.name} profile`}
+                aria-label={t('m-mobile-chat-pane-profile-reset', { name: chatProfileDisplayName(activeProfile, t) })}
                 className="inline-flex items-center py-1 pl-0.5 pr-2 active:opacity-75"
               >
                 <X size={10} weight="bold" aria-hidden />
@@ -1653,10 +1679,10 @@ const MobileChatPaneInner: React.FC<{
               key={view}
               type="button"
               onClick={() => useLocalChatViewStore.getState().toggleView(activeChannel, view)}
-              aria-label={`Remove ${LOCAL_VIEW_LABEL[view]} filter`}
+              aria-label={t('m-mobile-chat-pane-remove-filter', { name: t(LOCAL_VIEW_LABEL_KEY[view]) })}
               className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2.5 py-1 text-[11.5px] font-medium text-accent active:opacity-75"
             >
-              <span>{LOCAL_VIEW_LABEL[view]}</span>
+              <span>{t(LOCAL_VIEW_LABEL_KEY[view])}</span>
               <X size={10} weight="bold" aria-hidden />
             </button>
           ))}
@@ -1664,7 +1690,7 @@ const MobileChatPaneInner: React.FC<{
             <button
               type="button"
               onClick={() => useLocalChatViewStore.getState().setSavedFilter(activeChannel, null)}
-              aria-label={`Remove ${activeSavedFilterLabel} filter`}
+              aria-label={t('m-mobile-chat-pane-remove-filter', { name: activeSavedFilterLabel })}
               className="inline-flex max-w-[160px] shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2.5 py-1 text-[11.5px] font-medium text-accent active:opacity-75"
             >
               <span className="truncate">{activeSavedFilterLabel}</span>
@@ -1680,12 +1706,12 @@ const MobileChatPaneInner: React.FC<{
                 else translateWholeChat(activeChannel, false);
               }}
               aria-label={
-                globalAutoTranslate ? 'Stop translating every chat' : 'Stop translating this chat'
+                globalAutoTranslate ? t('m-mobile-chat-pane-stop-translating-all') : t('m-mobile-chat-pane-stop-translating-this')
               }
               className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2.5 py-1 text-[11.5px] font-medium text-accent active:opacity-75"
             >
               <Translate size={11} weight="bold" aria-hidden />
-              <span>{targetName ? `Translating to ${targetName}` : 'Translating'}</span>
+              <span>{targetName ? t('m-mobile-chat-pane-translating-to', { language: targetName }) : t('m-mobile-chat-pane-translating')}</span>
               <X size={10} weight="bold" aria-hidden />
             </button>
           )}
@@ -1699,7 +1725,7 @@ const MobileChatPaneInner: React.FC<{
               }}
               className="ml-auto shrink-0 rounded-md px-2 py-1 text-[11.5px] font-medium text-textSecondary active:opacity-75"
             >
-              Clear
+              {t('common-clear')}
             </button>
           )}
         </div>
@@ -1757,9 +1783,9 @@ const MobileChatPaneInner: React.FC<{
               replayOn
                 ? replayError
                 : hasActiveFilters && messages.length > 0 && shownMessages.length === 0
-                  ? 'No messages match active filters'
+                  ? t('m-mobile-chat-pane-no-match')
                   : historyLoaded
-                    ? 'No recent messages'
+                    ? t('m-mobile-chat-pane-no-recent')
                     : null
             }
             renderToken={renderToken}
@@ -1793,8 +1819,8 @@ const MobileChatPaneInner: React.FC<{
             {/* Only the X takes a touch: a swipe on the row under the pill still starts. */}
             <div className="glass-badge flex items-center gap-1.5 rounded-full py-1 pl-3 pr-1.5 text-[12px] text-textPrimary">
               <HandPointing size={14} weight="bold" className="text-accent" />
-              {swipeFlipped ? 'Swipe left on a message to moderate it' : 'Swipe right on a message to moderate it'}
-              <button type="button" onClick={learnSwipe} aria-label="Dismiss the swipe hint" className="pointer-events-auto p-1 text-textMuted">
+              {swipeFlipped ? t('m-mobile-chat-pane-swipe-mod-left') : t('m-mobile-chat-pane-swipe-mod-right')}
+              <button type="button" onClick={learnSwipe} aria-label={t('m-mobile-chat-pane-dismiss-swipe-hint')} className="pointer-events-auto p-1 text-textMuted">
                 <X size={11} weight="bold" />
               </button>
             </div>
@@ -1823,8 +1849,8 @@ const MobileChatPaneInner: React.FC<{
           style={replayOn ? { paddingBottom: 'calc(var(--sn-safe-b, 0px) + 10px)' } : undefined}
         >
           <SegmentedControl
-            label="Chat for this video"
-            segments={REPLAY_SEGMENTS}
+            label={t('m-mobile-chat-pane-video-chat')}
+            segments={replaySegments}
             value={replayShowing}
             onChange={setVodReplayShowing}
             fill
@@ -1851,6 +1877,7 @@ const MobileChatPaneInner: React.FC<{
           roomModes={roomModes}
           emotes={emotes}
           replyTo={replyTo}
+          replyRow={replyRow}
           onCancelReply={handleCancelReply}
           onReplySent={handleReplySent}
           focusRef={composerFocusRef}

@@ -1,7 +1,9 @@
 // What the listening pill and the answer say: a phrase picked per
 // identification (stable for that capture or answer), never the one picked
 // the time before. Pure apart from its small memory, so it is tested without
-// a page.
+// a page. The English phrases are the pool's ids; phraseText shows one in the
+// app's language.
+import { t as defaultT, type TranslateFn } from '../../i18n';
 
 export const LISTENING_PHRASES = [
   'Lemme hear that',
@@ -40,6 +42,42 @@ export const PHRASES: Record<PhraseKind, readonly string[]> = {
   found: FOUND_LABELS,
   miss: MISS_PHRASES,
 };
+
+const PHRASE_KEYS: Record<string, string> = {
+  'Lemme hear that': 'listening-words-lemme-hear-that',
+  'Ears up': 'listening-words-ears-up',
+  'Locked in': 'listening-words-locked-in',
+  Vibing: 'listening-words-vibing',
+  'Catching the vibe': 'listening-words-catching-the-vibe',
+  "Ooh, what's this": 'listening-words-ooh-whats-this',
+  'Say less': 'listening-words-say-less',
+  'Tuning in': 'listening-words-tuning-in',
+  'Hold up, listening': 'listening-words-hold-up-listening',
+  'Picking up the melody': 'listening-words-picking-up-the-melody',
+  'Let me cook': 'listening-words-let-me-cook',
+  Cooking: 'listening-words-cooking',
+  'Digging through the crates': 'listening-words-digging',
+  'Running it down': 'listening-words-running-it-down',
+  'Checking the receipts': 'listening-words-checking-receipts',
+  'Hold that thought': 'listening-words-hold-that-thought',
+  'Almost got it': 'listening-words-almost-got-it',
+  'Putting a name to it': 'listening-words-putting-a-name',
+  'Found it': 'listening-words-found-it',
+  'Got it': 'listening-words-got-it',
+  "That's the one": 'listening-words-thats-the-one',
+  'Here it is': 'listening-words-here-it-is',
+  'Banger found': 'listening-words-banger-found',
+  "Couldn't catch it": 'listening-words-couldnt-catch-it',
+  "That one's a mystery": 'listening-words-mystery',
+  'No clue on this one': 'listening-words-no-clue',
+  "Didn't catch that": 'listening-words-didnt-catch',
+};
+
+/** A pool phrase in the app's language. */
+export function phraseText(phrase: string, t: TranslateFn = defaultT): string {
+  const key = PHRASE_KEYS[phrase];
+  return key ? t(key) : phrase;
+}
 
 /** Phrases that read as still going, which the pill follows with its
  *  breathing dots; the others end the thought. */

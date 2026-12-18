@@ -6,6 +6,7 @@
 // `unban-requests` push.
 
 import { useState } from 'react';
+import { useT } from '../../i18n';
 import { Tooltip } from '../ui/Tooltip';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 import { UNBAN_REPLY_MAX, type UnbanRequest } from './unbanRequests';
@@ -17,6 +18,7 @@ interface UnbanRequestsPageProps {
 }
 
 export default function UnbanRequestsPage({ rows, resolve }: UnbanRequestsPageProps) {
+  const t = useT();
   const [busy, setBusy] = useState<string | null>(null);
   const [replies, setReplies] = useState<Record<string, string>>({});
   // Twitch's refusal for a row, shown under its buttons.
@@ -43,7 +45,7 @@ export default function UnbanRequestsPage({ rows, resolve }: UnbanRequestsPagePr
   // The last one answered while the page is open: say so rather than
   // dropping the moderator back to the menu.
   if (rows.length === 0) {
-    return <p className="px-4 py-4 text-xs text-textMuted">No one is asking to be unbanned right now.</p>;
+    return <p className="px-4 py-4 text-xs text-textMuted">{t('unban-requests-page-empty')}</p>;
   }
 
   return (
@@ -61,12 +63,12 @@ export default function UnbanRequestsPage({ rows, resolve }: UnbanRequestsPagePr
             onChange={(e) => setReplies((cur) => ({ ...cur, [row.id]: e.target.value }))}
             maxLength={UNBAN_REPLY_MAX}
             disabled={busy === row.id}
-            placeholder="Reply they'll see (optional)"
-            aria-label={`Reply to ${row.user_name || row.user_login}`}
+            placeholder={t('unban-requests-page-reply-hint')}
+            aria-label={t('unban-requests-page-reply-label', { name: row.user_name || row.user_login })}
             className="glass-input mt-2.5 h-8 w-full min-w-0 rounded-lg px-3 text-xs text-textPrimary placeholder-textSecondary"
           />
           <div className="mt-2.5 flex gap-2">
-            <Tooltip content="They're unbanned" side="top">
+            <Tooltip content={t('unban-requests-page-approve-tip')} side="top">
               <button
                 type="button"
                 disabled={busy === row.id}
@@ -74,17 +76,17 @@ export default function UnbanRequestsPage({ rows, resolve }: UnbanRequestsPagePr
                 className={`${ACCENT_BUTTON} h-7 px-4 !text-xs`}
                 style={ACCENT_FILL}
               >
-                Approve
+                {t('unban-requests-page-approve')}
               </button>
             </Tooltip>
-            <Tooltip content="They stay banned" side="top">
+            <Tooltip content={t('unban-requests-page-deny-tip')} side="top">
               <button
                 type="button"
                 disabled={busy === row.id}
                 onClick={() => void act(row, false)}
                 className={`${GLAZE_PILL} h-7 px-4 text-xs`}
               >
-                Deny
+                {t('unban-requests-page-deny')}
               </button>
             </Tooltip>
           </div>

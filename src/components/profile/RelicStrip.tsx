@@ -15,6 +15,7 @@ import { resolveCosmeticAsset } from '../cosmeticAssets';
 import { Tooltip } from '../ui/Tooltip';
 import { Reliquary } from './Reliquary';
 import type { ActiveEquipment } from '../../services/cosmetics/types';
+import { useT } from '../../i18n';
 
 const MAX_ICONS = 6;
 
@@ -50,6 +51,7 @@ function RelicStripBody({
   showAll: boolean;
   setShowAll: (v: boolean) => void;
 }) {
+  const t = useT();
   const accentRgb = useContext(ProfileAccentContext);
   const owned = getOwnedCosmeticSlugs(userId);
   const relics = getAllCosmetics().filter((c) => c.kind === 'relic' && owned.has(c.slug));
@@ -68,14 +70,14 @@ function RelicStripBody({
       <div className="mb-2.5 flex items-center justify-between">
         <h4 className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary">
           <Gem size={14} className="text-textMuted" />
-          Relics
+          {t('relic-strip-title')}
         </h4>
         {relics.length > 1 && (
           <button
             onClick={() => setShowAll(true)}
             className="text-xs text-textSecondary transition-colors hover:text-textPrimary"
           >
-            View all ({relics.length})
+            {t('relic-strip-view-all', { count: relics.length })}
           </button>
         )}
       </div>

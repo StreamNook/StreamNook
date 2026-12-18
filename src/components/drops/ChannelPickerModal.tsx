@@ -16,6 +16,7 @@ import { Tooltip } from '../ui/Tooltip';
 import { Logger } from '../../utils/logger';
 import type { AllowedChannel, TwitchStream, UserInfo } from '../../types';
 import { SevenTvAvatar } from '../SevenTvAvatar';
+import { useT } from '../../i18n';
 
 export interface PickableChannel {
   login: string;
@@ -86,9 +87,10 @@ export default function ChannelPickerModal({
   categoryIds,
   allowedChannels,
   isAclBased,
-  actionLabel = 'Watch',
+  actionLabel,
   onPick,
 }: ChannelPickerModalProps) {
+  const t = useT();
   useEscapeToClose(isOpen, onClose, { depth: 2 });
   const [channels, setChannels] = useState<PickableChannel[]>([]);
   const [eligibleIds, setEligibleIds] = useState<Set<string> | null>(null);
@@ -191,7 +193,7 @@ export default function ChannelPickerModal({
         {/* Header */}
         <div className="flex items-center gap-3 px-5 py-4 border-b border-borderLight bg-backgroundSecondary">
           <div className="flex-1 min-w-0">
-            <h3 className="font-bold text-textPrimary text-base truncate">Choose a channel</h3>
+            <h3 className="font-bold text-textPrimary text-base truncate">{t('channel-picker-modal-title')}</h3>
             <p className="text-xs text-textSecondary mt-0.5 truncate">
               {campaignName} · {gameName}
             </p>
@@ -206,21 +208,21 @@ export default function ChannelPickerModal({
           {isLoading ? (
             <div className="flex flex-col items-center justify-center py-12 text-textSecondary">
               <Loader2 className="w-7 h-7 animate-spin text-accent mb-3" />
-              <span className="text-sm">Checking who's live...</span>
+              <span className="text-sm">{t('channel-picker-modal-checking')}</span>
             </div>
           ) : error ? (
             <div className="flex flex-col items-center justify-center py-10 text-center">
-              <p className="text-sm text-textSecondary mb-3">Couldn't load channels.</p>
-              <button onClick={load} className="glass-button px-3 py-1.5 text-xs font-semibold text-accent">Retry</button>
+              <p className="text-sm text-textSecondary mb-3">{t('channel-picker-modal-load-failed')}</p>
+              <button onClick={load} className="glass-button px-3 py-1.5 text-xs font-semibold text-accent">{t('common-retry')}</button>
             </div>
           ) : earnable.length === 0 ? (
             <div className="py-8 text-center">
               <Radio className="w-10 h-10 text-textMuted opacity-40 mx-auto mb-3" />
-              <p className="text-sm font-medium text-textPrimary mb-1">Nothing to earn this on right now</p>
+              <p className="text-sm font-medium text-textPrimary mb-1">{t('channel-picker-modal-nothing-title')}</p>
               <p className="text-xs text-textSecondary max-w-[18rem] mx-auto leading-snug">
                 {isAclBased
-                  ? `This reward only drops on its participating channels while they're live. None are right now, so check back later.`
-                  : `No one is streaming ${gameName} right now. Check back later.`}
+                  ? t('channel-picker-modal-nothing-acl')
+                  : t('channel-picker-modal-nothing-open', { game: gameName })}
               </p>
             </div>
           ) : (
@@ -240,12 +242,12 @@ export default function ChannelPickerModal({
                           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
                           <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-red-500" />
                         </span>
-                        LIVE
+                        {t('channel-picker-modal-live')}
                       </span>
                       <span className="flex items-center gap-1"><Users size={11} />{formatViewers(c.viewerCount)}</span>
                     </span>
                   </div>
-                  <span className="glass-button px-2.5 py-1 text-xs font-semibold text-accent shrink-0">{actionLabel}</span>
+                  <span className="glass-button px-2.5 py-1 text-xs font-semibold text-accent shrink-0">{actionLabel ?? t('common-watch')}</span>
                 </button>
               ))}
             </div>

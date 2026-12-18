@@ -5,12 +5,14 @@
 import React, { useMemo, useState } from 'react';
 import { MagnifyingGlass } from 'phosphor-react';
 import { BLOCKED_TERM_MAX, filterBlockedTerms, useBlockedTerms } from '../../components/chat/blockedTerms';
+import { useT } from '../../i18n';
 
 interface Props {
   channelId: string;
 }
 
 export const BlockedTermsPage: React.FC<Props> = ({ channelId }) => {
+  const t = useT();
   const { rows, error, busy, note, retry, add, remove } = useBlockedTerms(channelId);
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
@@ -32,7 +34,7 @@ export const BlockedTermsPage: React.FC<Props> = ({ channelId }) => {
     <div className="flex flex-col gap-4 pt-1">
       <div>
         <label htmlFor="sn-block-phrase" className={`${groupLabel} block`}>
-          Block a phrase
+          {t('m-blocked-terms-page-block-phrase')}
         </label>
         <div className={`${group} flex items-center gap-2 px-3`}>
           <input
@@ -41,7 +43,7 @@ export const BlockedTermsPage: React.FC<Props> = ({ channelId }) => {
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void submit()}
             maxLength={BLOCKED_TERM_MAX}
-            placeholder="A word or phrase"
+            placeholder={t('m-blocked-terms-page-placeholder')}
             enterKeyHint="done"
             autoCapitalize="off"
             autoCorrect="off"
@@ -54,26 +56,26 @@ export const BlockedTermsPage: React.FC<Props> = ({ channelId }) => {
             onClick={() => void submit()}
             className="sn-touch shrink-0 px-1 text-[15px] font-semibold text-accent active:opacity-70 disabled:opacity-40"
           >
-            Block
+            {t('m-blocked-terms-page-block')}
           </button>
         </div>
         <p className="px-3 pt-1.5 text-[12.5px] leading-snug text-textMuted">
-          Use * to catch every form of a word, like spam*.
-          <span className="block">2 to 500 characters.</span>
+          {t('m-blocked-terms-page-wildcard-hint')}
+          <span className="block">{t('m-blocked-terms-page-length-hint')}</span>
         </p>
         {note && <p className="px-3 pt-1 text-[12.5px] leading-snug text-error">{note}</p>}
       </div>
 
       <div>
-        <div className={groupLabel}>{rows && rows.length > 0 ? `Blocked · ${rows.length}` : 'Blocked'}</div>
+        <div className={groupLabel}>{rows && rows.length > 0 ? t('m-blocked-terms-page-blocked-count', { count: rows.length }) : t('m-blocked-terms-page-blocked')}</div>
         {rows && rows.length > 0 && (
           <div className={`${group} mb-2 flex items-center gap-2 px-3`}>
             <MagnifyingGlass size={16} className="shrink-0 text-textMuted" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              aria-label="Search blocked terms"
-              placeholder="Search"
+              aria-label={t('m-blocked-terms-page-search-label')}
+              placeholder={t('common-search')}
               enterKeyHint="search"
               autoCapitalize="off"
               autoCorrect="off"
@@ -91,18 +93,18 @@ export const BlockedTermsPage: React.FC<Props> = ({ channelId }) => {
                 onClick={retry}
                 className="sn-touch mt-2 h-9 px-3.5 rounded-xl bg-white/10 text-[14px] font-semibold text-textPrimary active:opacity-70"
               >
-                Try again
+                {t('common-try-again')}
               </button>
             </div>
           ) : rows === null ? (
-            <p className={quiet}>Loading…</p>
+            <p className={quiet}>{t('common-loading')}</p>
           ) : rows.length === 0 ? (
             <div className="px-3 py-4 text-center">
-              <p className="text-[14px] text-textPrimary">No blocked terms in this channel yet.</p>
-              <p className="mt-1 text-[12.5px] text-textMuted">Messages with a blocked phrase never reach chat.</p>
+              <p className="text-[14px] text-textPrimary">{t('m-blocked-terms-page-empty')}</p>
+              <p className="mt-1 text-[12.5px] text-textMuted">{t('m-blocked-terms-page-empty-hint')}</p>
             </div>
           ) : shown.length === 0 ? (
-            <p className={quiet}>Nothing matches “{query.trim()}”.</p>
+            <p className={quiet}>{t('m-blocked-terms-page-no-match', { query: query.trim() })}</p>
           ) : (
             shown.map((row) => (
               <div key={row.id} className="flex items-center gap-3 px-3 py-2.5 min-h-[48px]">
@@ -119,10 +121,10 @@ export const BlockedTermsPage: React.FC<Props> = ({ channelId }) => {
                   type="button"
                   disabled={busy !== null}
                   onClick={() => void remove(row)}
-                  aria-label={`Remove ${row.text}`}
+                  aria-label={t('m-blocked-terms-page-remove-label', { term: row.text })}
                   className="sn-touch shrink-0 px-1 py-1 text-[14px] font-semibold text-error active:opacity-70 disabled:opacity-50"
                 >
-                  Remove
+                  {t('common-remove')}
                 </button>
               </div>
             ))

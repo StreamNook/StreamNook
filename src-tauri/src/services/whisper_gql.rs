@@ -12,10 +12,12 @@
 //! any GraphQL error is an error, so a caller can never mistake a refusal for
 //! "this conversation has no more messages".
 
+use crate::services::i18n::{t, t_args};
 use crate::services::mention_inbox::MentionPart;
 use crate::services::twitch_integrity::Integrity;
 use crate::services::whisper_store::{Marker, TwitchBadge};
 use serde_json::{json, Value};
+use sn_i18n::FluentValue;
 use std::collections::HashMap;
 
 /// Every conversation, newest first, with each one's newest messages nested.
@@ -81,12 +83,12 @@ pub enum GqlError {
 impl GqlError {
     pub fn words(&self) -> String {
         match self {
-            GqlError::RateLimited => "Twitch asked StreamNook to slow down.".into(),
-            GqlError::Integrity => "Twitch's security check refused the request.".into(),
-            GqlError::Unauthorized => "Your twitch.tv session was refused.".into(),
-            GqlError::Network(e) => format!("Could not reach Twitch: {e}"),
-            GqlError::Shape(e) => format!("Twitch answered in an unexpected shape: {e}"),
-            GqlError::Other(e) => format!("Twitch refused the request: {e}"),
+            GqlError::RateLimited => t("rs-whisper-gql-rate-limited"),
+            GqlError::Integrity => t("rs-whisper-gql-integrity"),
+            GqlError::Unauthorized => t("rs-whisper-gql-unauthorized"),
+            GqlError::Network(e) => t_args("rs-whisper-gql-network", &[("error", FluentValue::from(e.as_str()))]),
+            GqlError::Shape(e) => t_args("rs-whisper-gql-shape", &[("error", FluentValue::from(e.as_str()))]),
+            GqlError::Other(e) => t_args("rs-whisper-gql-other", &[("error", FluentValue::from(e.as_str()))]),
         }
     }
 }

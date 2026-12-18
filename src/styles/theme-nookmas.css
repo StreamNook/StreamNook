@@ -2,10 +2,19 @@
    stage-scoped see-through card / halo / mask rules (desktop main Home). */
 
 html[data-theme-effect="nookmas"] {
-  --sn-cursor-default: url('../assets/nookmas/candy-arrow.svg') 3 2, default;
-  --sn-cursor-pointer: url('../assets/nookmas/mitten-hand.svg') 11 1, pointer;
-  --sn-cursor-text: url('../assets/nookmas/icicle-beam.svg') 16 16, text;
+  /* 28x28 (1x) / 56x56 (2x) PNG cursors keep logical cursor dimensions under Blink's 32 DIP viewport-edge fallback limit across 100%-200% DPI (SN-907). */
+  --sn-cursor-default: url('../assets/nookmas/candy-arrow-1x.png') 3 2, default;
+  --sn-cursor-pointer: url('../assets/nookmas/mitten-hand-1x.png') 10 1, pointer;
+  --sn-cursor-text: url('../assets/nookmas/icicle-beam-1x.png') 14 14, text;
   cursor: var(--sn-cursor-default);
+}
+
+@supports (cursor: image-set(url("") 1x) 0 0, default) {
+  html[data-theme-effect="nookmas"] {
+    --sn-cursor-default: image-set(url('../assets/nookmas/candy-arrow-1x.png') 1x, url('../assets/nookmas/candy-arrow-2x.png') 2x) 3 2, default;
+    --sn-cursor-pointer: image-set(url('../assets/nookmas/mitten-hand-1x.png') 1x, url('../assets/nookmas/mitten-hand-2x.png') 2x) 10 1, pointer;
+    --sn-cursor-text: image-set(url('../assets/nookmas/icicle-beam-1x.png') 1x, url('../assets/nookmas/icicle-beam-2x.png') 2x) 14 14, text;
+  }
 }
 
 /* Zero-specificity (:where) element rules so utility classes (.cursor-*),
@@ -185,9 +194,4 @@ html[data-motion="off"] .sn-nook-chat-snow {
   .sn-nook-chat-snow {
     animation: none;
   }
-}
-
-/* Crisp text readability over the unblurred live Snowfall profile backdrop. */
-.sn-nookmas-profile-body {
-  filter: drop-shadow(0 1px 2px rgba(6, 6, 10, 0.65));
 }

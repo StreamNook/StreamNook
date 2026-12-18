@@ -2,9 +2,11 @@ use crate::models::chat_layout::ChatMessage;
 use crate::models::settings::AppState;
 use crate::services::chat_logger_service::ChatLoggerService;
 use crate::services::chat_service::{ChatService, SendResult};
+use crate::services::i18n::{t, t_args};
 use crate::services::irc_service::IrcService;
 use crate::services::providers::{registry, SendCapability, SendOutcome};
 use anyhow::Result;
+use sn_i18n::FluentValue;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -19,7 +21,7 @@ pub async fn get_chat_log_dir(state: State<'_, AppState>) -> Result<String, Stri
         .settings
         .lock()
         .map(|s| (s.chat_logging.folder.clone(), s.chat_logging.enabled))
-        .map_err(|_| "settings unavailable".to_string())?;
+        .map_err(|_| t("rs-chat-settings-unavailable"))?;
     let Some(dir) = ChatLoggerService::resolve_dir(&folder) else {
         return Ok(String::new());
     };
@@ -76,7 +78,10 @@ pub async fn provider_chat_connect(
                 .map_err(|e| e.to_string())?;
             Ok(port)
         }
-        None => Err(format!("provider '{}' is not available yet", provider)),
+        None => Err(t_args(
+            "rs-chat-provider-not-available",
+            &[("provider", FluentValue::from(provider.as_str()))],
+        )),
     }
 }
 
@@ -135,7 +140,7 @@ pub(crate) async fn send_provider_message(
         None => Ok(SendOutcome {
             message_id: None,
             is_sent: false,
-            drop_reason: Some("provider unavailable".into()),
+            drop_reason: Some(t("rs-chat-provider-unavailable")),
         }),
     }
 }
@@ -798,7 +803,10 @@ pub async fn send_chat_message(
         crate::services::chat_send_limiter::manual_slow_wait_ms(room, sender_account_id.as_deref())
     });
     if let Some(ms) = slow_wait().filter(|ms| *ms > 0) {
-        let reason = format!("Slow mode: you can send again in {}s.", ms.div_ceil(1000));
+        let reason = t_args(
+            "rs-chat-slow-mode-wait",
+            &[("seconds", FluentValue::from(ms.div_ceil(1000) as i64))],
+        );
         let sent = SendResult { slow_mode_wait_ms: Some(ms), ..SendResult::dropped(Some(reason)) };
         return Ok(SentMessage { sent, pin_error: None, cheer: None });
     }
@@ -814,13 +822,15 @@ pub async fn send_chat_message(
         )
         .await,
     )?;
-    // The picker offers the emotes you just used first.
+    // The picker offers the emotes you just used first. Record off the
+    // return path so sending never waits on the emote-set lock before
+    // handing the Helix message_id back to the composer (SN-637).
     if sent.is_sent {
         crate::services::member_stats::count(crate::services::member_stats::Stat::MessagesSent, 1);
         if let Some(channel) = target_channel.as_deref() {
-            let _ = crate::services::recent_emotes::record(channel, &message).await;
             let (channel, text) = (channel.to_string(), message.clone());
             tauri::async_runtime::spawn(async move {
+                let _ = crate::services::recent_emotes::record(&channel, &text).await;
                 let uses = crate::services::recent_emotes::used_in(&channel, &text).await;
                 crate::services::member_stats::count_emotes(uses);
             });
@@ -872,14 +882,14 @@ async fn pin_sent(sent: &SendResult, broadcaster_id: Option<&str>) -> Result<(),
     }
     let broadcaster_id = broadcaster_id
         .filter(|id| !id.is_empty())
-        .ok_or("Sent, but not pinned: the channel is unknown")?;
+        .ok_or_else(|| t("rs-chat-pin-unknown-channel"))?;
     let message_id = sent
         .message_id
         .as_deref()
-        .ok_or("Sent, but not pinned: Twitch did not return the message id")?;
+        .ok_or_else(|| t("rs-chat-pin-missing-message-id"))?;
     crate::commands::twitch::pin_chat_message(broadcaster_id.to_string(), message_id.to_string(), None)
         .await
-        .map_err(|e| format!("Sent, but not pinned: {e}"))
+        .map_err(|e| t_args("rs-chat-pin-failed", &[("error", FluentValue::from(e))]))
 }
 
 #[tauri::command]
@@ -907,7 +917,7 @@ pub async fn start_multi_chat(
     state: State<'_, AppState>,
 ) -> Result<u16, String> {
     if channels.is_empty() {
-        return Err("No channels provided".to_string());
+        return Err(t("rs-chat-no-channels"));
     }
 
     // Start with the first channel

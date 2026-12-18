@@ -8,24 +8,25 @@ import {
   getMembershipStatus,
   membershipStatusCopy,
   onMembershipStatusChanged,
+  shortDate,
   type MembershipStatus,
   type MembershipStatusCopy,
 } from '../../services/membershipStatus';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 // The member's own StreamNook membership: a status line as streamnook.app computes it
 // plus lifetime tenure. Renders nothing for members with neither.
 
-const dateLabel = (iso: string): string => new Date(iso).toLocaleDateString();
-
 const daysSince = (iso: string): number =>
   Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000));
 
-const STATUS_PILL: Record<string, { label: string; className: string }> = {
-  active: { label: 'Active', className: 'bg-accent/20 text-accent' },
-  trialing: { label: 'Active', className: 'bg-accent/20 text-accent' },
-  ending: { label: 'Ending', className: 'bg-amber-400/10 text-amber-300' },
-  past_due: { label: 'Past due', className: 'bg-amber-400/10 text-amber-300' },
-  canceled: { label: 'Canceled', className: 'bg-white/[0.06] text-textSecondary' },
+const STATUS_PILL: Record<string, { labelKey: string; className: string }> = {
+  active: { labelKey: 'membership-section-pill-active', className: 'bg-accent/20 text-accent' },
+  trialing: { labelKey: 'membership-section-pill-active', className: 'bg-accent/20 text-accent' },
+  ending: { labelKey: 'membership-section-pill-ending', className: 'bg-amber-400/10 text-amber-300' },
+  past_due: { labelKey: 'membership-section-pill-past-due', className: 'bg-amber-400/10 text-amber-300' },
+  canceled: { labelKey: 'membership-section-pill-canceled', className: 'bg-white/[0.06] text-textSecondary' },
 };
 
 const TONE_DOT: Record<MembershipStatusCopy['tone'], string> = {
@@ -54,6 +55,9 @@ const StatusLine = ({ copy }: { copy: MembershipStatusCopy }) => (
 );
 
 const MembershipSection = ({ userId }: { userId: string }) => {
+  const t = useT();
+  const fmt = useFormat();
+  const dateLabel = (iso: string): string => fmt.date(new Date(iso));
   const [membership, setMembership] = useState<StreamNookMembership | null>(null);
   const [status, setStatus] = useState<MembershipStatus | null>(null);
 
@@ -79,7 +83,7 @@ const MembershipSection = ({ userId }: { userId: string }) => {
     };
   }, [userId]);
 
-  const copy = status ? membershipStatusCopy(status) : null;
+  const copy = status ? membershipStatusCopy(status, t, (iso) => shortDate(iso, new Date(), fmt.locale)) : null;
   if (!membership && !copy) return null;
   const m = membership;
   const queuedGiftMonths = status?.giftMonthsQueued ?? 0;
@@ -111,15 +115,15 @@ const MembershipSection = ({ userId }: { userId: string }) => {
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h4 className="text-[15px] font-semibold leading-tight text-textPrimary">
-            StreamNook membership
+            {t('membership-section-title')}
           </h4>
           <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-textMuted">
-            supporter status &amp; tenure
+            {t('membership-section-subtitle')}
           </span>
         </div>
         {pill && (
           <span className={`ml-auto rounded px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.06em] font-semibold ${pill.className}`}>
-            {pill.label}
+            {t(pill.labelKey)}
           </span>
         )}
       </div>
@@ -130,41 +134,44 @@ const MembershipSection = ({ userId }: { userId: string }) => {
         <div className="space-y-1">
           {firstSubscribedAt && (
             <Row
-              label="Member since"
-              value={`${dateLabel(firstSubscribedAt)} · ${daysSince(firstSubscribedAt).toLocaleString()} days`}
+              label={t('membership-section-member-since')}
+              value={t('membership-section-member-since-value', {
+                date: dateLabel(firstSubscribedAt),
+                count: daysSince(firstSubscribedAt),
+                shown: fmt.number(daysSince(firstSubscribedAt)),
+              })}
             />
           )}
           {/* Gifts stack, so their queued months count the moment they land. */}
           {totalMonths !== null && (
             <Row
-              label="Total months"
+              label={t('membership-section-total-months')}
               value={
                 queuedGiftMonths > 0
-                  ? `${totalMonths + queuedGiftMonths} · ${queuedGiftMonths} gifted still to come`
+                  ? t('membership-section-total-with-gifts', { total: totalMonths + queuedGiftMonths, gifted: queuedGiftMonths })
                   : String(totalMonths)
               }
             />
           )}
           {!copy && m && live && m.currentPeriodEnd && (
             <Row
-              label={m.cancelAtPeriodEnd ? 'Ends on' : 'Renews on'}
+              label={m.cancelAtPeriodEnd ? t('membership-section-ends-on') : t('membership-section-renews-on')}
               value={dateLabel(m.currentPeriodEnd)}
             />
           )}
           {!live && m?.status === 'canceled' && (endedAt || m.currentPeriodEnd) && (
-            <Row label="Ended on" value={dateLabel((endedAt ?? m.currentPeriodEnd)!)} />
+            <Row label={t('membership-section-ended-on')} value={dateLabel((endedAt ?? m.currentPeriodEnd)!)} />
           )}
           {canceledAt && (
-            <Row label="Canceled on" value={dateLabel(canceledAt)} />
+            <Row label={t('membership-section-canceled-on')} value={dateLabel(canceledAt)} />
           )}
-          {lastPaidAt && <Row label="Last payment" value={dateLabel(lastPaidAt)} />}
+          {lastPaidAt && <Row label={t('membership-section-last-payment')} value={dateLabel(lastPaidAt)} />}
         </div>
       )}
 
       {!copy && m && live && m.cancelAtPeriodEnd && m.currentPeriodEnd && (
         <p className="mt-3 text-[11px] leading-snug text-textSecondary">
-          Your subscription stays active through {dateLabel(m.currentPeriodEnd)}. Earned badges and
-          unlocks are yours to keep either way.
+          {t('membership-section-stays-active', { date: dateLabel(m.currentPeriodEnd) })}
         </p>
       )}
     </div>

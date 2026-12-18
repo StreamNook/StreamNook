@@ -20,7 +20,8 @@ import { Tooltip } from '../ui/Tooltip';
 import { GLAZE_PILL } from '../ui/glazeButtons';
 import { markedLinks } from '../songs/songLinks';
 import { markOf, markSize } from '../songs/serviceMarks';
-import { phraseFor } from './listeningWords';
+import { phraseFor, phraseText } from './listeningWords';
+import { useT } from '../../i18n';
 import { ANSWER_ROW, identifyAgain, RESULT_MS } from './stripRoom';
 
 const noSurface = () => false;
@@ -90,11 +91,12 @@ const own = (act: () => void) => (e: MouseEvent) => {
 
 /** The quiet round dismiss at the row's end. */
 function Dismiss({ onClick }: { onClick: () => void }) {
+  const t = useT();
   return (
     <button
       type="button"
       onClick={own(onClick)}
-      aria-label="Dismiss"
+      aria-label={t('common-dismiss')}
       // The listening pill's Cancel box, so the X stays put as the contents change.
       className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full text-textMuted transition-colors duration-150 hover:bg-glass-hover hover:text-textPrimary"
     >
@@ -124,6 +126,7 @@ function NoSong() {
 
 /** A song found. */
 function FoundRow({ answer, onDone }: { answer: SongResult & { result: { status: 'match' } }; onDone: () => void }) {
+  const t = useT();
   const song = answer.result.song;
   const hold = useShownFor(RESULT_MS.match, onDone, answer.id);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
@@ -167,7 +170,7 @@ function FoundRow({ answer, onDone }: { answer: SongResult & { result: { status:
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-[11px] font-semibold uppercase leading-[14px] tracking-[0.06em]" style={{ color: ink }}>
-          {phraseFor('found', answer.id)}
+          {phraseText(phraseFor('found', answer.id), t)}
         </span>
         <span className="truncate leading-[18px]">
           <span className="text-[13.5px] font-semibold text-textPrimary">{song.title}</span>
@@ -182,7 +185,7 @@ function FoundRow({ answer, onDone }: { answer: SongResult & { result: { status:
       data-song-open={canOpen ? '' : undefined}
       role={canOpen ? 'button' : 'status'}
       tabIndex={canOpen ? 0 : undefined}
-      aria-label={canOpen ? `${song.title} by ${song.artist}. Open in Your songs` : undefined}
+      aria-label={canOpen ? t('song-result-card-open-label', { title: song.title, artist: song.artist }) : undefined}
       onClick={open}
       onKeyDown={onKey}
       className={`${ANSWER_ROW} group outline-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--color-accent)] ${canOpen ? 'cursor-pointer' : ''}`}
@@ -207,7 +210,7 @@ function FoundRow({ answer, onDone }: { answer: SongResult & { result: { status:
       )}
       <span className="relative flex min-w-0 flex-1 items-center gap-3">
         {canOpen ? (
-          <Tooltip content="Open in Your songs" side="top">
+          <Tooltip content={t('song-result-card-open-tip')} side="top">
             {face}
           </Tooltip>
         ) : (
@@ -218,7 +221,7 @@ function FoundRow({ answer, onDone }: { answer: SongResult & { result: { status:
             <Tooltip key={l.url} content={l.name} side="top">
               <button
                 type="button"
-                aria-label={`Open in ${l.name}`}
+                aria-label={t('song-result-card-open-in', { name: l.name })}
                 onClick={own(() => void openSongLink(l.url))}
                 className={`${GLAZE_PILL} flex h-[30px] w-[30px] items-center justify-center`}
               >
@@ -235,9 +238,10 @@ function FoundRow({ answer, onDone }: { answer: SongResult & { result: { status:
 
 /** Nothing found, or why it could not try. */
 function OtherRow({ answer, onDone }: { answer: SongResult; onDone: () => void }) {
+  const t = useT();
   const hold = useShownFor(RESULT_MS.other, onDone, answer.id);
   const miss = answer.result.status === 'no-match';
-  const text = answer.result.status === 'error' ? answer.result.message : phraseFor('miss', answer.id);
+  const text = answer.result.status === 'error' ? answer.result.message : phraseText(phraseFor('miss', answer.id), t);
   return (
     <div {...hold} role="status" className={ANSWER_ROW}>
       <IconSlot>{miss ? <NoSong /> : <CircleAlert size={18} strokeWidth={2} />}</IconSlot>
@@ -249,7 +253,7 @@ function OtherRow({ answer, onDone }: { answer: SongResult; onDone: () => void }
             onClick={own(() => void identifyAgain(answer.room))}
             className={`${GLAZE_PILL} flex h-[30px] items-center px-2.5 text-[12.5px]`}
           >
-            Try again
+            {t('common-try-again')}
           </button>
         )}
         <Dismiss onClick={onDone} />

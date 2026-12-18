@@ -6,6 +6,7 @@
 import React from 'react';
 import { ChevronRight } from 'lucide-react';
 import { RecapSeasonCard, RecapYearMark } from '../../components/recap/RecapShelf';
+import { useT } from '../../i18n';
 import type { RecapShelfYear } from '../../types/recap';
 
 export const RecapYouSeason: React.FC<{ years: readonly RecapShelfYear[]; onOpen: (year: number) => void }> = ({ years, onOpen }) => {
@@ -19,6 +20,7 @@ export const RecapYouSeason: React.FC<{ years: readonly RecapShelfYear[]; onOpen
 };
 
 export const RecapYouRow: React.FC<{ years: readonly RecapShelfYear[]; onOpen: (year: number) => void }> = ({ years, onOpen }) => {
+  const t = useT();
   const newest = years[0];
   if (!newest) return null;
   return (
@@ -30,7 +32,7 @@ export const RecapYouRow: React.FC<{ years: readonly RecapShelfYear[]; onOpen: (
     >
       <RecapYearMark year={newest.year} size={20} round={false} />
       <span className="flex-1 min-w-0">
-        <span className="block text-[15px] font-medium text-textPrimary">Twitch Recap</span>
+        <span className="block text-[15px] font-medium text-textPrimary">{t('m-recap-you-section-row')}</span>
         <span className="block text-[12.5px] text-textMuted truncate">{years.map((y) => y.year).join(', ')}</span>
       </span>
       <ChevronRight size={16} className="text-textMuted shrink-0" />

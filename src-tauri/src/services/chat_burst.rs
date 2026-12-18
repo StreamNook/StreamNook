@@ -26,7 +26,9 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use crate::services::i18n::{t, t_args};
 use serde::Serialize;
+use sn_i18n::FluentValue;
 
 /// Tauri event carrying a [`BurstStatus`] whenever a run moves or ends.
 pub const EVENT: &str = "chat-burst-progress";
@@ -61,6 +63,9 @@ pub enum BurstKind {
 }
 
 impl BurstKind {
+    #[cfg(test)]
+    const ALL: [Self; 2] = [Self::Spam, Self::Pyramid];
+
     pub fn parse(s: &str) -> Option<Self> {
         match s.to_ascii_lowercase().as_str() {
             "spam" => Some(Self::Spam),
@@ -69,25 +74,57 @@ impl BurstKind {
         }
     }
 
-    fn command(self) -> &'static str {
+    fn usage_key(self) -> &'static str {
         match self {
-            Self::Spam => "/spam",
-            Self::Pyramid => "/pyramid",
+            Self::Spam => "rs-chat-burst-spam-usage",
+            Self::Pyramid => "rs-chat-burst-pyramid-usage",
         }
     }
 
-    fn noun(self) -> &'static str {
+    fn running_key(self) -> &'static str {
         match self {
-            Self::Spam => "Spam",
-            Self::Pyramid => "Pyramid",
+            Self::Spam => "rs-chat-burst-spam-running",
+            Self::Pyramid => "rs-chat-burst-pyramid-running",
         }
     }
 
-    fn usage(self) -> &'static str {
+    fn done_key(self) -> &'static str {
         match self {
-            Self::Spam => "Usage: /spam <count> <message> [--delay <ms>], or /spam stop",
-            Self::Pyramid => "Usage: /pyramid <height> <word> [--delay <ms>], or /pyramid stop",
+            Self::Spam => "rs-chat-burst-spam-done",
+            Self::Pyramid => "rs-chat-burst-pyramid-done",
         }
+    }
+
+    fn stopped_key(self) -> &'static str {
+        match self {
+            Self::Spam => "rs-chat-burst-spam-stopped",
+            Self::Pyramid => "rs-chat-burst-pyramid-stopped",
+        }
+    }
+
+    fn already_running_key(self) -> &'static str {
+        match self {
+            Self::Spam => "rs-chat-burst-already-running-spam",
+            Self::Pyramid => "rs-chat-burst-already-running-pyramid",
+        }
+    }
+
+    fn started_key(self) -> &'static str {
+        match self {
+            Self::Spam => "rs-chat-burst-started-spam",
+            Self::Pyramid => "rs-chat-burst-started-pyramid",
+        }
+    }
+
+    fn stopping_key(self) -> &'static str {
+        match self {
+            Self::Spam => "rs-chat-burst-stopping-spam",
+            Self::Pyramid => "rs-chat-burst-stopping-pyramid",
+        }
+    }
+
+    fn usage(self) -> String {
+        t(self.usage_key())
     }
 }
 
@@ -117,11 +154,17 @@ pub fn parse_args(kind: BurstKind, raw: &str) -> Result<BurstArgs, String> {
         None => (body, ""),
     };
     if amount_text.is_empty() || text.is_empty() {
-        return Err(kind.usage().to_string());
+        return Err(kind.usage());
     }
-    let amount: u32 = amount_text
-        .parse()
-        .map_err(|_| format!("\"{amount_text}\" is not a number. {}", kind.usage()))?;
+    let amount: u32 = amount_text.parse().map_err(|_| {
+        t_args(
+            "rs-chat-burst-not-a-number",
+            &[
+                ("value", FluentValue::from(amount_text)),
+                ("usage", FluentValue::from(kind.usage())),
+            ],
+        )
+    })?;
     Ok(BurstArgs::Start { amount, text: text.to_string(), delay_ms })
 }
 
@@ -142,9 +185,12 @@ fn split_delay(raw: &str) -> Result<(&str, Option<u32>), String> {
         return Ok((raw, None));
     }
     let number = value.strip_suffix("ms").unwrap_or(value);
-    let ms: u32 = number
-        .parse()
-        .map_err(|_| format!("--delay takes milliseconds, like --delay 250 (got \"{value}\")"))?;
+    let ms: u32 = number.parse().map_err(|_| {
+        t_args(
+            "rs-chat-burst-delay-invalid",
+            &[("value", FluentValue::from(value))],
+        )
+    })?;
     Ok((raw[..at].trim_end(), Some(check_delay(ms)?)))
 }
 
@@ -153,7 +199,13 @@ pub fn check_delay(ms: u32) -> Result<u32, String> {
     if (MIN_DELAY_MS..=MAX_DELAY_MS).contains(&ms) {
         Ok(ms)
     } else {
-        Err(format!("--delay must be between {MIN_DELAY_MS} and {MAX_DELAY_MS} ms"))
+        Err(t_args(
+            "rs-chat-burst-delay-range",
+            &[
+                ("min", FluentValue::from(MIN_DELAY_MS.to_string())),
+                ("max", FluentValue::from(MAX_DELAY_MS.to_string())),
+            ],
+        ))
     }
 }
 
@@ -167,10 +219,10 @@ pub fn clamp_delay(ms: u32) -> u32 {
 /// (which would end the IRC line early on the fallback path).
 fn check_text(text: &str) -> Result<(), String> {
     if text.starts_with('/') || text.starts_with('.') {
-        return Err("The message can't start with / or . (that would run a chat command)".into());
+        return Err(t("rs-chat-burst-no-command-prefix"));
     }
     if text.contains(['\r', '\n', '\0']) {
-        return Err("The message can't contain line breaks".into());
+        return Err(t("rs-chat-burst-no-line-breaks"));
     }
     Ok(())
 }
@@ -178,18 +230,32 @@ fn check_text(text: &str) -> Result<(), String> {
 /// `count` copies of `text`.
 pub fn plan_spam(count: u32, text: &str, vary: bool) -> Result<Vec<String>, String> {
     if count == 0 || count > MAX_SPAM_COUNT {
-        return Err(format!("/spam sends 1 to {MAX_SPAM_COUNT} messages"));
+        return Err(t_args(
+            "rs-chat-burst-spam-count-range",
+            &[("max", FluentValue::from(MAX_SPAM_COUNT.to_string()))],
+        ));
     }
     check_text(text)?;
     let room = if vary && count > 1 { MAX_LINE_CHARS - VARY_RESERVE_CHARS } else { MAX_LINE_CHARS };
     let len = text.chars().count();
     if len > room {
         return Err(if room == MAX_LINE_CHARS {
-            format!("That message is {len} characters; Twitch allows {MAX_LINE_CHARS}")
+            t_args(
+                "rs-chat-burst-message-too-long",
+                &[
+                    ("length", FluentValue::from(len.to_string())),
+                    ("max", FluentValue::from(MAX_LINE_CHARS.to_string())),
+                ],
+            )
         } else {
-            format!(
-                "That message is {len} characters; Twitch allows {MAX_LINE_CHARS}, and \
-                 \"Vary repeated messages\" needs {VARY_RESERVE_CHARS} of them, so {room} is the most here"
+            t_args(
+                "rs-chat-burst-message-too-long-vary",
+                &[
+                    ("length", FluentValue::from(len.to_string())),
+                    ("max", FluentValue::from(MAX_LINE_CHARS.to_string())),
+                    ("reserve", FluentValue::from(VARY_RESERVE_CHARS.to_string())),
+                    ("room", FluentValue::from(room.to_string())),
+                ],
             )
         });
     }
@@ -201,10 +267,13 @@ pub fn plan_spam(count: u32, text: &str, vary: bool) -> Result<Vec<String>, Stri
 /// `2 * height - 1` lines.
 pub fn plan_pyramid(height: u32, word: &str, vary: bool) -> Result<Vec<String>, String> {
     if !(2..=MAX_PYRAMID_HEIGHT).contains(&height) {
-        return Err(format!("/pyramid height goes from 2 to {MAX_PYRAMID_HEIGHT}"));
+        return Err(t_args(
+            "rs-chat-burst-pyramid-height-range",
+            &[("max", FluentValue::from(MAX_PYRAMID_HEIGHT.to_string()))],
+        ));
     }
     if word.contains(char::is_whitespace) {
-        return Err("/pyramid takes one word or emote, like /pyramid 5 Kappa".into());
+        return Err(t("rs-chat-burst-pyramid-one-word"));
     }
     check_text(word)?;
     let w = word.chars().count();
@@ -215,12 +284,23 @@ pub fn plan_pyramid(height: u32, word: &str, vary: bool) -> Result<Vec<String>, 
         // (room + 1) / (w + 1).
         let tallest = (room + 1) / (w + 1);
         return Err(if tallest >= 2 {
-            format!(
-                "At height {height} the widest row is {widest} characters and Twitch allows {room}. \
-                 The tallest that fits is {tallest}"
+            t_args(
+                "rs-chat-burst-pyramid-too-wide",
+                &[
+                    ("height", FluentValue::from(height.to_string())),
+                    ("widest", FluentValue::from(widest.to_string())),
+                    ("room", FluentValue::from(room.to_string())),
+                    ("tallest", FluentValue::from(tallest.to_string())),
+                ],
             )
         } else {
-            format!("\"{word}\" is too long to stack: two of it is over {room} characters")
+            t_args(
+                "rs-chat-burst-pyramid-word-too-long",
+                &[
+                    ("word", FluentValue::from(word)),
+                    ("room", FluentValue::from(room.to_string())),
+                ],
+            )
         });
     }
     let row = |n: u32| vec![word; n as usize].join(" ");
@@ -268,8 +348,10 @@ pub enum LineOutcome {
 pub fn line_outcome(result: Result<(bool, Option<String>), (Option<u16>, String)>) -> LineOutcome {
     match result {
         Ok((true, _)) => LineOutcome::Sent,
-        Ok((false, reason)) => LineOutcome::Dropped(reason.unwrap_or_else(|| "dropped by Twitch".to_string())),
-        Err((Some(429), _)) => LineOutcome::Dropped("rate limited".to_string()),
+        Ok((false, reason)) => {
+            LineOutcome::Dropped(reason.unwrap_or_else(|| t("rs-chat-burst-dropped-by-twitch")))
+        }
+        Err((Some(429), _)) => LineOutcome::Dropped(t("rs-chat-burst-rate-limited")),
         Err((_, e)) => LineOutcome::Failed(e),
     }
 }
@@ -295,16 +377,16 @@ impl BurstStatus {
     /// progress line, and on a phone (which has no progress bar) the chat
     /// line saying how the run ended.
     pub fn label(&self) -> String {
-        let noun = match self.kind {
-            BurstKind::Spam => "Spam",
-            BurstKind::Pyramid => "Pyramid",
-        };
         let count = format!("{}/{}", self.sent, self.total);
+        let args = [("count", FluentValue::from(count.as_str()))];
         match self.state {
-            "running" => format!("{noun} {count}"),
-            "done" => format!("{noun} done, {count}"),
-            "stopped" => format!("{noun} stopped at {count}"),
-            _ => self.reason.clone().unwrap_or_else(|| format!("{noun} stopped at {count}")),
+            "running" => t_args(self.kind.running_key(), &args),
+            "done" => t_args(self.kind.done_key(), &args),
+            "stopped" => t_args(self.kind.stopped_key(), &args),
+            _ => self
+                .reason
+                .clone()
+                .unwrap_or_else(|| t_args(self.kind.stopped_key(), &args)),
         }
     }
 }
@@ -371,12 +453,16 @@ impl Job {
     /// One more dropped line; the stop reason once too many came in a row.
     fn note_drop(&self, reason: &str) -> Option<String> {
         if is_cannot_post(reason) {
-            return Some(format!("Stopped: Twitch says you can't post here ({reason})"));
+            return Some(t_args(
+                "rs-chat-burst-stopped-cannot-post",
+                &[("reason", FluentValue::from(reason))],
+            ));
         }
         let n = self.drops_in_row.fetch_add(1, Ordering::SeqCst) + 1;
         (n >= DROPS_IN_A_ROW_TO_STOP).then(|| {
-            format!(
-                "Stopped: Twitch is dropping your messages (slow mode / rate limit?). Last reason: {reason}"
+            t_args(
+                "rs-chat-burst-stopped-dropping",
+                &[("reason", FluentValue::from(reason))],
             )
         })
     }
@@ -482,12 +568,12 @@ fn jobs() -> std::sync::MutexGuard<'static, HashMap<String, Arc<Job>>> {
 pub fn claim(job: &Arc<Job>) -> Result<(), String> {
     let mut jobs = jobs();
     if let Some(running) = jobs.get(&job.channel) {
-        return Err(format!(
-            "A {} is already running here ({}/{}). {} stop ends it",
-            running.kind.noun().to_lowercase(),
-            running.sent.load(Ordering::SeqCst),
-            running.total,
-            running.kind.command(),
+        return Err(t_args(
+            running.kind.already_running_key(),
+            &[
+                ("sent", FluentValue::from(running.sent.load(Ordering::SeqCst).to_string())),
+                ("total", FluentValue::from(running.total.to_string())),
+            ],
         ));
     }
     jobs.insert(job.channel.clone(), job.clone());
@@ -525,7 +611,7 @@ pub fn stop_all() -> usize {
 
 fn stop_for_account_change(running: &[Arc<Job>]) -> usize {
     for job in running {
-        job.force_stop("Stopped: you switched or signed out of the Twitch account it was sending as".to_string());
+        job.force_stop(t("rs-chat-burst-stopped-account-changed"));
     }
     running.len()
 }
@@ -540,7 +626,10 @@ pub fn note_notice(channel: &str, msg_id: &str) {
     };
     match msg_id {
         code if CANNOT_POST_NOTICES.contains(&code) => {
-            job.force_stop(format!("Stopped: Twitch says you can't post here ({msg_id})"));
+            job.force_stop(t_args(
+                "rs-chat-burst-stopped-cannot-post",
+                &[("reason", FluentValue::from(msg_id))],
+            ));
         }
         "msg_ratelimit" | "msg_duplicate" | "msg_slowmode" | "msg_followersonly"
         | "msg_followersonly_zero" | "msg_followersonly_followed" | "msg_subsonly"
@@ -555,23 +644,23 @@ pub fn note_notice(channel: &str, msg_id: &str) {
 
 /// The confirmation shown when a run starts.
 pub fn started_message(job: &Job) -> String {
-    format!(
-        "{} started: {} {} at {} ms apart. {} stop ends it",
-        job.kind.noun(),
-        job.total,
-        if job.total == 1 { "message" } else { "messages" },
-        job.delay_ms,
-        job.kind.command(),
+    t_args(
+        job.kind.started_key(),
+        &[
+            ("total", FluentValue::from(job.total as i64)),
+            ("delay", FluentValue::from(job.delay_ms.to_string())),
+        ],
     )
 }
 
 /// What the stop command says.
 pub fn stopped_message(job: &Job) -> String {
-    format!(
-        "Stopping the {} at {}/{}",
-        job.kind.noun().to_lowercase(),
-        job.sent.load(Ordering::SeqCst),
-        job.total
+    t_args(
+        job.kind.stopping_key(),
+        &[
+            ("sent", FluentValue::from(job.sent.load(Ordering::SeqCst).to_string())),
+            ("total", FluentValue::from(job.total.to_string())),
+        ],
     )
 }
 
@@ -904,5 +993,26 @@ mod tests {
         assert!(current("onechan").is_none());
         claim(&b).unwrap();
         release(&b);
+    }
+
+    #[test]
+    fn burst_kind_keys_resolve_in_every_locale() {
+        use sn_i18n::{LocaleId, Translator};
+        for locale in LocaleId::ALL {
+            let tr = Translator::new(*locale);
+            for kind in BurstKind::ALL {
+                assert!(tr.try_t(kind.usage_key()).is_some(), "{} in {}", kind.usage_key(), locale.code());
+                let count_args = [("count", FluentValue::from("1/2"))];
+                for key in [kind.running_key(), kind.done_key(), kind.stopped_key()] {
+                    assert!(tr.try_t_args(key, &count_args).is_some(), "{key} in {}", locale.code());
+                }
+                let progress_args = [("sent", FluentValue::from("1")), ("total", FluentValue::from("2"))];
+                for key in [kind.already_running_key(), kind.stopping_key()] {
+                    assert!(tr.try_t_args(key, &progress_args).is_some(), "{key} in {}", locale.code());
+                }
+                let start_args = [("total", FluentValue::from(2_i64)), ("delay", FluentValue::from("250"))];
+                assert!(tr.try_t_args(kind.started_key(), &start_args).is_some(), "{} in {}", kind.started_key(), locale.code());
+            }
+        }
     }
 }

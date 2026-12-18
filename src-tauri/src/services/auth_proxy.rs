@@ -249,11 +249,12 @@ pub fn get_status(channel: &str) -> Option<PlaybackStatus> {
 }
 
 /// The usher query every live master fetch sends, with this playback token.
-fn usher_query(sig: &str, token: &str) -> String {
+fn usher_query(sig: &str, token: &str, player_type: &str) -> String {
     format!(
-        "platform=web&player_type=embed&allow_source=true&allow_audio_only=true\
+        "platform=web&player_type={player_type}&allow_source=true&allow_audio_only=true\
          &playlist_include_framerate=true&supported_codecs=av1,h264,h265&fast_bread=true\
          &include_unavailable=true&sig={sig}&token={tok}",
+        player_type = player_type,
         sig = sig,
         tok = urlencoding::encode(token),
     )
@@ -261,17 +262,21 @@ fn usher_query(sig: &str, token: &str) -> String {
 
 /// The v1 live master: the landscape ladder every start plays today. v1
 /// ignores `multigroup_video`, so it never carries a portrait ladder.
-fn v1_usher_url(channel: &str, sig: &str, token: &str) -> String {
-    format!("https://usher.ttvnw.net/api/channel/hls/{}.m3u8?{}", channel, usher_query(sig, token))
+fn v1_usher_url(channel: &str, sig: &str, token: &str, player_type: &str) -> String {
+    format!(
+        "https://usher.ttvnw.net/api/channel/hls/{}.m3u8?{}",
+        channel,
+        usher_query(sig, token, player_type)
+    )
 }
 
 /// The v2 live master with every ladder (SN-40): a dual-format broadcast's
 /// portrait ladder appears only here. Same query, same signature and token.
-fn v2_usher_url(channel: &str, sig: &str, token: &str) -> String {
+fn v2_usher_url(channel: &str, sig: &str, token: &str, player_type: &str) -> String {
     format!(
         "https://usher.ttvnw.net/api/v2/channel/hls/{}.m3u8?{}&multigroup_video=true",
         channel,
-        usher_query(sig, token)
+        usher_query(sig, token, player_type)
     )
 }
 
@@ -291,14 +296,14 @@ impl DualFetch {
     }
 }
 
-/// Start the v2 fetch of `url` on its own task.
-pub(crate) fn spawn_v2(url: String, label: String) -> DualFetch {
+/// Start the v2 fetch of `url` on its own task using the given `Referer`/`Origin`.
+pub(crate) fn spawn_v2_with_referer(url: String, label: String, referer: &'static str) -> DualFetch {
     let started = Instant::now();
     let handle = tokio::spawn(async move {
         let resp = match web_client()
             .get(&url)
-            .header("Referer", "https://player.twitch.tv")
-            .header("Origin", "https://player.twitch.tv")
+            .header("Referer", referer)
+            .header("Origin", referer)
             .send()
             .await
         {
@@ -316,6 +321,11 @@ pub(crate) fn spawn_v2(url: String, label: String) -> DualFetch {
         text.contains("#EXT-X-STREAM-INF").then_some(text)
     });
     DualFetch { handle, started }
+}
+
+/// Start the v2 fetch of `url` on its own task (embed referer default).
+pub(crate) fn spawn_v2(url: String, label: String) -> DualFetch {
+    spawn_v2_with_referer(url, label, "https://player.twitch.tv")
 }
 
 /// Direct Twitch fetch: GQL playbackAccessToken then usher master. Sends the
@@ -355,75 +365,142 @@ pub(crate) async fn fetch_auth_masters(
     let authenticated = oauth_token.is_some();
     let client = web_client();
 
-    let gql_body = serde_json::json!({
-        "operationName": "PlaybackAccessToken",
-        "extensions": {
-            "persistedQuery": {
-                "version": 1,
-                "sha256Hash": PLAYBACK_ACCESS_TOKEN_HASH,
+    let fetch_for_player = |player_type: &'static str, platform: &'static str, referer: &'static str| {
+        let client = client.clone();
+        async move {
+        let gql_body = serde_json::json!({
+            "operationName": "PlaybackAccessToken",
+            "extensions": {
+                "persistedQuery": {
+                    "version": 1,
+                    "sha256Hash": PLAYBACK_ACCESS_TOKEN_HASH,
+                }
+            },
+            "variables": {
+                "isLive": true,
+                "login": channel,
+                "isVod": false,
+                "vodID": "",
+                "playerType": player_type,
+                "platform": platform,
             }
-        },
-        "variables": {
-            "isLive": true,
-            "login": channel,
-            "isVod": false,
-            "vodID": "",
-            "playerType": "embed",
-            "platform": "site",
+        });
+
+        let mut req = client
+            .post("https://gql.twitch.tv/gql")
+            .header("Client-ID", TWITCH_WEB_CLIENT_ID)
+            .json(&gql_body);
+        if let Some(token) = oauth_token {
+            req = req.header("Authorization", format!("OAuth {}", token));
         }
-    });
-
-    let mut req = client
-        .post("https://gql.twitch.tv/gql")
-        .header("Client-ID", TWITCH_WEB_CLIENT_ID)
-        .json(&gql_body);
-    if let Some(token) = oauth_token {
-        req = req.header("Authorization", format!("OAuth {}", token));
-    }
-    let gql_resp: serde_json::Value = req
-        .send()
-        .await
-        .context("GQL request failed")?
-        .json()
-        .await
-        .context("GQL response not JSON")?;
-
-    let pat = gql_resp
-        .get("data")
-        .and_then(|d| d.get("streamPlaybackAccessToken"))
-        .ok_or_else(|| anyhow!("GQL missing streamPlaybackAccessToken: {}", gql_resp))?;
-    let sig = pat
-        .get("signature")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| anyhow!("no sig"))?;
-    let value = pat
-        .get("value")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| anyhow!("no token value"))?;
-
-    let usher = v1_usher_url(channel, sig, value);
-    // v2 goes out now, beside v1, on the same token. A v1 failure ends it.
-    let dual = want_dual.then(|| spawn_v2(v2_usher_url(channel, sig, value), channel.to_string()));
-    let v1 = async {
-        let resp = client
-            .get(&usher)
-            .header("Referer", "https://player.twitch.tv")
-            .header("Origin", "https://player.twitch.tv")
+        let gql_resp: serde_json::Value = req
             .send()
             .await
-            .context("usher request failed")?;
-        if !resp.status().is_success() {
-            return Err(anyhow!("usher returned {}", resp.status()));
-        }
-        Ok::<String, anyhow::Error>(resp.text().await?)
-    };
-    let master = match v1.await {
-        Ok(master) => master,
-        Err(e) => {
-            if let Some(dual) = &dual {
-                dual.abort();
+            .context("GQL request failed")?
+            .json()
+            .await
+            .context("GQL response not JSON")?;
+
+        let pat = gql_resp
+            .get("data")
+            .and_then(|d| d.get("streamPlaybackAccessToken"))
+            .ok_or_else(|| anyhow!("GQL missing streamPlaybackAccessToken: {}", gql_resp))?;
+        let sig = pat
+            .get("signature")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("no sig"))?;
+        let value = pat
+            .get("value")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("no token value"))?;
+
+        // Inspect Twitch's token `authorization` block:
+        // - Subscriber-only broadcasts return `isForbidden: true` with
+        //   `forbiddenReasonCode: "SUBSCRIBER_ONLY_LIVE"` (or `SUBSCRIBER_ONLY_*`);
+        //   fail fast with a clear message instead of retrying or bypassing (SN-538/SN-578).
+        // - Channels like `primevideo` (Amazon-hosted broadcasts) forbid
+        //   `playerType: "embed"` via `isForbidden: true` without a subscriber
+        //   reason; signal that so the caller retries with `"site"` (SN-628).
+        let (forbidden, forbidden_reason) = parse_token_authorization(value);
+        if forbidden {
+            if is_subscriber_only_reason(forbidden_reason.as_deref()) {
+                return Err(anyhow!(
+                    "Subscriber-only stream: a subscription to {channel} is required to watch"
+                ));
             }
-            return Err(e);
+            if player_type == "embed" {
+                return Err(anyhow!("embed playback forbidden by channel authorization"));
+            }
+            let detail = forbidden_reason
+                .as_deref()
+                .map(str::to_string)
+                .unwrap_or_else(|| crate::services::i18n::t("rs-auth-proxy-channel-authorization"));
+            return Err(anyhow!(
+                "{}",
+                crate::services::i18n::t_args(
+                    "rs-auth-proxy-playback-forbidden",
+                    &[
+                        ("channel", sn_i18n::FluentValue::from(channel)),
+                        ("detail", sn_i18n::FluentValue::from(detail)),
+                    ],
+                )
+            ));
+        }
+
+        let usher = v1_usher_url(channel, sig, value, player_type);
+        // v2 goes out now, beside v1, on the same token and player_type/referer.
+        let dual = want_dual.then(|| {
+            spawn_v2_with_referer(
+                v2_usher_url(channel, sig, value, player_type),
+                channel.to_string(),
+                referer,
+            )
+        });
+        let v1 = async {
+            let resp = client
+                .get(&usher)
+                .header("Referer", referer)
+                .header("Origin", referer)
+                .send()
+                .await
+                .context("usher request failed")?;
+            if !resp.status().is_success() {
+                return Err(anyhow!("usher returned {}", resp.status()));
+            }
+            Ok::<String, anyhow::Error>(resp.text().await?)
+        };
+        match v1.await {
+            Ok(master) => Ok((master, dual)),
+            Err(e) => {
+                if let Some(dual) = &dual {
+                    dual.abort();
+                }
+                Err(e)
+            }
+        }
+        }
+    };
+
+    // Try `embed` first (avoids mid-roll restrictions on ordinary channels),
+    // falling back to `site`/`web` when a channel like `primevideo` disables
+    // embedded playback or usher returns 403/400 on `embed` (SN-628, SN-578).
+    // Subscriber-only refusals are terminal and never retried on `site`.
+    let (master, dual) = match fetch_for_player("embed", "web", "https://player.twitch.tv").await {
+        Ok(res) => res,
+        Err(embed_err) => {
+            let msg = embed_err.to_string();
+            let should_retry_site = !is_subscriber_only_error_msg(&msg)
+                && (msg.contains("forbidden")
+                    || msg.contains("403")
+                    || msg.contains("400"));
+            if should_retry_site {
+                log::info!(
+                    "[auth_proxy] {channel}: embed master failed ({msg}); retrying with site player"
+                );
+                fetch_for_player("site", "web", "https://www.twitch.tv").await?
+            } else {
+                return Err(embed_err);
+            }
         }
     };
 
@@ -440,7 +517,13 @@ pub(crate) async fn fetch_auth_masters(
         // region-unlocked tiers on. authenticated == oauth_token.is_some().
         let oauth = oauth_token.expect("authenticated implies an oauth token");
         match recover_geo_blocked_master(channel, oauth).await {
-            Some(relay_master) => return Ok((splice_missing_tiers(&master, &relay_master), dual)),
+            Some(relay_master) => {
+                let spliced = splice_missing_tiers(&master, &relay_master);
+                if grafted_tier_answers(&spliced, &master).await {
+                    return Ok((spliced, dual));
+                }
+                log::debug!("[auth_proxy] {channel}: geo-unlocked tier did not answer from here; keeping the base tiers");
+            }
             None => log::debug!("[auth_proxy] {channel}: geo-unlock relay recover failed"),
         }
     }
@@ -462,6 +545,40 @@ const QUALITY_MEDIA_URL: &str = "https://modroom.streamnook.app/quality-media";
 /// live reload) through the relay's region instead of directly from the viewer's
 /// blocked location. This is what makes an unlocked tier actually playable, not
 /// just present in the menu.
+/// Parse `authorization.isForbidden` and `authorization.forbiddenReasonCode` from
+/// a Twitch `streamPlaybackAccessToken` / `videoPlaybackAccessToken` JSON blob.
+pub(crate) fn parse_token_authorization(token_value: &str) -> (bool, Option<String>) {
+    let Some(auth) = serde_json::from_str::<serde_json::Value>(token_value)
+        .ok()
+        .and_then(|v| v.get("authorization").cloned())
+    else {
+        return (false, None);
+    };
+    let forbidden = auth
+        .get("isForbidden")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let reason = auth
+        .get("forbiddenReasonCode")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from);
+    (forbidden, reason)
+}
+
+/// True when Twitch's `forbiddenReasonCode` indicates a subscriber-only gate.
+pub(crate) fn is_subscriber_only_reason(reason: Option<&str>) -> bool {
+    reason.is_some_and(|r| r.to_ascii_uppercase().contains("SUBSCRIBER_ONLY"))
+}
+
+/// True when an error returned by `fetch_auth_masters` or `fetch_vod_masters`
+/// represents a terminal subscriber-only gate (no retries, no ad-bypass).
+pub(crate) fn is_subscriber_only_error_msg(msg: &str) -> bool {
+    let lower = msg.to_ascii_lowercase();
+    lower.contains("subscriber-only") || lower.contains("subscriber_only")
+}
+
 fn relay_media_url(original: &str) -> String {
     format!(
         "{}?region=weur&u={}",
@@ -608,6 +725,38 @@ fn splice_missing_tiers(base: &str, extra: &str) -> String {
     out
 }
 
+fn grafted_playlist_urls(spliced: &str, base: &str) -> Vec<String> {
+    let have: std::collections::HashSet<&str> = base.lines().map(str::trim).collect();
+    spliced
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#') && !have.contains(l))
+        .map(String::from)
+        .collect()
+}
+
+fn is_playable_media_playlist(body: &str) -> bool {
+    body.contains("#EXTM3U") && body.contains("#EXTINF")
+}
+
+async fn grafted_tier_answers(spliced: &str, base: &str) -> bool {
+    let Some(url) = grafted_playlist_urls(spliced, base).into_iter().next() else {
+        return true;
+    };
+    let Ok(resp) = crate::services::http::client()
+        .get(&url)
+        .timeout(std::time::Duration::from_secs(4))
+        .send()
+        .await
+    else {
+        return false;
+    };
+    if !resp.status().is_success() {
+        return false;
+    }
+    resp.text().await.map(|b| is_playable_media_playlist(&b)).unwrap_or(false)
+}
+
 /// Ask the relay to re-fetch `channel`'s master from an allowed region. AUTHZ_GEO
 /// is baked into the playback token when it is MINTED (by the mint request's IP),
 /// so the relay has to mint it in-region — which needs the viewer's login. We hand
@@ -673,7 +822,7 @@ https://r/1080.m3u8\n";
 
     #[test]
     fn the_v1_url_is_unchanged_and_v2_adds_every_ladder_on_the_same_token() {
-        let v1 = v1_usher_url("zerator", "SIG", "{\"a\":1}");
+        let v1 = v1_usher_url("zerator", "SIG", "{\"a\":1}", "embed");
         assert_eq!(
             v1,
             "https://usher.ttvnw.net/api/channel/hls/zerator.m3u8?platform=web&player_type=embed\
@@ -682,10 +831,26 @@ https://r/1080.m3u8\n";
              &sig=SIG&token=%7B%22a%22%3A1%7D"
         );
         assert!(!v1.contains("multigroup_video"), "v1 stays byte-identical");
-        let v2 = v2_usher_url("zerator", "SIG", "{\"a\":1}");
+        let v2 = v2_usher_url("zerator", "SIG", "{\"a\":1}", "embed");
         assert!(v2.starts_with("https://usher.ttvnw.net/api/v2/channel/hls/zerator.m3u8?"), "{v2}");
         assert!(v2.ends_with("&multigroup_video=true"), "{v2}");
         assert!(v2.contains("&sig=SIG&token=%7B%22a%22%3A1%7D"), "same signature and token: {v2}");
+    }
+
+    #[test]
+    fn only_the_region_unlocked_tier_is_checked_before_it_is_offered() {
+        let spliced = splice_missing_tiers(VIEWER, REGION);
+        let graft = format!("{}?region=weur&u={}", QUALITY_MEDIA_URL, "https%3A%2F%2Fr%2F1440.m3u8");
+        assert_eq!(grafted_playlist_urls(&spliced, VIEWER), vec![graft]);
+        assert!(grafted_playlist_urls(VIEWER, VIEWER).is_empty(), "nothing grafted, nothing to check");
+    }
+
+    #[test]
+    fn a_refused_or_empty_unlocked_tier_is_not_offered() {
+        assert!(is_playable_media_playlist("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.000,live\nhttps://s/1.ts\n"));
+        assert!(!is_playable_media_playlist("#EXTM3U\n#EXT-X-TARGETDURATION:2\n"), "no segments");
+        assert!(!is_playable_media_playlist("<html>403 Forbidden</html>"), "an error page");
+        assert!(!is_playable_media_playlist(""));
     }
 
     /// Landscape golden (SN-40): the geo-spliced master keeps choosing what
@@ -776,5 +941,22 @@ https://r/1080.m3u8\n";
         assert_eq!(verdict, Verdict::Unknown, "a verdict over 24 hours old no longer stands");
         let (verdict, _) = settle_aged(&cache, vec![Verdict::No], Duration::ZERO, Duration::ZERO).await;
         assert_eq!(verdict, Verdict::No);
+    }
+
+    #[test]
+    fn token_authorization_detects_subscriber_only_and_embed_blocks() {
+        let sub_only = r#"{"authorization":{"isForbidden":true,"forbiddenReasonCode":"SUBSCRIBER_ONLY_LIVE"}}"#;
+        let (forbidden, reason) = parse_token_authorization(sub_only);
+        assert!(forbidden);
+        assert_eq!(reason.as_deref(), Some("SUBSCRIBER_ONLY_LIVE"));
+        assert!(is_subscriber_only_reason(reason.as_deref()));
+
+        let embed_only = r#"{"authorization":{"isForbidden":true,"forbiddenReasonCode":"UNAUTHORIZED_ENTITLEMENTS"}}"#;
+        let (forbidden, reason) = parse_token_authorization(embed_only);
+        assert!(forbidden);
+        assert!(!is_subscriber_only_reason(reason.as_deref()));
+
+        assert!(is_subscriber_only_error_msg("Subscriber-only stream: a subscription to foo is required"));
+        assert!(!is_subscriber_only_error_msg("embed playback forbidden by channel authorization"));
     }
 }

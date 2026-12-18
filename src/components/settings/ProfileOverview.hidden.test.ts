@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 const source = readFileSync(new URL('./ProfileOverview.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 describe('ProfileOverview hands the wall what it needs', () => {
-  const call = /buildAccoladeWall\(\{([^}]*)\}\)/.exec(source);
+  const call = /buildAccoladeWall\(\{([^}]*)\}, fmt\)/.exec(source);
 
   it('builds its wall through buildAccoladeWall', () => {
     expect(call).not.toBeNull();

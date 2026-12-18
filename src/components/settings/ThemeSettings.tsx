@@ -13,6 +13,7 @@ import ThemeCreator from './ThemeCreator';
 import ThemeColorPicker from '../ThemeColorPicker';
 import { LanguagePicker } from '../ui/LanguagePicker';
 import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 import type { CustomTheme } from '../../types';
 
 const getCategoryIcon = (categoryId: string) => {
@@ -45,6 +46,7 @@ interface ThemeCardProps {
 // the tile and the app say so themselves. It keeps its height when empty, so
 // the suggestions under it never move.
 const CustomFontLine = ({ typed }: { typed: string }) => {
+    const t = useT();
     const status = useSyncExternalStore(subscribeCustomFontStatus, getCustomFontStatus);
     const name = sanitizeFontFamily(typed);
     const state = name && status.family.toLowerCase() === name.toLowerCase() ? status.state : 'idle';
@@ -53,13 +55,11 @@ const CustomFontLine = ({ typed }: { typed: string }) => {
             {state === 'loading' && (
                 <>
                     <span className="h-3 w-3 shrink-0 animate-spin rounded-full border border-textMuted/40 border-t-textMuted" aria-hidden />
-                    <span className="truncate">Loading {status.family}{'…'}</span>
+                    <span className="truncate">{t('theme-settings-font-loading', { family: status.family })}</span>
                 </>
             )}
-            {state === 'not_found' && <span className="truncate">No Google Font named {status.family}</span>}
-            {state === 'unreachable' && (
-                <span className="truncate">Couldn{'’'}t reach Google Fonts. Try again when you{'’'}re online.</span>
-            )}
+            {state === 'not_found' && <span className="truncate">{t('theme-settings-font-not-found', { family: status.family })}</span>}
+            {state === 'unreachable' && <span className="truncate">{t('theme-settings-font-unreachable')}</span>}
         </p>
     );
 };
@@ -71,6 +71,7 @@ const ThemeCard = (props: ThemeCardProps) => (IS_MOBILE ? <PhoneThemeCard {...pr
  *  by screen readers rather than printed. A custom theme's edit button shows
  *  outright, since a touch never hovers. */
 const PhoneThemeCard = ({ theme, isSelected, onSelect, isCustom, onEdit }: ThemeCardProps) => {
+    const t = useT();
     const { palette } = theme;
     const swatches = [palette.accent, palette.highlight.pink, palette.highlight.purple, palette.highlight.blue, palette.highlight.green];
     return (
@@ -106,7 +107,7 @@ const PhoneThemeCard = ({ theme, isSelected, onSelect, isCustom, onEdit }: Theme
             {isCustom && onEdit && (
                 <button
                     onClick={onEdit}
-                    aria-label={`Edit ${theme.name}`}
+                    aria-label={t('theme-settings-edit-named', { name: theme.name })}
                     className="absolute bottom-0.5 right-0.5 flex h-7 w-7 items-center justify-center"
                 >
                     <Edit2 size={12} style={{ color: palette.textSecondary }} />
@@ -137,31 +138,31 @@ const DesktopThemeCard = ({ theme, isSelected, onSelect, isCustom, onEdit }: The
             }}
         >
             <div className="flex gap-1.5 mb-2">
-                <Tooltip content="Accent" side="top">
+                <Tooltip content={t('theme-creator-color-accent')} side="top">
                 <div
                     className="w-4 h-4 rounded-full"
                     style={{ backgroundColor: palette.accent }}
                 />
                 </Tooltip>
-                <Tooltip content="Pink" side="top">
+                <Tooltip content={t('theme-creator-color-pink')} side="top">
                 <div
                     className="w-4 h-4 rounded-full"
                     style={{ backgroundColor: palette.highlight.pink }}
                 />
                 </Tooltip>
-                <Tooltip content="Purple" side="top">
+                <Tooltip content={t('theme-creator-color-purple')} side="top">
                 <div
                     className="w-4 h-4 rounded-full"
                     style={{ backgroundColor: palette.highlight.purple }}
                 />
                 </Tooltip>
-                <Tooltip content="Blue" side="top">
+                <Tooltip content={t('theme-creator-color-blue')} side="top">
                 <div
                     className="w-4 h-4 rounded-full"
                     style={{ backgroundColor: palette.highlight.blue }}
                 />
                 </Tooltip>
-                <Tooltip content="Green" side="top">
+                <Tooltip content={t('theme-creator-color-green')} side="top">
                 <div
                     className="w-4 h-4 rounded-full"
                     style={{ backgroundColor: palette.highlight.green }}
@@ -177,7 +178,7 @@ const DesktopThemeCard = ({ theme, isSelected, onSelect, isCustom, onEdit }: The
                     {theme.name}
                 </h4>
                 {isCustom && onEdit && (
-                    <Tooltip content="Edit theme" side="top">
+                    <Tooltip content={t('theme-settings-edit-theme')} side="top">
                     <button
                         onClick={(e) => {
                             e.stopPropagation();
@@ -223,6 +224,7 @@ const DesktopThemeCard = ({ theme, isSelected, onSelect, isCustom, onEdit }: The
 
 const ThemeSettings = () => {
     const t = useT();
+    const fmt = useFormat();
     const settings = useAppStore((s) => s.settings);
     const { updateSettings } = useAppStore.getState();
     const resetFor = useSettingReset();
@@ -385,7 +387,7 @@ const ThemeSettings = () => {
             newCustomThemes = [...customThemes, theme];
         }
 
-        applyTheme(customThemeToTheme(theme));
+        applyTheme(customThemeToTheme(theme, t, fmt));
 
         updateSettings({
             ...settings,
@@ -462,7 +464,7 @@ const ThemeSettings = () => {
                 {FONT_OPTIONS.map((font) => {
                     const isSelected = currentFontId === font.id;
                     return (
-                        <Tooltip key={font.id} content={font.description} side="top">
+                        <Tooltip key={font.id} content={t(font.descriptionKey)} side="top">
                             <button
                                 onClick={() => handleFontChange(font.id)}
                                 // translateZ(0) lifts the tile onto its own compositor
@@ -494,7 +496,7 @@ const ThemeSettings = () => {
                 {/* Custom: same tile language as the presets: once a name
                     is typed, the tile label IS the preview, in that face. */}
                 <Tooltip
-                    content={IS_MOBILE ? 'Type any free font from Google Fonts.' : 'Type any font name. Free fonts load automatically, and fonts installed on this PC work too.'}
+                    content={IS_MOBILE ? t('theme-settings-custom-font-tip-phone') : t('theme-settings-custom-font-tip-desktop')}
                     side="top"
                 >
                     <button
@@ -513,7 +515,7 @@ const ThemeSettings = () => {
                                 fontWeight: 400,
                             }}
                         >
-                            {isCustomFont && customFontDraft ? customFontDraft : 'Custom'}
+                            {isCustomFont && customFontDraft ? customFontDraft : t('common-custom')}
                         </span>
                         {isCustomFont && (
                             <Check size={14} className="text-accent flex-shrink-0" strokeWidth={3} />
@@ -524,12 +526,12 @@ const ThemeSettings = () => {
             {isCustomFont && (
                 <div className="space-y-2.5 pt-0.5">
                     <div>
-                        <label className="text-xs text-textMuted mb-1 block">Font name</label>
+                        <label className="text-xs text-textMuted mb-1 block">{t('theme-settings-font-name')}</label>
                         <input
                             value={customFontDraft}
                             onChange={(e) => handleCustomFontChange(e.target.value)}
-                            placeholder="e.g. Poppins"
-                            aria-label="Custom font name"
+                            placeholder={t('theme-settings-font-placeholder')}
+                            aria-label={t('theme-settings-font-aria')}
                             spellCheck={false}
                             autoComplete="off"
                             style={{ fontFamily: customFontDraft ? customFontStack(customFontDraft) : undefined }}
@@ -556,8 +558,8 @@ const ThemeSettings = () => {
                     </div>
                     <p className="text-xs text-textMuted leading-relaxed">
                         {IS_MOBILE
-                            ? 'Any free font from fonts.google.com works, just type its exact name. It is kept on this phone after the first time.'
-                            : 'Any free font from fonts.google.com works, just type its exact name. Fonts installed on this PC work too, with no download.'}
+                            ? t('theme-settings-font-help-phone')
+                            : t('theme-settings-font-help-desktop')}
                     </p>
                 </div>
             )}
@@ -570,7 +572,7 @@ const ThemeSettings = () => {
                 {OLED_ACCENT_PRESETS.map((preset) => {
                     const isSel = liveOledAccent.toLowerCase() === preset.value.toLowerCase();
                     return (
-                        <Tooltip key={preset.value} content={preset.name} side="top">
+                        <Tooltip key={preset.value} content={t(preset.nameKey)} side="top">
                             <button
                                 onClick={() => handleOledAccentChange(preset.value)}
                                 className={`w-7 h-7 rounded-full border transition-transform hover:scale-110 ${
@@ -583,7 +585,7 @@ const ThemeSettings = () => {
                 })}
             </div>
             <ThemeColorPicker
-                label="Custom color"
+                label={t('theme-settings-custom-color')}
                 color={{ value: liveOledAccent, opacity: 100 }}
                 showOpacity={false}
                 onChange={(c) => handleOledAccentChange(c.value)}
@@ -592,7 +594,7 @@ const ThemeSettings = () => {
     );
 
     const customThemeCards = customThemes.map((customTheme) => {
-        const runtimeTheme = customThemeToTheme(customTheme);
+        const runtimeTheme = customThemeToTheme(customTheme, t, fmt);
         return (
             <ThemeCard
                 key={customTheme.id}

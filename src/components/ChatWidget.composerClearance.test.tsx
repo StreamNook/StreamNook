@@ -58,7 +58,7 @@ it('two short lines keep the box padding small and show no length label', async 
   const ui = await mount();
   try {
     await ui.type('first line\nsecond line');
-    expect(ui.box.style.paddingBottom).toBe('8px');
+    expect(ui.box.style.paddingBottom).toBe('6px');
     expect(ui.host.textContent).not.toMatch(/\d+\/500/);
     expect(ui.host.querySelector('[data-composer-length-footer]')).toBeNull();
   } finally {

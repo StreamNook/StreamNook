@@ -3,6 +3,7 @@ import type { TwitchStream } from '../../types';
 import type { PlaceChannel } from '../../services/watchPlaces';
 import { DEFAULT_AVATAR } from '../multi-nook/channelSearch';
 import { SevenTvAvatar } from '../SevenTvAvatar';
+import { useT } from '../../i18n';
 
 export const BadgeChannelCard = ({
   place,
@@ -11,11 +12,12 @@ export const BadgeChannelCard = ({
   place: PlaceChannel;
   onWatch: (login: string, streamInfo?: TwitchStream) => void;
 }) => {
+  const t = useT();
   const isLive = !!place.live;
   return (
     <button
       onClick={() => onWatch(place.login, place.live ?? undefined)}
-      className="group flex items-center gap-3 w-full text-left p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/[0.06] transition-colors"
+      className="group flex items-center gap-3 w-full text-left p-3 rounded-xl bg-surface/40 hover:bg-surface/65 border border-borderSubtle hover:border-borderLight transition-colors"
     >
       <div className="relative shrink-0">
         <SevenTvAvatar
@@ -35,11 +37,11 @@ export const BadgeChannelCard = ({
         )}
       </div>
       <div className="flex-1 min-w-0">
-        <div className="text-[11px] text-textMuted uppercase tracking-wide">Channel</div>
+        <div className="text-[11px] text-textMuted uppercase tracking-wide">{t('badge-channel-card-label')}</div>
         <div className="text-[15px] font-medium text-textPrimary truncate group-hover:text-accent transition-colors">
           {place.display_name}
         </div>
-        <div className={`text-[12px] truncate ${isLive ? 'text-red-400' : 'text-textSecondary'}`}>
+        <div className={`text-[12px] truncate ${isLive ? 'text-error font-medium' : 'text-textSecondary'}`}>
           {place.status_line}
         </div>
       </div>

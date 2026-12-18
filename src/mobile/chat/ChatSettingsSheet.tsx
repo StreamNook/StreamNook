@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useRef } from 'react';
 import { MobileSheet } from '../ui/MobileSheet';
+import { useT } from '../../i18n';
 
 const ChatSettings = lazy(() => import('../../components/settings/ChatSettings'));
 
@@ -32,11 +33,12 @@ export const ChatSettingsSheet: React.FC<{
   onClose: () => void;
   initialSectionId?: string | null;
 }> = ({ open, onClose, initialSectionId }) => {
+  const t = useT();
   const hostRef = useRef<HTMLDivElement | null>(null);
   return (
-    <MobileSheet open={open} onClose={onClose} title="Chat settings" maxHeightFraction={0.72} fill>
+    <MobileSheet open={open} onClose={onClose} title={t('m-chat-settings-sheet-title')} maxHeightFraction={0.72} fill>
       <div ref={hostRef} className="pt-2">
-        <Suspense fallback={<div className="py-10 text-center text-sm text-textMuted">Loading…</div>}>
+        <Suspense fallback={<div className="py-10 text-center text-sm text-textMuted">{t('common-loading')}</div>}>
           <ChatSettings />
           {open && initialSectionId && (
             <ScrollToSectionOnMount hostRef={hostRef} sectionId={initialSectionId} />

@@ -19,6 +19,8 @@ import {
   type StoredAccount,
 } from '../../services/accountService';
 import { SevenTvAvatar } from '../SevenTvAvatar';
+import { useT } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 
 const tpKey = (b: { provider: string; id: string }) => `${b.provider}:${b.id}`;
 
@@ -34,6 +36,7 @@ export default function AccountIdentityEditor({
   account: StoredAccount;
   onClose: () => void;
 }) {
+  const t = useT();
   const addToast = useAppStore((s) => s.addToast);
   const mountedRef = useRef(true);
 
@@ -108,7 +111,7 @@ export default function AccountIdentityEditor({
     const unAccount = listen<string>('seventv-connected-account', (e) => {
       if (e.payload === account.user_id) {
         refresh();
-        addToast('7TV connected for this account', 'success');
+        addToast(t('account-identity-editor-connected'), 'success');
       }
     });
     // The primary connects through the shared single-slot flow, which emits this.
@@ -127,7 +130,7 @@ export default function AccountIdentityEditor({
       // Resolves when the window opens; the event listener finishes the flow.
     } catch (e) {
       setConnecting(false);
-      addToast(typeof e === 'string' ? e : 'Could not open 7TV login', 'error');
+      addToast(typeof e === 'string' ? e : t('account-identity-editor-login-failed'), 'error');
     }
   };
 
@@ -135,9 +138,9 @@ export default function AccountIdentityEditor({
     try {
       await disconnectSeventvForAccount(account.user_id);
       await loadStatus();
-      addToast('7TV disconnected', 'info');
+      addToast(t('account-identity-editor-disconnected'), 'info');
     } catch (e) {
-      addToast(typeof e === 'string' ? e : 'Could not disconnect 7TV', 'error');
+      addToast(typeof e === 'string' ? e : t('account-identity-editor-disconnect-failed'), 'error');
     }
   };
 
@@ -156,7 +159,7 @@ export default function AccountIdentityEditor({
       // (repaints via the cosmetics bridge) instead of waiting for the cache TTL.
       void forceRefreshCosmetics(account.user_id);
     } catch (e) {
-      addToast(typeof e === 'string' ? e : 'Could not change paint', 'error');
+      addToast(typeof e === 'string' ? e : t('account-identity-editor-paint-failed'), 'error');
     } finally {
       if (mountedRef.current) setBusy(false);
     }
@@ -173,7 +176,7 @@ export default function AccountIdentityEditor({
       // (the 7TV write doesn't touch our local cache). Repaints via the bridge.
       void forceRefreshCosmetics(account.user_id);
     } catch (e) {
-      addToast(typeof e === 'string' ? e : 'Could not change badge', 'error');
+      addToast(typeof e === 'string' ? e : t('account-identity-editor-badge-failed'), 'error');
     } finally {
       if (mountedRef.current) setBusy(false);
     }
@@ -186,8 +189,8 @@ export default function AccountIdentityEditor({
       : [...loadoutBadges, key];
     setLoadoutBadges(next);
     // Authenticated as THIS account (the server writes its row, not the main's).
-    void setIdentity(account.user_id, next, null, true, account.user_id).catch((e) => {
-      addToast(typeof e === 'string' ? e : 'Could not save badges', 'error');
+    void setIdentity(account.user_id, next, null, true, account.user_id, true).catch((e) => {
+      addToast(typeof e === 'string' ? e : t('account-identity-editor-badges-save-failed'), 'error');
     });
   };
 
@@ -223,11 +226,11 @@ export default function AccountIdentityEditor({
             <div className="text-sm font-semibold text-textPrimary truncate">
               {account.display_name || account.login}
             </div>
-            <div className="text-xs text-textSecondary truncate">Editing identity · @{account.login}</div>
+            <div className="text-xs text-textSecondary truncate">{t('account-identity-editor-editing', { login: account.login })}</div>
           </div>
           <button
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('common-close')}
             className="p-1.5 text-textMuted hover:text-textPrimary hover:bg-white/5 rounded-md transition-colors"
           >
             <X size={18} />
@@ -243,7 +246,7 @@ export default function AccountIdentityEditor({
                 className="flex items-center gap-1 text-[11px] text-textMuted hover:text-red-400 transition-colors"
               >
                 <Unlink size={12} />
-                Disconnect
+                {t('common-disconnect')}
               </button>
             )}
           </div>
@@ -251,9 +254,11 @@ export default function AccountIdentityEditor({
           {!connected ? (
             <div className="rounded-lg bg-white/[0.03] p-3 space-y-2">
               <p className="text-xs text-textSecondary">
-                Connect this account's 7TV to manage its paint and badge. A separate sign-in window
-                opens. Sign in to Twitch as <span className="text-textPrimary">@{account.login}</span>{' '}
-                there; your main is not affected.
+                <Rich
+                  id="account-identity-editor-connect-intro"
+                  args={{ login: account.login }}
+                  tags={{ name: (c) => <span className="text-textPrimary">{c}</span> }}
+                />
               </p>
               <button
                 onClick={handleConnect}
@@ -261,15 +266,15 @@ export default function AccountIdentityEditor({
                 className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium glass-button disabled:cursor-wait disabled:opacity-70"
               >
                 {connecting ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />}
-                {connecting ? 'Waiting for sign-in…' : 'Connect 7TV'}
+                {connecting ? t('account-identity-editor-waiting') : t('account-identity-editor-connect')}
               </button>
             </div>
           ) : (
             <>
               <div>
-                <div className="text-[11px] text-textSecondary mb-1.5">Paint</div>
+                <div className="text-[11px] text-textSecondary mb-1.5">{t('account-identity-editor-paint')}</div>
                 {paints.length === 0 ? (
-                  <p className="text-xs text-textMuted">No paints owned on this account.</p>
+                  <p className="text-xs text-textMuted">{t('account-identity-editor-no-paints')}</p>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
                     {paints.map((paint: any) => {
@@ -291,13 +296,13 @@ export default function AccountIdentityEditor({
                           }`}
                           style={computePaintStyle(paint)}
                         >
-                          {paint.name || 'Paint'}
+                          {paint.name || t('account-identity-editor-paint')}
                         </button>
                       );
                       return wearable ? (
                         button
                       ) : (
-                        <Tooltip key={paint.id} content={wearLater(paint.name)}>
+                        <Tooltip key={paint.id} content={wearLater(paint.name, t)}>
                           <span>{button}</span>
                         </Tooltip>
                       );
@@ -307,16 +312,16 @@ export default function AccountIdentityEditor({
               </div>
 
               <div>
-                <div className="text-[11px] text-textSecondary mb-1.5">Badge</div>
+                <div className="text-[11px] text-textSecondary mb-1.5">{t('account-identity-editor-badge')}</div>
                 {badges.length === 0 ? (
-                  <p className="text-xs text-textMuted">No badges owned on this account.</p>
+                  <p className="text-xs text-textMuted">{t('account-identity-editor-no-badges')}</p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
                     {badges.map((badge: any) => {
                       const active = badge.id === selectedBadgeId;
                       const wearable = canWear(badge);
                       return (
-                        <Tooltip key={badge.id} content={wearable ? badge.name : wearLater(badge.name)}>
+                        <Tooltip key={badge.id} content={wearable ? badge.name : wearLater(badge.name, t)}>
                         <button
                           onClick={() => pickBadge(badge.id)}
                           disabled={busy || !wearable}
@@ -350,10 +355,10 @@ export default function AccountIdentityEditor({
         {thirdParty.length > 0 && (
           <div className="space-y-1.5">
             <h4 className="text-sm font-semibold text-textPrimary uppercase tracking-wide">
-              Other badges
+              {t('account-identity-editor-other-badges')}
             </h4>
             <p className="text-xs text-textSecondary">
-              Pick which appear next to this account's name in chat for other StreamNook users.
+              {t('account-identity-editor-other-badges-hint')}
             </p>
             <div className="flex flex-wrap gap-2 pt-1">
               {thirdParty.map((badge: any, idx: number) => {

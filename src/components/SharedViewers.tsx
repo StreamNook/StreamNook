@@ -5,7 +5,9 @@ import type { Collaborator } from '../types';
 import { useAppStore } from '../stores/AppStore';
 import { usemultiNookStore } from '../stores/multiNookStore';
 import { makeKey } from '../utils/providerKey';
-import { collabLabel, groupWord, isTogether, type ChannelGroup } from '../utils/sharedViewers';
+import { collabLabel, isTogether, type ChannelGroup } from '../utils/sharedViewers';
+import { useT, type TranslateFn } from '../i18n';
+import { useFormat } from '../i18n/format';
 import { collabMissingFromGrid, watchCollabInMultiNook } from '../utils/collabMultiNook';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from './ui/glazeButtons';
 import { SevenTvAvatar } from './SevenTvAvatar';
@@ -28,9 +30,10 @@ function Avatar({ member, size }: { member: Collaborator; size: number }) {
       px={size}
       src={member.avatar_url}
       alt=""
+      width={size}
+      height={size}
       draggable={false}
       decoding={IMG_DECODING}
-      loading="lazy"
       className="shrink-0 rounded-full object-cover"
       style={{ width: size, height: size }}
     />
@@ -93,12 +96,13 @@ const NAME_TAG =
 /** Shared Chat carries a chat mark ahead of the faces, so the compact form
  *  (faces only) still tells the two apart. */
 function NameCredit({ collab, compact = false, lit = '' }: { collab: ChannelGroup; compact?: boolean; lit?: string }) {
+  const t = useT();
   const together = isTogether(collab);
   return (
     <span className={`${NAME_TAG} ${compact ? 'pr-0.5' : 'pr-2'}${lit}`}>
       {!together && <ChatsCircle size={14} weight="fill" className="ml-1 shrink-0 text-textSecondary" aria-hidden />}
       <CollabAvatarStack collab={collab} size={18} />
-      {!compact && <span>{together ? 'Together' : 'Shared chat'}</span>}
+      {!compact && <span>{together ? t('shared-viewers-together') : t('shared-viewers-shared-chat')}</span>}
     </span>
   );
 }
@@ -114,14 +118,16 @@ export function TogetherTag({ collab, compact = false }: { collab: ChannelGroup;
   );
 }
 
-function panelTitle(collab: ChannelGroup): string {
-  return isTogether(collab) ? 'Streaming together' : 'Sharing chat';
+function panelTitle(collab: ChannelGroup, t: TranslateFn): string {
+  return isTogether(collab) ? t('shared-viewers-panel-together') : t('shared-viewers-panel-sharing');
 }
 
 /** Where a member already is on screen: the solo player, or a MultiNook tile. */
 type OnScreen = 'watching' | 'grid' | null;
 
 function MemberRow({ member, onScreen, onOpen }: { member: Collaborator; onScreen: OnScreen; onOpen?: () => void }) {
+  const t = useT();
+  const fmt = useFormat();
   const body = (
     <>
       <Avatar member={member} size={26} />
@@ -130,15 +136,15 @@ function MemberRow({ member, onScreen, onOpen }: { member: Collaborator; onScree
           <span className="truncate text-xs font-medium text-textPrimary">{member.display_name}</span>
           {member.is_leader && (
             <span className="shrink-0 rounded bg-accent/15 px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-accent">
-              Host
+              {t('shared-viewers-host')}
             </span>
           )}
         </span>
         {onScreen && (
-          <span className="block text-[10px] text-textMuted">{onScreen === 'watching' ? 'Watching' : 'In MultiNook'}</span>
+          <span className="block text-[10px] text-textMuted">{onScreen === 'watching' ? t('shared-viewers-watching') : t('shared-viewers-in-multinook')}</span>
         )}
       </span>
-      <span className="shrink-0 text-xs tabular-nums text-textSecondary">{member.viewer_count.toLocaleString()}</span>
+      <span className="shrink-0 text-xs tabular-nums text-textSecondary">{fmt.number(member.viewer_count)}</span>
       {onOpen && (
         <span className="glaze-inset grid h-5 w-5 shrink-0 place-items-center rounded-full bg-white/[0.10] text-textPrimary">
           <Play size={10} weight="fill" />
@@ -151,7 +157,7 @@ function MemberRow({ member, onScreen, onOpen }: { member: Collaborator; onScree
     <button
       type="button"
       onClick={onOpen}
-      aria-label={`Watch ${member.display_name}`}
+      aria-label={t('shared-viewers-watch-member', { name: member.display_name })}
       className={`${row} transition-colors hover:bg-white/[0.06] focus-visible:bg-white/[0.06] focus-visible:outline-none`}
     >
       {body}
@@ -165,6 +171,7 @@ function MemberRow({ member, onScreen, onOpen }: { member: Collaborator; onScree
  *  with tiles in it gets the choice between adding the group and replacing
  *  the grid with it. */
 function MultiNookActions({ collab, onDone }: { collab: ChannelGroup; onDone: () => void }) {
+  const t = useT();
   const slots = usemultiNookStore((s) => s.slots);
   const count = collab.members.length;
   const run = (mode: 'replace' | 'append') => {
@@ -179,7 +186,7 @@ function MultiNookActions({ collab, onDone }: { collab: ChannelGroup; onDone: ()
       <div className="mt-1.5 flex">
         <button type="button" onClick={() => run('replace')} className={primary} style={ACCENT_FILL}>
           <SquaresFour size={14} weight="bold" />
-          Watch {groupWord(count)} in MultiNook
+          {t('shared-viewers-watch-group', { count })}
         </button>
       </div>
     );
@@ -190,18 +197,18 @@ function MultiNookActions({ collab, onDone }: { collab: ChannelGroup; onDone: ()
       <button type="button" onClick={() => run('append')} className={primary} style={ACCENT_FILL}>
         <SquaresFour size={14} weight="bold" />
         {missing === 0
-          ? 'Open MultiNook'
+          ? t('shared-viewers-open-multinook')
           : missing === count
-            ? `Add ${groupWord(count)} to grid`
-            : `Add ${missing} more to grid`}
+            ? t('shared-viewers-add-group', { count })
+            : t('shared-viewers-add-more', { missing })}
       </button>
       <button
         type="button"
         onClick={() => run('replace')}
         className={secondary}
-        aria-label={`Replace the MultiNook grid with ${groupWord(count)} streams`}
+        aria-label={t('shared-viewers-replace-aria', { count })}
       >
-        Replace grid
+        {t('shared-viewers-replace-grid')}
       </button>
     </div>
   );
@@ -219,6 +226,8 @@ export function TogetherPanel({
   allowMultiNook?: boolean;
   onDone: () => void;
 }) {
+  const t = useT();
+  const fmt = useFormat();
   // Labels follow what is actually playing, not which card or header opened
   // this: opened from a Home card, the card's own channel is just another
   // stream you can start. Both are frontend store state (the player and the
@@ -239,11 +248,14 @@ export function TogetherPanel({
       <div className="flex items-center gap-2.5 px-1.5 pb-2 pt-1">
         <CollabAvatarStack collab={collab} size={22} everyone />
         <span className="min-w-0">
-          <span className="block text-xs font-semibold text-textPrimary">{panelTitle(collab)}</span>
+          <span className="block text-xs font-semibold text-textPrimary">{panelTitle(collab, t)}</span>
           <span className="block text-[11px] tabular-nums text-textSecondary">
             {isTogether(collab)
-              ? `${collab.shared_viewers.toLocaleString()} viewers combined`
-              : `One chat across ${collab.members.length} channels`}
+              ? t('shared-viewers-combined', {
+                  count: collab.shared_viewers,
+                  shown: fmt.number(collab.shared_viewers),
+                })
+              : t('shared-viewers-one-chat', { count: collab.members.length })}
           </span>
         </span>
       </div>
@@ -280,6 +292,7 @@ export function TogetherChip({
   onOpenChannel?: (login: string) => void;
   allowMultiNook?: boolean;
 }) {
+  const t = useT();
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const openTimer = useRef<number | undefined>(undefined);
   const closeTimer = useRef<number | undefined>(undefined);
@@ -368,7 +381,7 @@ export function TogetherChip({
         createPortal(
           <div
             role="dialog"
-            aria-label={panelTitle(collab)}
+            aria-label={panelTitle(collab, t)}
             onMouseEnter={keepOpen}
             onMouseLeave={closeSoon}
             // React carries events out of a portal to the component's parents,
@@ -376,8 +389,12 @@ export function TogetherChip({
             onClick={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
-            className="glass-flyout rounded-xl fixed z-[300]"
-            style={{ ...placement, width: POPOVER_WIDTH }}
+            className="glass-flyout rounded-xl fixed z-[300] overflow-y-auto custom-scrollbar"
+            style={{
+              ...placement,
+              width: POPOVER_WIDTH,
+              maxHeight: Math.max(120, window.innerHeight - placement.top - 8),
+            }}
           >
             <TogetherPanel
               collab={collab}

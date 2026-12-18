@@ -6,6 +6,7 @@ import { useAppStore } from '../../stores/AppStore';
 import { PanelChannel } from '../../types/plugins';
 import { Logger } from '../../utils/logger';
 import { SevenTvAvatar } from '../SevenTvAvatar';
+import { useT } from '../../i18n';
 
 interface ChannelResult {
   id?: string;
@@ -33,6 +34,7 @@ const PanelChannelList = ({
   value: PanelChannel[];
   onChange: (next: PanelChannel[]) => void;
 }) => {
+  const t = useT();
   const followedStreams = useAppStore((s) => s.followedStreams);
   const loadFollowedStreams = useAppStore((s) => s.loadFollowedStreams);
   const [input, setInput] = useState('');
@@ -51,8 +53,8 @@ const PanelChannelList = ({
 
   useEffect(() => {
     const onClickOutside = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (boxRef.current?.contains(t) || menuRef.current?.contains(t)) return;
+      const target = e.target as Node;
+      if (boxRef.current?.contains(target) || menuRef.current?.contains(target)) return;
       setOpen(false);
     };
     document.addEventListener('mousedown', onClickOutside);
@@ -162,7 +164,7 @@ const PanelChannelList = ({
         <input
           type="text"
           value={input}
-          placeholder="Search for a channel..."
+          placeholder={t('panel-channel-list-search-placeholder')}
           onChange={(e) => {
             setInput(e.target.value);
             setOpen(true);
@@ -178,7 +180,7 @@ const PanelChannelList = ({
         {menuOpen && createPortal(
           <div ref={menuRef} style={menuStyle} className="glass-flyout rounded-xl flex flex-col overflow-hidden">
             {searching && results.length === 0 ? (
-              <div className="p-3 text-center text-[12px] italic text-textSecondary">Searching...</div>
+              <div className="p-3 text-center text-[12px] italic text-textSecondary">{t('panel-channel-list-searching')}</div>
             ) : results.length > 0 ? (
               <div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar">
                 {results.map((r) => {
@@ -218,7 +220,7 @@ const PanelChannelList = ({
                 })}
               </div>
             ) : (
-              <div className="p-3 text-center text-[12px] italic text-textSecondary">No channels found.</div>
+              <div className="p-3 text-center text-[12px] italic text-textSecondary">{t('panel-channel-list-no-channels')}</div>
             )}
           </div>,
           document.body,

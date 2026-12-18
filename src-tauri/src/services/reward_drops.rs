@@ -46,9 +46,21 @@ const LIST_QUERY: &str = "query { rewardCampaignsAvailableToUser { id name brand
 
 const SELF_FIELDS: &str = "self { status currentMinutesWatched currentSubs grantCount currentWindow { startedAt expiresAt } hasPreconditionsMet earnedReward { id name thumbnailURL } }";
 
-static CACHE: Lazy<Mutex<Option<(Instant, Vec<DropCampaign>)>>> = Lazy::new(|| Mutex::new(None));
+static CACHE: Lazy<Mutex<Option<(u64, Instant, Vec<DropCampaign>)>>> = Lazy::new(|| Mutex::new(None));
 static TRACKER: Lazy<Mutex<HashMap<String, Rise>>> = Lazy::new(|| Mutex::new(HashMap::new()));
-static TRACK_GROUPS: Lazy<Mutex<Vec<TrackGroup>>> = Lazy::new(|| Mutex::new(Vec::new()));
+static TRACK_GROUPS: Lazy<Mutex<(u64, Vec<TrackGroup>)>> = Lazy::new(|| Mutex::new((0, Vec::new())));
+
+pub fn clear_cache() {
+    if let Ok(mut c) = CACHE.lock() {
+        *c = None;
+    }
+    if let Ok(mut t) = TRACKER.lock() {
+        t.clear();
+    }
+    if let Ok(mut g) = TRACK_GROUPS.lock() {
+        *g = (0, Vec::new());
+    }
+}
 
 /// The last minutes seen for a reward tier and when they last went up.
 #[derive(Clone, Debug, Default)]
@@ -93,13 +105,14 @@ pub fn display_group(campaign: &Value) -> Option<DisplayGroup> {
     ) {
         return Some(DisplayGroup {
             game_id: id.to_string(),
-            game_name: name.to_string(),
+            game_name: crate::services::badge_window::decode_html_entities(name),
             image_url: text(game, "boxArtURL").unwrap_or_default().to_string(),
             has_category: true,
         });
     }
     let label = text(&campaign["owner"], "name").or_else(|| text(campaign, "name"))?;
-    Some(no_category_group(label))
+    let decoded = crate::services::badge_window::decode_html_entities(label);
+    Some(no_category_group(&decoded))
 }
 
 fn no_category_group(label: &str) -> DisplayGroup {
@@ -249,7 +262,9 @@ fn group_drop(
                 }
                 pool_rewards.push(PoolReward {
                     id: pid.to_string(),
-                    name: p["name"].as_str().unwrap_or_default().to_string(),
+                    name: crate::services::badge_window::decode_html_entities(
+                        p["name"].as_str().unwrap_or_default(),
+                    ),
                     image_url: p["thumbnailURL"].as_str().unwrap_or_default().to_string(),
                     kind: reward_kind(p["distributionType"].as_str()).to_string(),
                     held: viewer.claimed_items.contains(pid),
@@ -259,7 +274,9 @@ fn group_drop(
         pool_ids.extend(pool.iter().filter_map(|p| p["id"].as_str().map(str::to_string)));
         let benefit = |item: &Value, distribution_type: Option<&str>| DropBenefit {
             id: item["id"].as_str().unwrap_or_default().to_string(),
-            name: item["name"].as_str().unwrap_or_default().to_string(),
+            name: crate::services::badge_window::decode_html_entities(
+                item["name"].as_str().unwrap_or_default(),
+            ),
             image_url: item["thumbnailURL"].as_str().unwrap_or_default().to_string(),
             distribution_type: distribution_type.map(str::to_string),
         };
@@ -382,7 +399,7 @@ fn group_drop(
                         .and_then(|b| b.distribution_type.clone());
                     DropBenefit {
                         id,
-                        name: name.to_string(),
+                        name: crate::services::badge_window::decode_html_entities(name),
                         image_url: s["earnedReward"]["thumbnailURL"].as_str().unwrap_or_default().to_string(),
                         distribution_type,
                     }
@@ -431,7 +448,9 @@ fn group_drop(
     };
     let next_reward = next.map(|r| DropBenefit {
         id: r["id"].as_str().unwrap_or_default().to_string(),
-        name: r["name"].as_str().unwrap_or_default().to_string(),
+        name: crate::services::badge_window::decode_html_entities(
+            r["name"].as_str().unwrap_or_default(),
+        ),
         image_url: r["thumbnailURL"].as_str().unwrap_or_default().to_string(),
         distribution_type: None,
     });
@@ -447,7 +466,9 @@ fn group_drop(
 
     TimeBasedDrop {
         id,
-        name: group["name"].as_str().unwrap_or_default().to_string(),
+        name: crate::services::badge_window::decode_html_entities(
+            group["name"].as_str().unwrap_or_default(),
+        ),
         required_minutes_watched: required_minutes as i32,
         benefit_edges,
         progress,
@@ -497,6 +518,135 @@ fn mark_containers(campaigns: &mut [DropCampaign]) {
             .and_then(|t| t.earned.as_ref())
             .is_some_and(|e| e.distribution_type.as_deref() == Some("POOL"));
         d.obtains_container = earned_container || d.pool_rewards.iter().any(|r| drawn_elsewhere.contains(&r.id));
+    }
+
+    // Mirror the container supply check on watch tiers that open a sub-earned
+    // container (e.g. Great Ball 1 of 3): once every earned sub container has
+    // already been opened or is ready to open (`sub_earned <= watch_used`),
+    // extra watch repeats without an open window or held ball cannot advance
+    // by watching, so mark them non-collectible instead of offering Collect.
+    let tier_grants = |d: &TimeBasedDrop| -> u32 {
+        d.progress.as_ref().map_or(0, |p| {
+            let g = p.twitch_progress.as_ref().map_or(0, |t| t.days_done);
+            if g > 0 {
+                g
+            } else if p.is_claimed
+                || p.twitch_progress.as_ref().is_some_and(|t| t.ready_to_claim)
+            {
+                1
+            } else {
+                0
+            }
+        })
+    };
+    let mut watch_group_count: HashMap<String, usize> = HashMap::new();
+    for d in campaigns.iter().flat_map(|c| &c.time_based_drops) {
+        if !d.obtains_container && d.required_subs == 0 && d.required_minutes_watched > 0 {
+            for b in &d.benefit_edges {
+                if b.distribution_type.as_deref() == Some("POOL") {
+                    *watch_group_count.entry(b.id.clone()).or_insert(0) += 1;
+                }
+            }
+        }
+    }
+    let mut sub_earned: HashMap<String, u32> = HashMap::new();
+    let mut watch_used: HashMap<String, u32> = HashMap::new();
+    for d in campaigns.iter().flat_map(|c| &c.time_based_drops) {
+        let grants = tier_grants(d);
+        if d.obtains_container {
+            for b in &d.benefit_edges {
+                if b.distribution_type.as_deref() == Some("POOL") {
+                    *sub_earned.entry(b.id.clone()).or_insert(0) += grants;
+                }
+            }
+        } else if d.required_subs == 0 && d.required_minutes_watched > 0 {
+            let claimed_or_ready = d.progress.as_ref().is_some_and(|p| {
+                p.is_claimed || p.twitch_progress.as_ref().is_some_and(|t| t.ready_to_claim)
+            });
+            let days_done = d
+                .progress
+                .as_ref()
+                .and_then(|p| p.twitch_progress.as_ref())
+                .map_or(0, |t| t.days_done);
+            for b in &d.benefit_edges {
+                if b.distribution_type.as_deref() == Some("POOL") {
+                    let multi_group = watch_group_count.get(&b.id).copied().unwrap_or(0) > 1;
+                    let used = if multi_group && d.required_days > 1 {
+                        if claimed_or_ready || days_done >= d.required_days { 1 } else { 0 }
+                    } else {
+                        grants
+                    };
+                    *watch_used.entry(b.id.clone()).or_insert(0) += used;
+                }
+            }
+        }
+    }
+    for c in campaigns.iter_mut() {
+        // Within a campaign, Twitch opens only one container of a POOL at a
+        // time (e.g. Great Ball 3 Day 1 of 3 resting blocks Great Ball 1 & 2
+        // until Great Ball 3 finishes). Mark untouched siblings non-collectible
+        // so Drops Center and watch_drops match Autopilot.
+        let mut in_progress_pools: HashSet<String> = HashSet::new();
+        for d in &c.time_based_drops {
+            if d.required_subs > 0 || d.required_minutes_watched <= 0 {
+                continue;
+            }
+            let claimed = d.progress.as_ref().is_some_and(|p| p.is_claimed);
+            let ready = d
+                .progress
+                .as_ref()
+                .and_then(|p| p.twitch_progress.as_ref())
+                .is_some_and(|t| t.ready_to_claim);
+            let active_progress = !claimed
+                && !ready
+                && d.progress.as_ref().is_some_and(|p| {
+                    p.current_minutes_watched > 0
+                        || p.twitch_progress.as_ref().is_some_and(|t| {
+                            t.days_done > 0 || t.minutes_today > 0 || t.window_expires_at.is_some()
+                        })
+                });
+            if active_progress {
+                for b in &d.benefit_edges {
+                    if b.distribution_type.as_deref() == Some("POOL") {
+                        in_progress_pools.insert(b.id.clone());
+                    }
+                }
+            }
+        }
+        for d in &mut c.time_based_drops {
+            if d.required_subs > 0 || d.required_minutes_watched <= 0 {
+                continue;
+            }
+            let claimed = d.progress.as_ref().is_some_and(|p| p.is_claimed);
+            let ready = d
+                .progress
+                .as_ref()
+                .and_then(|p| p.twitch_progress.as_ref())
+                .is_some_and(|t| t.ready_to_claim);
+            let window_open = d
+                .progress
+                .as_ref()
+                .and_then(|p| p.twitch_progress.as_ref())
+                .is_some_and(|t| t.window_expires_at.is_some());
+            let untouched = d.progress.is_none();
+            let sibling_in_progress = untouched
+                && d.benefit_edges
+                    .iter()
+                    .any(|b| b.distribution_type.as_deref() == Some("POOL") && in_progress_pools.contains(&b.id));
+            let needs_more_subs = d
+                .benefit_edges
+                .iter()
+                .filter(|b| b.distribution_type.as_deref() == Some("POOL"))
+                .any(|b| {
+                    sub_earned.get(&b.id).is_some_and(|&earned| {
+                        let used = watch_used.get(&b.id).copied().unwrap_or(0);
+                        earned <= used
+                    })
+                });
+            if sibling_in_progress || (needs_more_subs && !d.holds_container && !window_open && !claimed && !ready) {
+                d.is_collectible = false;
+            }
+        }
     }
 }
 
@@ -609,10 +759,12 @@ pub fn build(
         }
         out.push(DropCampaign {
             id: id.to_string(),
-            name: name.to_string(),
+            name: crate::services::badge_window::decode_html_entities(name),
             game_id: group.game_id,
             game_name: group.game_name,
-            description: text(item, "summary").filter(|s| *s != name).unwrap_or_default().to_string(),
+            description: crate::services::badge_window::decode_html_entities(
+                text(item, "summary").filter(|s| *s != name).unwrap_or_default(),
+            ),
             image_url,
             start_at,
             end_at,
@@ -701,7 +853,13 @@ pub fn track_groups_from(list: &[Value], details: &Value, now: DateTime<Utc>) ->
 
 /// The track groups from the last fetch.
 pub fn track_groups() -> Vec<TrackGroup> {
-    TRACK_GROUPS.lock().map(|g| g.clone()).unwrap_or_default()
+    let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
+    TRACK_GROUPS
+        .lock()
+        .ok()
+        .filter(|g| g.0 == epoch)
+        .map(|g| g.1.clone())
+        .unwrap_or_default()
 }
 
 /// "Great Ball", "Great Ball", "Great Ball" become "Great Ball 1", "2", "3".
@@ -797,17 +955,18 @@ async fn post(client: &reqwest::Client, token: &str, device_id: &str, session_id
 /// campaign's tiers and the viewer's progress, in as few details requests as
 /// the alias cap allows (asked at once).
 pub async fn fetch(client: &reqwest::Client, token: &str, device_id: &str, session_id: &str) -> Result<Vec<DropCampaign>> {
-    if let Some((at, campaigns)) = CACHE.lock().ok().and_then(|c| c.clone()) {
-        if at.elapsed().as_secs() < CACHE_SECS {
-            return Ok(campaigns);
+    let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
+    if let Some((cached_epoch, at, campaigns)) = CACHE.lock().ok().and_then(|c| c.clone()) {
+        if cached_epoch == epoch && at.elapsed().as_secs() < CACHE_SECS {
+            return Ok(crate::services::drops_service::filter_still_active(campaigns, Utc::now()));
         }
     }
     let list = post(client, token, device_id, session_id, json!({ "query": LIST_QUERY })).await?;
     let Some(items) = list["data"]["rewardCampaignsAvailableToUser"].as_array().cloned() else {
         return Err(anyhow!("no list in the answer: {}", list["errors"]));
     };
-    let campaigns = if items.is_empty() {
-        Vec::new()
+    let (campaigns, parsed_groups) = if items.is_empty() {
+        (Vec::new(), Vec::new())
     } else {
         let requests = detail_chunks(items.len()).into_iter().map(|range| {
             let mut variables = serde_json::Map::new();
@@ -826,15 +985,24 @@ pub async fn fetch(client: &reqwest::Client, token: &str, device_id: &str, sessi
         let chunks = futures::future::try_join_all(requests).await?;
         let details = merge_details(&chunks);
         let now = Utc::now();
-        if let Ok(mut groups) = TRACK_GROUPS.lock() {
-            *groups = track_groups_from(&items, &details, now);
+        let groups = track_groups_from(&items, &details, now);
+        if crate::services::drops_auth_service::DropsAuthService::token_epoch() != epoch {
+            let mut temp_tracker = HashMap::new();
+            let built = build(&items, &details, &mut temp_tracker, now);
+            return Ok(built);
         }
         let mut tracker = TRACKER.lock().map_err(|_| anyhow!("tracker poisoned"))?;
-        build(&items, &details, &mut tracker, now)
+        (build(&items, &details, &mut tracker, now), groups)
     };
+    if crate::services::drops_auth_service::DropsAuthService::token_epoch() != epoch {
+        return Ok(campaigns);
+    }
+    if let Ok(mut groups) = TRACK_GROUPS.lock() {
+        *groups = (epoch, parsed_groups);
+    }
     debug!("[RewardDrops] {} campaigns from Twitch's second list", campaigns.len());
     if let Ok(mut c) = CACHE.lock() {
-        *c = Some((Instant::now(), campaigns.clone()));
+        *c = Some((epoch, Instant::now(), campaigns.clone()));
     }
     Ok(campaigns)
 }
@@ -842,6 +1010,13 @@ pub async fn fetch(client: &reqwest::Client, token: &str, device_id: &str, sessi
 /// Inventory rows for the campaigns the viewer has started, the same shape the
 /// standard inventory builds, so the Inventory tab and the phone list them.
 pub fn inventory_items(campaigns: &[DropCampaign]) -> Vec<crate::models::drops::InventoryItem> {
+    inventory_items_at(campaigns, Utc::now())
+}
+
+pub fn inventory_items_at(
+    campaigns: &[DropCampaign],
+    now: DateTime<Utc>,
+) -> Vec<crate::models::drops::InventoryItem> {
     campaigns
         .iter()
         .filter(|c| c.time_based_drops.iter().any(|d| d.progress.is_some()))
@@ -873,9 +1048,10 @@ pub fn inventory_items(campaigns: &[DropCampaign]) -> Vec<crate::models::drops::
                     _ => 0.0,
                 })
                 .sum();
+            let status = crate::services::drops_service::campaign_status(None, c.start_at, c.end_at, now);
             crate::models::drops::InventoryItem {
                 campaign: c.clone(),
-                status: crate::models::drops::CampaignStatus::Active,
+                status,
                 progress_percentage: if total > 0 { done / total as f32 * 100.0 } else { 0.0 },
                 total_drops: total,
                 claimed_drops: claimed,
@@ -887,20 +1063,22 @@ pub fn inventory_items(campaigns: &[DropCampaign]) -> Vec<crate::models::drops::
 
 /// The last fetched campaigns when fetched within `secs`.
 pub fn cached_within(secs: u64) -> Option<Vec<DropCampaign>> {
+    let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
     CACHE
         .lock()
         .ok()
         .and_then(|c| c.clone())
-        .filter(|(at, _)| at.elapsed().as_secs() < secs)
-        .map(|(_, v)| v)
+        .filter(|(e, at, _)| *e == epoch && at.elapsed().as_secs() < secs)
+        .map(|(_, _, v)| crate::services::drops_service::filter_still_active(v, Utc::now()))
 }
 
 /// The last fetched campaigns, at any age; empty before the first fetch.
 pub fn cached() -> Vec<DropCampaign> {
+    let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
     CACHE
         .lock()
         .ok()
-        .and_then(|c| c.as_ref().map(|(_, v)| v.clone()))
+        .and_then(|c| c.as_ref().filter(|(e, _, _)| *e == epoch).map(|(_, _, v)| v.clone()))
         .unwrap_or_default()
 }
 
@@ -1139,6 +1317,105 @@ mod tests {
                            "earnedReward": { "id": "great", "name": "Great Ball", "thumbnailURL": "https://art/great.png" } });
         let c = built(Value::Null, inv("g-sub2", ball));
         assert!(c[1].time_based_drops[0].obtains_container);
+    }
+
+    #[test]
+    fn repeatable_great_ball_with_one_sub_and_one_opened_is_not_collectible() {
+        let make = |sub_grants: u32, watch_grants: u32, held_ball: bool| {
+            let mut d = details(Value::Null, json!([]));
+            let mut watch = d["c1"]["rewardGroups"][0].clone();
+            watch["id"] = json!("g-great-watch");
+            watch["progressCriteria"] = json!({
+                "requirementType": "WATCH",
+                "requirements": { "minutesWatched": 20, "subs": null },
+                "repeatableConfig": { "repeatableTimes": 3 }
+            });
+            watch["self"] = json!({
+                "status": "IN_PROGRESS",
+                "currentMinutesWatched": 0,
+                "grantCount": watch_grants,
+                "currentWindow": null
+            });
+            d["c1"]["rewardGroups"][0]["self"] = json!({
+                "status": if sub_grants > 0 { "CLAIMED" } else { "IN_PROGRESS" },
+                "currentSubs": sub_grants,
+                "grantCount": sub_grants
+            });
+            d["c1"]["rewardGroups"].as_array_mut().unwrap().push(watch);
+            if held_ball {
+                d["currentUser"]["inventory"]["earnedDropRewards"]["edges"] = json!([
+                    { "node": { "status": "CLAIMED", "item": { "id": "great" } } }
+                ]);
+            }
+            let c = build(&list(), &d, &mut HashMap::new(), now());
+            c[1].time_based_drops
+                .iter()
+                .find(|t| t.id == "g-great-watch")
+                .unwrap()
+                .clone()
+        };
+
+        assert!(
+            !make(1, 1, false).is_collectible,
+            "1 sub earned + 1 Great Ball opened -> remaining repeats are not watch-collectible"
+        );
+        assert!(
+            make(2, 1, false).is_collectible,
+            "earning a 2nd sub unlocks Great Ball #2 as watch-collectible"
+        );
+        assert!(
+            make(0, 0, true).is_collectible,
+            "holding an unopened ball in earnedDropRewards keeps the watch tier collectible"
+        );
+    }
+
+    #[test]
+    fn in_progress_great_ball_defers_untouched_sibling_tiers() {
+        let mut d = details(Value::Null, json!([]));
+        let base_watch = |id: &str, name: &str, own: Value| {
+            let mut w = d["c1"]["rewardGroups"][0].clone();
+            w["id"] = json!(id);
+            w["name"] = json!(name);
+            w["progressCriteria"] = json!({
+                "requirementType": "WATCH",
+                "requirements": { "minutesWatched": 20, "subs": null },
+                "repeatableConfig": { "repeatableTimes": 3 }
+            });
+            w["self"] = own;
+            w
+        };
+        let gw1 = base_watch("gw1", "Great Ball 1", Value::Null);
+        let gw2 = base_watch("gw2", "Great Ball 2", Value::Null);
+        let gw3 = base_watch(
+            "gw3",
+            "Great Ball 3",
+            json!({
+                "status": "IN_PROGRESS",
+                "currentMinutesWatched": 20,
+                "grantCount": 1,
+                "currentWindow": { "expiresAt": "2026-09-26T08:00:00Z" }
+            }),
+        );
+        d["c1"]["rewardGroups"][0]["self"] = json!({
+            "status": "CLAIMABLE",
+            "currentSubs": 3,
+            "grantCount": 3
+        });
+        let arr = d["c1"]["rewardGroups"].as_array_mut().unwrap();
+        arr.push(gw1);
+        arr.push(gw2);
+        arr.push(gw3);
+        let c = build(&list(), &d, &mut HashMap::new(), now());
+        let drop = |id: &str| {
+            c[1].time_based_drops
+                .iter()
+                .find(|t| t.id == id)
+                .unwrap()
+                .clone()
+        };
+        assert!(!drop("gw1").is_collectible, "untouched sibling Great Ball 1 must defer while Great Ball 3 is in progress");
+        assert!(!drop("gw2").is_collectible, "untouched sibling Great Ball 2 must defer while Great Ball 3 is in progress");
+        assert!(drop("gw3").is_collectible, "active Great Ball 3 stays collectible");
     }
 
     #[test]
@@ -1567,6 +1844,23 @@ mod tests {
         assert_eq!(merged["c0"]["id"], "a");
         assert_eq!(merged["c2"]["id"], "c");
         assert_eq!(merged["currentUser"]["id"], "u1");
+    }
+
+    #[test]
+    fn decodes_html_entities_in_drop_and_benefit_names() {
+        let group = json!({
+            "id": "g1",
+            "name": "&#43;1 Renown Dec 26 &amp; Bonus",
+            "progressCriteria": { "requirementType": "WATCH_TIME", "requirements": { "minutesWatched": 30 } },
+            "rewards": [{
+                "id": "r1",
+                "name": "&#43;1 Renown Dec 26",
+                "thumbnailURL": "https://example.com/r1.png"
+            }]
+        });
+        let drop = group_drop("c1", &group, None, &Viewer::default(), &mut HashMap::new(), Utc::now());
+        assert_eq!(drop.name, "+1 Renown Dec 26 & Bonus");
+        assert_eq!(drop.benefit_edges[0].name, "+1 Renown Dec 26");
     }
 }
 

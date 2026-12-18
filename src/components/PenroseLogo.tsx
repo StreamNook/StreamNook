@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import streamnookLogo from '../assets/streamnook-logo-128.webp';
 import { Tooltip } from './ui/Tooltip';
+import { useT } from '../i18n';
 
 interface PenroseLogoProps {
   onClick: () => void;
 }
 
 const PenroseLogo = ({ onClick }: PenroseLogoProps) => {
+  const t = useT();
   const [isHovered, setIsHovered] = useState(false);
 
   return (
-    <Tooltip content="About StreamNook" side="bottom">
+    <Tooltip content={t('penrose-logo-about-tip')} side="bottom">
       <button
         onClick={onClick}
         onMouseEnter={() => setIsHovered(true)}

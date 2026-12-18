@@ -15,10 +15,12 @@ import { Toggle } from '../ui/Toggle';
 import { ResetArrow } from './_primitives';
 import { useSettingReset } from './settingReset';
 import streamnookLogo from '../../assets/streamnook-logo-128.webp';
+import { useT } from '../../i18n';
 
 const DiscordStatusEditor = lazy(() => import('./discord/DiscordStatusEditor'));
 
 const IntegrationsSettings = () => {
+  const t = useT();
   const settings = useAppStore((s) => s.settings);
   const { updateSettings } = useAppStore.getState();
   const resetFor = useSettingReset();
@@ -59,9 +61,9 @@ const IntegrationsSettings = () => {
         <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/10 text-accent">
           <Plug className="h-6 w-6" />
         </div>
-        <h2 className="text-[17px] font-semibold text-textPrimary">Integrations</h2>
+        <h2 className="text-[17px] font-semibold text-textPrimary">{t('integrations-settings-title')}</h2>
         <p className="mt-1.5 text-[13px] leading-relaxed text-textSecondary">
-          Connect StreamNook with the apps you already use.
+          {t('integrations-settings-subtitle')}
         </p>
       </div>
 
@@ -88,11 +90,11 @@ const IntegrationsSettings = () => {
             </div>
             <div className="min-w-0 flex-1">
               <div className="text-[14px] font-semibold text-textPrimary">
-                Discord Rich Presence
+                {t('integrations-settings-discord-title')}
                 {resetDiscord && <ResetArrow onReset={resetDiscord} />}
               </div>
               <p className="mt-0.5 text-[12px] leading-relaxed text-textSecondary">
-                Show what you're watching on your Discord profile.
+                {t('integrations-settings-discord-desc')}
               </p>
             </div>
             <div className="-mt-0.5 flex flex-shrink-0 items-center gap-1">
@@ -103,7 +105,7 @@ const IntegrationsSettings = () => {
                   className="flex flex-shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
                 >
                   <SlidersHorizontal size={14} />
-                  Customize
+                  {t('integrations-settings-customize')}
                 </button>
               )}
               <Toggle

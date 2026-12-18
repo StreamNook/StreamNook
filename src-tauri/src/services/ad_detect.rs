@@ -18,7 +18,7 @@
 /// `X-TV-TWITCH-AD` matches the ad metadata attrs; `Amazon` is the ad EXTINF
 /// title. `CUE-OUT` / `SCTE35` are intentionally absent — Twitch SSAI doesn't
 /// use them.
-const STRONG: &[&str] = &["stitched-ad", "X-TV-TWITCH-AD", "Amazon"];
+const STRONG: &[&str] = &["stitched-ad", "X-TV-TWITCH-AD", "twitch-ad-quartile", "Amazon"];
 
 /// Rolling ad-detection state for one stream. Cloneable/serializable so it can
 /// be snapshotted for the UI or a Tauri command.
@@ -41,6 +41,16 @@ pub fn scan(playlist: &str) -> (bool, Vec<String>) {
         if playlist.contains(n) {
             matched.push((*n).to_string());
         }
+    }
+    if matched.is_empty()
+        && playlist.lines().any(|l| {
+            l.trim()
+                .strip_prefix("#EXTINF:")
+                .and_then(|r| r.split_once(','))
+                .is_some_and(|(_, title)| title.contains('|'))
+        })
+    {
+        matched.push("ad-title".to_string());
     }
     (!matched.is_empty(), matched)
 }

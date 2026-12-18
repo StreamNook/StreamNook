@@ -10,6 +10,7 @@
 //! Playback always reports `PlaybackKind::LocalHls`. See `tiktok_relay` for why.
 
 use crate::models::provider_stream::{CategoryPage, ProviderStream, StreamPage};
+use crate::services::i18n;
 use crate::services::providers::key::make_key;
 use crate::services::providers::source::{
     PlaybackKind, PlaybackQuality, ResolvedPlayback, SignInRequired, SourceCaps, StreamSource,
@@ -19,6 +20,7 @@ use crate::utils::capped::put_fresh;
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use once_cell::sync::Lazy;
+use sn_i18n::FluentValue;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -217,7 +219,10 @@ async fn renditions_for(room_id: &str, handle: &str) -> Result<Vec<TikTokRenditi
                 return Err(SignInRequired {
                     provider: "tiktok",
                     channel: handle.to_string(),
-                    message: format!("@{}'s LIVE is 18+. Sign in to TikTok to watch it.", handle),
+                    message: i18n::t_args(
+                        "rs-tiktok-media-age-sign-in",
+                        &[("handle", FluentValue::from(handle))],
+                    ),
                 }
                 .into());
             };
@@ -229,8 +234,11 @@ async fn renditions_for(room_id: &str, handle: &str) -> Result<Vec<TikTokRenditi
                 Ok(info) => info,
                 Err(E::AgeRestricted(_)) => {
                     return Err(anyhow!(
-                        "@{}'s LIVE is 18+, and your TikTok account can't watch it",
-                        handle
+                        "{}",
+                        i18n::t_args(
+                            "rs-tiktok-media-age-cannot-watch",
+                            &[("handle", FluentValue::from(handle))],
+                        )
                     ))
                 }
                 Err(e) => return Err(anyhow!("{}", friendly(&e, handle))),
@@ -253,13 +261,23 @@ async fn renditions_for(room_id: &str, handle: &str) -> Result<Vec<TikTokRenditi
 fn friendly(e: &tiktok_live::errors::TikTokLiveError, handle: &str) -> String {
     use tiktok_live::errors::TikTokLiveError as E;
     match e {
-        E::UserNotFound(_) | E::ProfileNotFound(_) => format!("@{} was not found on TikTok", handle),
-        E::ProfilePrivate(_) => format!("@{}'s profile is private", handle),
-        E::AgeRestricted(_) => "This TikTok LIVE is 18+".to_string(),
-        E::HostNotOnline(_) | E::RoomIdMissing => {
-            format!("@{} isn't live right now", handle)
-        }
-        other => format!("TikTok did not answer: {}", other),
+        E::UserNotFound(_) | E::ProfileNotFound(_) => i18n::t_args(
+            "rs-tiktok-media-not-found",
+            &[("handle", FluentValue::from(handle))],
+        ),
+        E::ProfilePrivate(_) => i18n::t_args(
+            "rs-tiktok-media-private",
+            &[("handle", FluentValue::from(handle))],
+        ),
+        E::AgeRestricted(_) => i18n::t("rs-tiktok-media-age-18-plus"),
+        E::HostNotOnline(_) | E::RoomIdMissing => i18n::t_args(
+            "rs-tiktok-not-live",
+            &[("handle", FluentValue::from(handle))],
+        ),
+        other => i18n::t_args(
+            "rs-tiktok-media-no-answer",
+            &[("error", FluentValue::from(other.to_string()))],
+        ),
     }
 }
 
@@ -556,9 +574,15 @@ impl StreamSource for TikTokSource {
         quality: &str,
     ) -> Result<ResolvedPlayback> {
         let handle = clean_handle(channel);
-        let room = room_id_for(&handle)
-            .await?
-            .ok_or_else(|| anyhow!("@{} isn't live right now", handle))?;
+        let room = room_id_for(&handle).await?.ok_or_else(|| {
+            anyhow!(
+                "{}",
+                i18n::t_args(
+                    "rs-tiktok-not-live",
+                    &[("handle", FluentValue::from(handle.as_str()))],
+                )
+            )
+        })?;
         let renditions = renditions_for(&room, &handle).await?;
 
         let menu: Vec<PlaybackQuality> = renditions.iter().map(quality_of).collect();
@@ -570,8 +594,11 @@ impl StreamSource for TikTokSource {
         let order = delivery_order(chosen);
         if order.is_empty() {
             return Err(anyhow!(
-                "@{} is streaming in a format StreamNook can't play",
-                handle
+                "{}",
+                i18n::t_args(
+                    "rs-tiktok-media-unsupported-format",
+                    &[("handle", FluentValue::from(handle.as_str()))],
+                )
             ));
         }
         // Each start fails fast and says why (an FLV pull that never names its
@@ -612,7 +639,15 @@ impl StreamSource for TikTokSource {
         // Nothing here played, so nothing cached for this room is trusted
         // again: a retry asks TikTok afresh rather than replaying the same URLs.
         invalidate(&handle);
-        Err(last_err.unwrap_or_else(|| anyhow!("@{} could not be started", handle)))
+        Err(last_err.unwrap_or_else(|| {
+            anyhow!(
+                "{}",
+                i18n::t_args(
+                    "rs-tiktok-media-start-failed",
+                    &[("handle", FluentValue::from(handle.as_str()))],
+                )
+            )
+        }))
     }
 
     /// Session free, unlike the trait default.
@@ -623,9 +658,15 @@ impl StreamSource for TikTokSource {
     /// was enumerated. The ladder comes from the room metadata alone.
     async fn qualities(&self, channel: &str) -> Result<Vec<PlaybackQuality>> {
         let handle = clean_handle(channel);
-        let room = room_id_for(&handle)
-            .await?
-            .ok_or_else(|| anyhow!("@{} isn't live right now", handle))?;
+        let room = room_id_for(&handle).await?.ok_or_else(|| {
+            anyhow!(
+                "{}",
+                i18n::t_args(
+                    "rs-tiktok-not-live",
+                    &[("handle", FluentValue::from(handle.as_str()))],
+                )
+            )
+        })?;
         Ok(renditions_for(&room, &handle)
             .await?
             .iter()

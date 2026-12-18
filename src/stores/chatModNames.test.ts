@@ -297,3 +297,85 @@ describe('replaceSystemMessage', () => {
     expect(replaceSystemMessage(ROOM, 'missing', 'x')).toBe(false);
   });
 });
+
+describe('applyClearedContextsToRows (SN-878)', () => {
+  it('marks deferred/backfilled rows older than clearedAtMs and skips rows newer than clearedAtMs', async () => {
+    const { applyClearedContextsToRows, pruneDeletedMarks } = await import('./chatConnectionStore');
+    const clearedAt = 1_700_000_050_000;
+    const before = new Map([
+      [
+        '7',
+        {
+          context: { type: 'timeout' as const, duration: 600, username: 'gus' },
+          affectedMessageIds: new Set(['m-live']),
+          clearedAtMs: clearedAt,
+        },
+      ],
+    ]);
+    const rows = [
+      { id: 'm-old', user_id: '7', timestamp: String(clearedAt - 5000) },
+      { id: 'm-new', user_id: '7', timestamp: String(clearedAt + 5000) },
+      { id: 'm-other', user_id: '9', timestamp: String(clearedAt - 1000) },
+    ];
+    const after = applyClearedContextsToRows(before, rows);
+    expect(after).not.toBe(before);
+    expect([...after.get('7')!.affectedMessageIds].sort()).toEqual(['m-live', 'm-old']);
+
+    const marks = new Set(Array.from({ length: 850 }, (_, i) => `d-${i}`));
+    const kept = pruneDeletedMarks(marks, [], 800);
+    expect(kept.size).toBe(800);
+    expect(kept.has('d-849')).toBe(true);
+    expect(kept.has('d-49')).toBe(false);
+  });
+});
+
+describe('ban, timeout, and clear notices in chat (SN-770)', () => {
+  it('recovers the chatter display name from chat history when CLEARCHAT carries only a user id', async () => {
+    await openRoom();
+    const s = await slice();
+    s.messages.push({
+      id: 'm-prev',
+      user_id: '99',
+      username: 'spambot99',
+      display_name: 'SpamBot99',
+      content: 'free coins',
+      segments: [{ type: 'text', content: 'free coins' }],
+    } as never);
+
+    socket().frame(
+      JSON.stringify({ type: 'CLEARCHAT', channel: ROOM, target_user_id: '99', ban_duration: 120 }),
+    );
+
+    const rows = await systemRows();
+    expect(rows.map((r) => r.content)).toEqual(['SpamBot99 was timed out for 2m.']);
+    expect(isModActionRow(rows[0])).toBe(true);
+    expect((await slice()).clearedUserContexts.get('99')!.context.username).toBe('SpamBot99');
+  });
+
+  it('writes ban, YouTube removal, full-clear, and deletion notices tagged as mod actions', async () => {
+    await openRoom();
+    socket().frame(JSON.stringify({ type: 'CLEARCHAT', channel: ROOM, target_user_id: '11', target_user: 'troll' }));
+    socket().frame(
+      JSON.stringify({ type: 'CLEARCHAT', channel: ROOM, provider: 'youtube', target_user_id: '12', target_user: 'ytuser' }),
+    );
+    socket().frame(JSON.stringify({ type: 'CLEARCHAT', channel: ROOM }));
+    socket().frame(
+      JSON.stringify({ type: 'CLEARMSG', channel: ROOM, target_msg_id: 'm-2', login: 'gus', reason: 'links' }),
+    );
+
+    const rows = await systemRows();
+    expect(rows.map((r) => r.content)).toEqual([
+      'troll was banned.',
+      "ytuser's messages were removed.",
+      'Chat was cleared by a moderator.',
+      "gus's message was deleted (links).",
+    ]);
+    expect(rows.every((r) => isModActionRow(r))).toBe(true);
+  });
+
+  it('falls back to a neutral unnamed user when neither CLEARCHAT nor history has a name', async () => {
+    await openRoom();
+    socket().frame(JSON.stringify({ type: 'CLEARCHAT', channel: ROOM, target_user_id: '404' }));
+    expect((await systemRows()).map((r) => r.content)).toEqual(['A user was banned.']);
+  });
+});

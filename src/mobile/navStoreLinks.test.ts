@@ -173,6 +173,7 @@ describe('every link closes the Tag screen (SN-298)', () => {
     ['a category link', () => nav().openCategoryLink('509658')],
     ['a watch link', () => nav().closeLinkSheet()],
     ['a drop campaign jump', () => nav().openDropCampaign('c1')],
+    ['a rewards segment jump', () => nav().openRewardsSegment('emotes', 'SoTSkull')],
   ])('%s', (_name, follow) => {
     useMobileNavStore.setState({ browseTags: ['English'] });
     follow();
@@ -201,5 +202,25 @@ describe('fillBrowseCategory', () => {
     useMobileNavStore.setState({ browseCategory: null });
     nav().fillBrowseCategory('509658', found);
     expect(nav().browseCategory).toBeNull();
+  });
+});
+
+describe('openRewardsSegment', () => {
+  it('shrinks the watch player, closes layers, lands on Rewards, and records the segment and query', () => {
+    useMobileNavStore.setState({
+      playerMode: 'full',
+      activeTab: 'following',
+      browseCategory: { id: '1', name: 'Alpha', box_art_url: '' },
+      settingsView: 'Notifications',
+    });
+    nav().openRewardsSegment('emotes', 'SoTSkull');
+    expect(nav().playerMode).toBe('mini');
+    expect(nav().activeTab).toBe('rewards');
+    expect(nav().browseCategory).toBeNull();
+    expect(nav().settingsView).toBeNull();
+    expect(nav().rewardsSegmentAsk).toMatchObject({ segment: 'emotes', query: 'SoTSkull' });
+    const seq = nav().rewardsSegmentAsk!.seq;
+    nav().clearRewardsSegmentAsk(seq);
+    expect(nav().rewardsSegmentAsk).toBeNull();
   });
 });

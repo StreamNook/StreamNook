@@ -7,6 +7,7 @@
 // line and runs every write (services/stream_manager.rs); nothing here is
 // shared between windows or stored.
 import { useSyncExternalStore } from 'react';
+import { t as translate } from '../../i18n';
 import type {
   InfoField,
   ManagerAction,
@@ -181,8 +182,6 @@ export interface RunOptions {
   forget?: boolean;
 }
 
-const ERR_NO_ANSWER = 'Twitch did not answer.';
-
 /**
  * Runs one write on `key`. Refused (false) while that key is working, so a
  * second press never sends twice. The answer's line stays on the key: `done`
@@ -203,12 +202,12 @@ export async function runTool(key: string, run: () => Promise<RunAnswer>, opts: 
   try {
     answer = await run();
   } catch (e) {
-    answer = { ok: false, message: typeof e === 'string' && e ? e : ERR_NO_ANSWER };
+    answer = { ok: false, message: typeof e === 'string' && e ? e : translate('manager-store-no-answer') };
   }
   const now = getTool(key);
   if (now.gen !== gen) return answer.ok;
   if (!answer.ok) {
-    write(key, { ...now, phase: 'failed', line: answer.message || ERR_NO_ANSWER, sent: undefined });
+    write(key, { ...now, phase: 'failed', line: answer.message || translate('manager-store-no-answer'), sent: undefined });
     return false;
   }
   const unchanged = now.draft === now.sent;

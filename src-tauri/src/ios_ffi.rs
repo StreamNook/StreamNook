@@ -345,5 +345,5 @@ pub(crate) fn share_file(path: &std::path::Path, mime: &str, name: &str) {
 /// The error a feature the iPhone app does not offer yet answers with.
 pub(crate) fn not_wired(what: &str) -> String {
     warn!("[iOS] {what} is not wired to the iPhone app yet");
-    format!("{what} is not available on iPhone yet")
+    crate::services::i18n::t_args("rs-ios-ffi-not-wired", &[("what", sn_i18n::FluentValue::from(what))])
 }

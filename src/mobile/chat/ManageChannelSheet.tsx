@@ -14,6 +14,7 @@ import { GroupCard, MenuRow } from '../../components/chat/managerKit';
 import { liveFromView, liveHeld, useManagerStore, type ChatModeKind } from '../../components/chat/managerStore';
 import { targetOf, useManagerInterest, type ManagerSection, type StreamManagerHandle } from '../../services/streamManager';
 import { BlockedTermsPage } from './BlockedTermsPage';
+import { useT } from '../../i18n';
 
 export type ManageSheetPage = 'home' | 'poll' | 'prediction' | 'blocked' | ManagerPanelKind;
 type Page = ManageSheetPage;
@@ -30,6 +31,7 @@ interface Props {
 }
 
 export const ManageChannelSheet: React.FC<Props> = ({ open, onClose, channelId, channelLogin, manager, initialPage = 'home' }) => {
+  const t = useT();
   const { view, queue, setQueue, error, refresh } = manager;
   const storeVersion = useManagerStore();
   const [page, setPage] = useState<Page>(initialPage);
@@ -53,13 +55,13 @@ export const ManageChannelSheet: React.FC<Props> = ({ open, onClose, channelId, 
 
   const title =
     page === 'home'
-      ? 'Manage channel'
+      ? t('m-manage-channel-sheet-title')
       : page === 'poll'
-        ? 'Start a poll'
+        ? t('m-manage-channel-sheet-poll')
         : page === 'prediction'
-          ? 'Start a prediction'
+          ? t('m-manage-channel-sheet-prediction')
           : page === 'blocked'
-            ? 'Blocked terms'
+            ? t('m-manage-channel-sheet-blocked')
             : TITLES[page].title;
 
   // Blocked terms are a moderator's tool; editors alone cannot read them.
@@ -82,7 +84,7 @@ export const ManageChannelSheet: React.FC<Props> = ({ open, onClose, channelId, 
               className="sn-touch absolute left-1 flex items-center gap-0.5 px-2 text-[15px] text-accent active:opacity-70"
             >
               <CaretLeft size={18} weight="bold" />
-              Back
+              {t('common-back')}
             </button>
           )}
           <span className="flex flex-col items-center">
@@ -95,12 +97,12 @@ export const ManageChannelSheet: React.FC<Props> = ({ open, onClose, channelId, 
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-4 sn-manage-touch">
-          {!view && <p className="px-1 py-6 text-center text-[14px] text-textMuted">{error ?? 'Loading…'}</p>}
+          {!view && <p className="px-1 py-6 text-center text-[14px] text-textMuted">{error ?? t('common-loading')}</p>}
 
           {view && page === 'home' && (
             <div className="flex flex-col gap-4 pt-1">
               {streamRows.length > 0 && (
-                <GroupCard title="Stream" layout="sheet">
+                <GroupCard title={t('m-manage-channel-sheet-stream')} layout="sheet">
                   {streamRows.map((s) =>
                     (s.id === 'poll' && (view.poll || liveHeld(storeVersion, view.channel_id, 'poll'))) ||
                     (s.id === 'prediction' && (view.prediction || liveHeld(storeVersion, view.channel_id, 'prediction'))) ? (
@@ -129,11 +131,11 @@ export const ManageChannelSheet: React.FC<Props> = ({ open, onClose, channelId, 
               )}
 
               {(view.sections.some((s) => s.id === 'announce') || moderates) && (
-                <GroupCard title="Moderation" layout="sheet">
+                <GroupCard title={t('m-manage-channel-sheet-moderation')} layout="sheet">
                   {view.sections.some((s) => s.id === 'announce') && (
-                    <MenuRow layout="sheet" label="Announce" onClick={() => setPage('announce')} />
+                    <MenuRow layout="sheet" label={t('m-manage-channel-sheet-announce')} onClick={() => setPage('announce')} />
                   )}
-                  {moderates && <MenuRow layout="sheet" label="Blocked terms" onClick={() => setPage('blocked')} />}
+                  {moderates && <MenuRow layout="sheet" label={t('m-manage-channel-sheet-blocked')} onClick={() => setPage('blocked')} />}
                 </GroupCard>
               )}
 

@@ -123,4 +123,29 @@ describe('latency governor, latency-targeting hysteresis', () => {
     expect(video.playbackRate).toBe(0.97);
     stop();
   });
+
+  it('holds 1.0x while isPausedByUser is true after a deliberate rewind (SN-910)', () => {
+    const video = fakeVideo(6);
+    let pausedByUser = false;
+    const stop = startLatencyGovernor(fakeHls, video, {
+      latencyTarget: () => 3,
+      getLatency: () => 12,
+      band: 0.75,
+      gain: 0.12,
+      ceiling: 1.05,
+      tickMs: 100,
+      isPausedByUser: () => pausedByUser,
+    });
+    vi.advanceTimersByTime(100);
+    expect(video.playbackRate).toBeGreaterThan(1.0);
+
+    pausedByUser = true;
+    vi.advanceTimersByTime(100);
+    expect(video.playbackRate).toBe(1.0);
+
+    pausedByUser = false;
+    vi.advanceTimersByTime(100);
+    expect(video.playbackRate).toBeGreaterThan(1.0);
+    stop();
+  });
 });

@@ -88,6 +88,10 @@ export const overVideoVars = (): Record<string, string> => {
     '--color-highlight-yellow': p.highlight.yellow,
     '--color-highlight-orange': p.highlight.orange,
     '--color-highlight-red': p.highlight.red,
+    '--legendary-uncommon': 'var(--legendary-uncommon-dark)',
+    '--legendary-rare': 'var(--legendary-rare-dark)',
+    '--legendary-epic': 'var(--legendary-epic-dark)',
+    '--legendary-divine': 'var(--legendary-divine-dark)',
   };
 };
 

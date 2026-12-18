@@ -61,7 +61,9 @@ fn split_word(word: &str, plain: &mut String, out: &mut Vec<Piece>) {
     while i < chars.len() {
         if chars[i] == '@' {
             let mut j = i + 1;
-            while j < chars.len() && j - i <= MAX_NAME && (chars[j].is_ascii_alphanumeric() || chars[j] == '_') {
+            // Accept Unicode alphanumeric characters too so localized CJK/non-Latin
+            // Twitch display names (e.g. `@もちパンダ`) parse as clickable mentions (SN-739).
+            while j < chars.len() && j - i <= MAX_NAME && (chars[j].is_alphanumeric() || chars[j] == '_') {
                 j += 1;
             }
             let len = j - i - 1;
@@ -419,5 +421,21 @@ mod tests {
         let MessageSegment::Link { label, url, .. } = link_segment("https://www.example.com/") else { panic!() };
         assert_eq!(label, "example.com");
         assert_eq!(url, "https://www.example.com/");
+    }
+
+    #[test]
+    fn non_latin_display_name_mentions_parse() {
+        let mut segs = vec![t("hi @もちパンダ, welcome @한글!")];
+        apply(&mut segs, false);
+        assert_eq!(
+            kinds(&segs),
+            vec![
+                "t:hi ",
+                "m:@もちパンダ>もちパンダ",
+                "t:, welcome ",
+                "m:@한글>한글",
+                "t:!",
+            ]
+        );
     }
 }

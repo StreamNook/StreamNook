@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { motion } from 'framer-motion';
 import {
@@ -48,7 +48,8 @@ import { useFlat, useLowPower } from '../../utils/lowPower';
 import { WatchSection } from '../profile/watch/WatchSection';
 import { useWatchSection } from '../profile/watch/useWatchSection';
 import '../profile/watch/WatchSection.css';
-import { formatWhen } from '../../utils/formatWhen';
+import { useT, type TranslateFn } from '../../i18n';
+import { useFormat, type AppFormatter } from '../../i18n/format';
 
 interface ProfileOverviewProps {
   userId: string;
@@ -80,6 +81,13 @@ const ICON_COLOR = {
   slate: '#aebfca',
 };
 
+
+const ACCOUNT_TYPE_KEYS = {
+  staff: 'profile-overview-account-staff',
+  partner: 'profile-overview-account-partner',
+  affiliate: 'profile-overview-account-affiliate',
+  viewer: 'profile-overview-account-viewer',
+} as const;
 
 const containerV = {
   hidden: {},
@@ -133,8 +141,9 @@ const StatTile = ({
   color?: string;
   tooltip?: string;
 }) => {
+  const fmt = useFormat();
   const animated = useCountUp(count ?? 0);
-  const display = value !== undefined ? value : animated.toLocaleString();
+  const display = value !== undefined ? value : fmt.number(animated);
   const accentRgb = useContext(ProfileAccentContext);
   const compact = useContext(ProfileCompactContext);
   // A count too wide for its tile switches to its short form ("123.5M")
@@ -234,7 +243,7 @@ const AccoladeMedallion = ({ a }: { a: WallItem }) => {
 
 // "2 yrs, 4 mos" age, a numeric year count (for milestones), the exact join
 // date, and a days-until-next-cake-day caption.
-const describeAccountAge = (createdAt: string | null) => {
+const describeAccountAge = (createdAt: string | null, t: TranslateFn, fmt: AppFormatter) => {
   if (!createdAt) return null;
   const created = new Date(createdAt);
   if (Number.isNaN(created.getTime())) return null;
@@ -254,12 +263,12 @@ const describeAccountAge = (createdAt: string | null) => {
   }
   const daysToCakeDay = Math.ceil((next.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
 
-  const ageLabel =
-    years > 0
-      ? `${years} yr${years === 1 ? '' : 's'}${months > 0 ? `, ${months} mo${months === 1 ? '' : 's'}` : ''}`
-      : `${months} mo${months === 1 ? '' : 's'}`;
+  const ageParts: string[] = [];
+  if (years > 0) ageParts.push(t('profile-overview-age-years', { years }));
+  if (months > 0 || years <= 0) ageParts.push(t('profile-overview-age-months', { months }));
+  const ageLabel = fmt.list(ageParts, 'unit');
 
-  const exact = formatWhen(created, 'en-US', {
+  const exact = fmt.date(created, {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
@@ -267,16 +276,13 @@ const describeAccountAge = (createdAt: string | null) => {
 
   const caption =
     daysToCakeDay <= 0
-      ? 'Cake day is today. Make a wish.'
+      ? t('profile-overview-cake-today')
       : daysToCakeDay === 1
-        ? 'Cake day tomorrow'
-        : `Cake day in ${daysToCakeDay} days`;
+        ? t('profile-overview-cake-tomorrow')
+        : t('profile-overview-cake-in-days', { days: daysToCakeDay });
 
   return { ageLabel, years, caption, exact };
 };
-
-const possessive = (name: string): string =>
-  /s$/i.test(name) ? `${name}'` : `${name}'s`;
 
 interface OverviewCacheEntry {
   stats: UserStats | null;
@@ -329,6 +335,8 @@ const ProfileOverview = ({
   hiddenSections = [],
   displayName,
 }: ProfileOverviewProps) => {
+  const t = useT();
+  const fmt = useFormat();
   const cacheKey = `${userId}:${isOwnProfile ? 'own' : 'pub'}`;
   const seeded = overviewCache.get(cacheKey);
   const [stats, setStats] = useState<UserStats | null>(() => seeded?.stats ?? null);
@@ -357,16 +365,16 @@ const ProfileOverview = ({
   // profile is open; reopening starts fresh.
   const lastRoast = useRef<string | null>(null);
   const rerollRoast = () => {
-    const picked = pickHoursRoast(hours, Math.random, lastRoast.current);
+    const picked = pickHoursRoast(hours, t, fmt, Math.random, lastRoast.current);
     lastRoast.current = picked.text;
     setRoast(picked);
   };
   useEffect(() => {
     if (!stats) return;
-    const picked = pickHoursRoast((stats.hours_watched ?? 0) + Number(stats.recap_hours ?? 0), Math.random, lastRoast.current);
+    const picked = pickHoursRoast((stats.hours_watched ?? 0) + Number(stats.recap_hours ?? 0), t, fmt, Math.random, lastRoast.current);
     lastRoast.current = picked.text;
     setRoast(picked);
-  }, [stats]);
+  }, [stats, t, fmt]);
 
   const [prevCacheKey, setPrevCacheKey] = useState(cacheKey);
   if (prevCacheKey !== cacheKey) {
@@ -476,18 +484,18 @@ const ProfileOverview = ({
     return () => { alive = false; };
   }, [cacheKey, userId, login, isOwnProfile]);
 
-  const age = useMemo(() => describeAccountAge(createdAt), [createdAt]);
+  const age = describeAccountAge(createdAt, t, fmt);
   const tier = streamNookUserNumber !== null ? getTier(streamNookUserNumber) : null;
 
   // Account type: trust IVR roles (reliable) over the often-empty
   // broadcaster_type on the user object.
   const accountType = roles?.isStaff
-    ? 'Twitch Staff'
+    ? 'staff'
     : roles?.isPartner || broadcasterType === 'partner'
-      ? 'Partner'
+      ? 'partner'
       : roles?.isAffiliate || broadcasterType === 'affiliate'
-        ? 'Affiliate'
-        : 'Viewer';
+        ? 'affiliate'
+        : 'viewer';
 
   const cosmeticsTotal = seventvPaintCount + seventvBadgeCount + ownedCosmeticsCount;
   const messages = (stats?.messages_sent ?? 0) + Number(stats?.recap_messages ?? 0);
@@ -518,7 +526,7 @@ const ProfileOverview = ({
         member_number: streamNookUserNumber,
         saved: [...earnedAccolades],
         hidden: hiddenSections,
-      });
+      }, fmt);
   const sortedAccolades = wall?.items ?? [];
   const earnedMedallions = sortedAccolades.filter((a) => a.earned);
   const lockedCount = wall ? wall.total - wall.earned : 0;
@@ -541,19 +549,20 @@ const ProfileOverview = ({
   const twitchShown = !(statHidden('twitch_age') && statHidden('followers') && statHidden('account_type'));
   const lifetimeShown =
     isOwnProfile ||
-    !(
-      statHidden('messages') &&
-      statHidden('streams') &&
-      statHidden('cosmetics') &&
-      statHidden('favorite_channel') &&
-      statHidden('subs_gifted') &&
-      statHidden('member_rank')
-    );
+    !statHidden('messages') ||
+    !statHidden('streams') ||
+    !statHidden('cosmetics') ||
+    (subsGifted > 0 && !statHidden('subs_gifted')) ||
+    (Boolean(favoriteChannel) && !statHidden('favorite_channel') && !hasWatchChannels) ||
+    Boolean(topPointsChannel) ||
+    (streamNookUserNumber !== null && !statHidden('member_rank'));
   const sectionStyle = accentRgb ? { borderColor: `rgba(${accentRgb}, 0.3)` } : undefined;
   const cardCls = compact ? 'chrome-glaze sn-watch-card !p-3.5' : 'chrome-glaze sn-watch-card';
   const gridGap = compact ? 'gap-2' : 'gap-2.5';
   const headMb = compact ? 'mb-3' : 'mb-3.5';
-  const twitchLabel = isOwnProfile ? 'Your Twitch' : `${possessive(displayName ?? login)} Twitch`;
+  const twitchLabel = isOwnProfile
+    ? t('profile-overview-your-twitch')
+    : t('profile-overview-their-twitch', { name: displayName ?? login });
   // In the compact overlay, show only earned accolades by default (it's a public
   // showcase) with an expander for the locked ones, so the wall doesn't dominate.
   const accoladesShown = compact && !showAllAccolades ? earnedMedallions : sortedAccolades;
@@ -593,14 +602,14 @@ const ProfileOverview = ({
       <div className={`flex items-center gap-2 ${compact ? 'mb-2' : 'mb-2.5'}`}>
         <Clock size={15} strokeWidth={2.3} style={{ color: 'var(--color-highlight-yellow, #eab308)' }} />
         <span className="text-[15px] font-semibold text-textPrimary leading-tight">
-          Hours watched
+          {t('profile-overview-hours-watched')}
         </span>
       </div>
       <div className="flex items-baseline gap-2">
         <span className={`font-extrabold tracking-[-0.03em] tabular-nums text-textPrimary leading-none ${compact ? 'text-4xl' : 'text-[44px]'}`}>
-          {animatedHours.toLocaleString()}
+          {fmt.number(animatedHours)}
         </span>
-        <span className="text-sm font-semibold text-textMuted">hrs</span>
+        <span className="text-sm font-semibold text-textMuted">{t('profile-overview-hours-unit')}</span>
       </div>
       {roast && !statHidden('roast_line') && (
         <div className={`flex items-start justify-between gap-3 ${compact ? 'mt-2' : 'mt-3'}`}>
@@ -609,7 +618,7 @@ const ProfileOverview = ({
           </p>
           {!compact && (
             <span className="mt-0.5 inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.08em] text-textMuted opacity-0 transition-opacity group-hover:opacity-100">
-              <Dices size={12} /> tap for another
+              <Dices size={12} /> {t('profile-overview-tap-for-another')}
             </span>
           )}
         </div>
@@ -628,7 +637,7 @@ const ProfileOverview = ({
             {twitchLabel}
           </h4>
           <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-textMuted">
-            {isOwnProfile && !compact ? 'account & recap' : 'twitch account'}
+            {isOwnProfile && !compact ? t('profile-overview-account-recap') : t('profile-overview-twitch-account')}
           </span>
         </div>
       </div>
@@ -639,16 +648,16 @@ const ProfileOverview = ({
         className={`grid grid-cols-2 ${gridGap} ${compact ? '' : 'sm:grid-cols-3'}`}
       >
         {statHidden('twitch_age') ? null : age ? (
-          <StatTile icon={Cake} label="Twitch age" value={age.ageLabel} caption={age.caption} color={ICON_COLOR.rose} tooltip={`Joined ${age.exact}`} />
+          <StatTile icon={Cake} label={t('profile-overview-twitch-age')} value={age.ageLabel} caption={age.caption} color={ICON_COLOR.rose} tooltip={t('profile-overview-joined', { date: age.exact })} />
         ) : (
-          <StatTile icon={Cake} label="Twitch age" value="Unknown" color={ICON_COLOR.rose} />
+          <StatTile icon={Cake} label={t('profile-overview-twitch-age')} value={t('profile-overview-unknown')} color={ICON_COLOR.rose} />
         )}
         {!statHidden('followers') && (
           <StatTile
             icon={Users}
-            label="Followers"
+            label={t('profile-overview-followers')}
             count={followers ?? undefined}
-            value={followers === null ? 'Unknown' : undefined}
+            value={followers === null ? t('profile-overview-unknown') : undefined}
             color={ICON_COLOR.sky}
           />
         )}
@@ -656,16 +665,16 @@ const ProfileOverview = ({
         <div className={compact ? 'col-span-2' : undefined}>
           <StatTile
             glyph={
-              accountType === 'Partner' || accountType === 'Twitch Staff' ? (
+              accountType === 'partner' || accountType === 'staff' ? (
                 <TwitchVerifiedMark size={16} className="text-[#9146FF]" />
-              ) : accountType === 'Affiliate' ? (
+              ) : accountType === 'affiliate' ? (
                 <TwitchGlyph size={15} className="text-[#9146FF]" />
               ) : (
                 <Award size={16} strokeWidth={2.25} style={{ color: ICON_COLOR.violet }} />
               )
             }
-            label="Account type"
-            value={accountType}
+            label={t('profile-overview-account-type')}
+            value={t(ACCOUNT_TYPE_KEYS[accountType])}
           />
         </div>
         )}
@@ -682,10 +691,10 @@ const ProfileOverview = ({
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h4 className="text-[15px] font-semibold leading-tight text-textPrimary">
-            Lifetime in StreamNook
+            {t('profile-overview-lifetime')}
           </h4>
           <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-textMuted">
-            all-time activity
+            {t('profile-overview-all-time-activity')}
           </span>
         </div>
       </div>
@@ -698,68 +707,72 @@ const ProfileOverview = ({
         {isOwnProfile && (
           <StatTile
             icon={Coins}
-            label="Channel points"
+            label={t('profile-overview-channel-points')}
             count={pointsHeld === null && recapPoints === 0 ? undefined : (pointsHeld ?? 0) + recapPoints}
-            value={pointsHeld === null && recapPoints === 0 ? 'Unknown' : undefined}
-            caption={pointsChannels > 0 ? `across ${pointsChannels} channels` : 'watch a stream to start tracking'}
+            value={pointsHeld === null && recapPoints === 0 ? t('profile-overview-unknown') : undefined}
+            caption={pointsChannels > 0 ? t('profile-overview-across-channels', { count: pointsChannels }) : t('profile-overview-start-tracking')}
             color={ICON_COLOR.amber}
           />
         )}
         {!statHidden('messages') && (
           <StatTile
             icon={MessageSquare}
-            label="Messages sent"
+            label={t('profile-overview-messages-sent')}
             count={messages}
-            caption="into the void"
+            caption={t('profile-overview-into-the-void')}
             color={ICON_COLOR.green}
           />
         )}
-        {!statHidden('streams') && <StatTile icon={Tv} label="Streams watched" count={streams} color={ICON_COLOR.sky} />}
+        {!statHidden('streams') && <StatTile icon={Tv} label={t('profile-overview-streams-watched')} count={streams} color={ICON_COLOR.sky} />}
         {subsGifted > 0 && !statHidden('subs_gifted') && (
-          <StatTile icon={HandHeart} label="Subs gifted" count={subsGifted} color={ICON_COLOR.violet} />
+          <StatTile icon={HandHeart} label={t('profile-overview-subs-gifted')} count={subsGifted} color={ICON_COLOR.violet} />
         )}
         {isOwnProfile && (
           <StatTile
             icon={Gift}
-            label="Drops claimed"
+            label={t('profile-overview-drops-claimed')}
             count={dropsClaimed ?? undefined}
-            value={dropsClaimed === null ? 'Unknown' : undefined}
+            value={dropsClaimed === null ? t('profile-overview-unknown') : undefined}
             color={ICON_COLOR.violet}
           />
         )}
         {!statHidden('cosmetics') && (
           <StatTile
             icon={Palette}
-            label="Cosmetics"
+            label={t('profile-overview-cosmetics')}
             count={cosmeticsTotal}
-            caption={`${seventvPaintCount} ${seventvPaintCount === 1 ? 'paint' : 'paints'}, ${seventvBadgeCount} ${seventvBadgeCount === 1 ? 'badge' : 'badges'}, ${ownedCosmeticsCount} StreamNook`}
+            caption={t('profile-overview-cosmetics-caption', {
+              paints: seventvPaintCount,
+              badges: seventvBadgeCount,
+              owned: ownedCosmeticsCount,
+            })}
             color={ICON_COLOR.rose}
           />
         )}
         {favoriteChannel && !statHidden('favorite_channel') && !hasWatchChannels && (
           <StatTile
             icon={Heart}
-            label="Favorite channel"
+            label={t('profile-overview-favorite-channel')}
             value={favoriteChannel.channel_name}
-            caption={`${Math.round(favoriteChannel.minutes / 60).toLocaleString()}h watched`}
+            caption={t('profile-overview-favorite-hours', { hours: fmt.number(Math.round(favoriteChannel.minutes / 60)) })}
             color={ICON_COLOR.rose}
           />
         )}
         {topPointsChannel && (
           <StatTile
             icon={Coins}
-            label="Most points"
+            label={t('profile-overview-most-points')}
             value={topPointsChannel}
-            caption="channel points banked"
+            caption={t('profile-overview-points-banked')}
             color={ICON_COLOR.amber}
           />
         )}
         {streamNookUserNumber !== null && !statHidden('member_rank') && (
           <StatTile
             icon={Sparkles}
-            label="Member rank"
-            value={`#${streamNookUserNumber.toLocaleString()}`}
-            caption={tier?.label || 'StreamNook member'}
+            label={t('profile-overview-member-rank')}
+            value={`#${fmt.number(streamNookUserNumber)}`}
+            caption={tier?.label || t('profile-overview-member')}
             color={ICON_COLOR.slate}
           />
         )}
@@ -781,10 +794,10 @@ const ProfileOverview = ({
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h4 className="text-[15px] font-semibold leading-tight text-textPrimary">
-            Accolades
+            {t('profile-overview-accolades')}
           </h4>
           <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] tabular-nums text-textMuted">
-            {wall.earned} / {wall.total} unlocked
+            {t('profile-overview-accolades-unlocked', { earned: wall.earned, total: wall.total })}
           </span>
         </div>
       </div>
@@ -804,7 +817,9 @@ const ProfileOverview = ({
           onClick={() => setShowAllAccolades((v) => !v)}
           className="mt-3 w-full font-mono text-[10.5px] uppercase tracking-[0.08em] text-textMuted transition-colors hover:text-textPrimary"
         >
-          {showAllAccolades ? 'Show fewer' : `Show all ${wall.total} (${lockedCount} locked)`}
+          {showAllAccolades
+            ? t('profile-overview-show-fewer')
+            : t('profile-overview-show-all', { total: wall.total, locked: lockedCount })}
         </button>
       )}
       <div className={`glaze-inset ${compact ? 'mt-3' : 'mt-4'} h-2 overflow-hidden rounded-full`}>

@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { X, Loader2, RefreshCw, Crown, Check, XCircle, ShieldAlert } from 'lucide-react';
+import { t as translate, useT } from '../i18n';
 import { useAppStore } from '../stores/AppStore';
 import { Tooltip } from './ui/Tooltip';
 import { SevenTVLogo } from './emotesets/SevenTVLogo';
@@ -23,6 +24,7 @@ import { SevenTvAvatar } from './SevenTvAvatar';
 type WorkspaceTab = 'emotes' | 'sets' | 'editors';
 
 export default function EmoteSetsOverlay() {
+  const t = useT();
   const showEmoteSetsOverlay = useAppStore((s) => s.showEmoteSetsOverlay);
   const setShow = useAppStore((s) => s.setShowEmoteSetsOverlay);
   const initialTwitchId = useAppStore((s) => s.emoteSetsOverlayInitialTwitchId);
@@ -98,7 +100,7 @@ export default function EmoteSetsOverlay() {
     try {
       await invoke('open_seventv_login_window');
     } catch (e) {
-      addToast(e instanceof Error ? e.message : '7TV login failed to open', 'error');
+      addToast(e instanceof Error ? e.message : translate('emote-sets-overlay-login-failed'), 'error');
       setConnecting(false);
     }
   }, [addToast]);
@@ -132,7 +134,9 @@ export default function EmoteSetsOverlay() {
       try {
         await respondToInvite(channel.seventvUserId, mySeventvId, accept);
         addToast(
-          accept ? `Now editing ${channel.displayName}` : `Declined invite from ${channel.displayName}`,
+          accept
+            ? translate('emote-sets-overlay-now-editing', { name: channel.displayName })
+            : translate('emote-sets-overlay-declined', { name: channel.displayName }),
           accept ? 'success' : 'info',
         );
         invalidateEditableChannels();
@@ -140,7 +144,7 @@ export default function EmoteSetsOverlay() {
         if (accept) setSelectedId(channel.seventvUserId);
       } catch (e) {
         if (e instanceof SevenTVSessionExpired) setConnected(false);
-        addToast(e instanceof Error ? e.message : 'Could not respond to invite', 'error');
+        addToast(e instanceof Error ? e.message : translate('emote-sets-overlay-respond-failed'), 'error');
       }
     },
     [mySeventvId, addToast, load],
@@ -163,21 +167,21 @@ export default function EmoteSetsOverlay() {
           <div className="absolute inset-0" onClick={close} />
 
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 15 }}
+            initial={{ opacity: 0, scale: 0.98, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 15 }}
-            transition={{ type: 'spring', stiffness: 350, damping: 25 }}
+            exit={{ opacity: 0, scale: 0.98, y: 8 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             style={{ willChange: 'transform, opacity' }}
             className="w-[95vw] max-w-[1700px] h-[90vh] liquid-glass-panel flex flex-col overflow-hidden relative z-10"
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-borderSubtle shrink-0">
               <h2 className="text-lg font-semibold text-textPrimary flex items-center gap-2.5">
                 <SevenTVLogo className="h-5 w-auto text-[#29b6f6]" />
-                7TV Emotes
+                {t('emote-sets-overlay-title')}
               </h2>
               <div className="flex items-center gap-1">
                 {connected && (
-                  <Tooltip content="Refresh channels" delay={200} side="left">
+                  <Tooltip content={t('emote-sets-overlay-refresh')} delay={200} side="left">
                     <button
                       onClick={() => {
                         invalidateEditableChannels();
@@ -189,7 +193,7 @@ export default function EmoteSetsOverlay() {
                     </button>
                   </Tooltip>
                 )}
-                <Tooltip content="Close" delay={200} side="left">
+                <Tooltip content={t('common-close')} delay={200} side="left">
                   <button
                     onClick={close}
                     className="p-1.5 text-textSecondary hover:text-textPrimary hover:bg-glass rounded transition-all duration-200"
@@ -215,7 +219,7 @@ export default function EmoteSetsOverlay() {
                     onClick={() => load()}
                     className="glass-button px-3 py-1.5 text-sm text-textPrimary rounded"
                   >
-                    Try again
+                    {t('common-try-again')}
                   </button>
                 </div>
               ) : (
@@ -225,7 +229,7 @@ export default function EmoteSetsOverlay() {
                       {pendingInvites.length > 0 && (
                         <div className="mb-2">
                           <div className="px-2 py-1 text-[11px] uppercase tracking-wide text-textMuted">
-                            Pending invites
+                            {t('emote-sets-overlay-pending')}
                           </div>
                           {pendingInvites.map((c) => (
                             <div
@@ -235,9 +239,9 @@ export default function EmoteSetsOverlay() {
                               <ChannelAvatar channel={c} />
                               <div className="min-w-0 flex-1">
                                 <div className="text-sm text-textPrimary truncate">{c.displayName}</div>
-                                <div className="text-[11px] text-textMuted">invited you to edit</div>
+                                <div className="text-[11px] text-textMuted">{t('emote-sets-overlay-invited')}</div>
                               </div>
-                              <Tooltip content="Accept" side="top" delay={150}>
+                              <Tooltip content={t('emote-sets-overlay-accept')} side="top" delay={150}>
                                 <button
                                   onClick={() => onInvite(c, true)}
                                   className="p-1 rounded text-emerald-400 hover:bg-glass"
@@ -245,7 +249,7 @@ export default function EmoteSetsOverlay() {
                                   <Check size={16} />
                                 </button>
                               </Tooltip>
-                              <Tooltip content="Decline" side="top" delay={150}>
+                              <Tooltip content={t('emote-sets-overlay-decline')} side="top" delay={150}>
                                 <button
                                   onClick={() => onInvite(c, false)}
                                   className="p-1 rounded text-textSecondary hover:text-red-400 hover:bg-glass"
@@ -260,7 +264,7 @@ export default function EmoteSetsOverlay() {
 
                       {usableChannels.length === 0 && pendingInvites.length === 0 ? (
                         <div className="px-2 py-6 text-center text-xs text-textMuted">
-                          You aren't a 7TV editor of any channel yet. Your own channel still appears here.
+                          {t('emote-sets-overlay-no-channels')}
                         </div>
                       ) : (
                         usableChannels.map((c) => {
@@ -278,13 +282,17 @@ export default function EmoteSetsOverlay() {
                                 <div className="text-sm text-textPrimary truncate flex items-center gap-1">
                                   {c.displayName}
                                   {c.isSelf && (
-                                    <Tooltip content="Your channel" side="top" delay={150}>
+                                    <Tooltip content={t('emote-sets-overlay-your-channel')} side="top" delay={150}>
                                       <Crown size={12} className="text-amber-400 shrink-0" />
                                     </Tooltip>
                                   )}
                                 </div>
                                 <div className="text-[11px] text-textMuted">
-                                  {c.isSelf ? 'owner' : c.perms.manageEmotes ? 'editor' : 'view only'}
+                                  {c.isSelf
+                                    ? t('emote-sets-overlay-role-owner')
+                                    : c.perms.manageEmotes
+                                      ? t('emote-sets-overlay-role-editor')
+                                      : t('emote-sets-overlay-role-view-only')}
                                 </div>
                               </div>
                             </button>
@@ -307,7 +315,7 @@ export default function EmoteSetsOverlay() {
                       />
                     ) : (
                       <div className="h-full flex items-center justify-center text-sm text-textMuted">
-                        Select a channel.
+                        {t('emote-sets-overlay-select-channel')}
                       </div>
                     )}
                   </div>
@@ -339,13 +347,14 @@ function ChannelAvatar({ channel }: { channel: EditableChannel }) {
 }
 
 function ConnectPrompt({ onConnect, connecting }: { onConnect: () => void; connecting: boolean }) {
+  const t = useT();
   return (
     <div className="flex-1 flex flex-col items-center justify-center gap-4 px-6 text-center">
       <SevenTVLogo className="h-9 w-auto text-[#29b6f6]" />
       <div>
-        <div className="text-textPrimary font-medium">Connect your 7TV account</div>
+        <div className="text-textPrimary font-medium">{t('emote-sets-overlay-connect-title')}</div>
         <p className="text-sm text-textSecondary max-w-sm mt-1">
-          Sign in with 7TV to manage emotes for your channel and any channel you're an editor of.
+          {t('emote-sets-overlay-connect-desc')}
         </p>
       </div>
       <button
@@ -354,7 +363,7 @@ function ConnectPrompt({ onConnect, connecting }: { onConnect: () => void; conne
         className="glass-button px-4 py-2 text-sm text-textPrimary rounded flex items-center gap-2 disabled:opacity-60"
       >
         {connecting && <Loader2 size={15} className="animate-spin" />}
-        {connecting ? 'Waiting for 7TV...' : 'Connect 7TV'}
+        {connecting ? t('emote-sets-overlay-waiting') : t('emote-sets-overlay-connect')}
       </button>
     </div>
   );

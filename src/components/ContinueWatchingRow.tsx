@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Clock, X } from 'lucide-react';
+import { useT } from '../i18n';
 import { useAppStore } from '../stores/AppStore';
 import { MediaCard } from './MediaCard';
 import { sevenTvIdForStream } from '../services/sevenTvPictures';
@@ -18,6 +19,7 @@ const CARD_WIDTH = 300;
 const CARD_STRIDE = CARD_WIDTH + 12;
 
 export default function ContinueWatchingRow() {
+  const t = useT();
   const items = useAppStore((s) => s.continueWatching);
   const railRef = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(false);
@@ -45,7 +47,7 @@ export default function ContinueWatchingRow() {
       <div className="pb-3 px-2 flex justify-between items-center">
         <h3 className="text-sm font-semibold text-textSecondary uppercase tracking-wide flex items-center gap-2">
           <Clock size={14} className="text-textSecondary/70" />
-          Continue Watching
+          {t('continue-watching-row-title')}
         </h3>
       </div>
 
@@ -66,7 +68,7 @@ export default function ContinueWatchingRow() {
                 it that just as well. */}
             <button
               type="button"
-              aria-label="Scroll left"
+              aria-label={t('continue-watching-row-scroll-left')}
               onClick={() => scrollBy(-1)}
               className="chrome-glaze nav-flipper-btn !absolute left-0 top-1/2 -translate-y-1/2 z-10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
             >
@@ -74,7 +76,7 @@ export default function ContinueWatchingRow() {
             </button>
             <button
               type="button"
-              aria-label="Scroll right"
+              aria-label={t('continue-watching-row-scroll-right')}
               onClick={() => scrollBy(1)}
               className="chrome-glaze nav-flipper-btn !absolute right-0 top-1/2 -translate-y-1/2 z-10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
             >
@@ -91,6 +93,7 @@ export default function ContinueWatchingRow() {
  *  (what a viewer deciding whether to resume actually weighs) and a hover-only
  *  dismiss in the corner. */
 function ContinueWatchingCard({ item }: { item: ContinueWatchingItem }) {
+  const t = useT();
   const playMedia = useAppStore((s) => s.playMedia);
   const dismiss = useAppStore((s) => s.dismissContinueWatching);
   const setProfileModalUser = useAppStore((s) => s.setProfileModalUser);
@@ -132,9 +135,9 @@ function ContinueWatchingCard({ item }: { item: ContinueWatchingItem }) {
     duration_secs: item.duration_secs,
     completed: false,
   };
-  const remaining = formatRemaining(item.position_secs, item.duration_secs);
-  const resumeLabel = vodProgressLabel(progress);
-  const title = item.title || 'Past broadcast';
+  const remaining = formatRemaining(item.position_secs, item.duration_secs, t);
+  const resumeLabel = vodProgressLabel(progress, t);
+  const title = item.title || t('continue-watching-row-past-broadcast');
 
   return (
     <MediaCard
@@ -156,7 +159,7 @@ function ContinueWatchingCard({ item }: { item: ContinueWatchingItem }) {
       topRight={
         <button
           type="button"
-          aria-label={`Remove ${title} from Continue Watching`}
+          aria-label={t('continue-watching-row-remove', { title })}
           onClick={(e) => {
             // The whole card is the play target.
             e.stopPropagation();

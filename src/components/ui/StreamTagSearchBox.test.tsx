@@ -13,7 +13,8 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}), emit: vi.fn(async () => {}) }));
 
 import { invoke } from '@tauri-apps/api/core';
-import { ENTER_HINT } from '../../utils/streamTags';
+import { ENTER_HINT_KEYS } from '../../utils/streamTags';
+import { t } from '../../i18n';
 import { StreamTagSearchBox } from './StreamTagSearchBox';
 
 const onPick = vi.fn();
@@ -67,7 +68,7 @@ describe('StreamTagSearchBox', () => {
     await mount();
     await type('x'.repeat(26));
     await key('Enter');
-    expect(onHint).toHaveBeenCalledWith(ENTER_HINT.invalid);
+    expect(onHint).toHaveBeenCalledWith(t(ENTER_HINT_KEYS.invalid));
     expect(onPick).not.toHaveBeenCalled();
   });
 
@@ -77,7 +78,7 @@ describe('StreamTagSearchBox', () => {
     await type('spee');
     await wait(250);
     await key('Enter');
-    expect(onHint).toHaveBeenCalledWith(ENTER_HINT.failed);
+    expect(onHint).toHaveBeenCalledWith(t(ENTER_HINT_KEYS.failed));
   });
 
   it('says why when Rust answered nothing to pick', async () => {
@@ -86,7 +87,7 @@ describe('StreamTagSearchBox', () => {
     await type('x!');
     await wait(250);
     await key('Enter');
-    expect(onHint).toHaveBeenCalledWith(ENTER_HINT.invalid);
+    expect(onHint).toHaveBeenCalledWith(t(ENTER_HINT_KEYS.invalid));
   });
 
   it('picks the first label of the answer for this exact text', async () => {

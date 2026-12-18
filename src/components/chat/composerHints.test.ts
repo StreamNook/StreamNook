@@ -132,6 +132,7 @@ describe('desktop gate', () => {
   it('never stands over a prompt that says something, a box with text, a /remind, or still motion', () => {
     for (const s of [
       { teaches: false },
+      { replying: true },
       { empty: false },
       { remindOverlay: true },
       { motionMode: 'reduced' },
@@ -142,8 +143,8 @@ describe('desktop gate', () => {
     }
   });
 
-  it('rests on the prompt while you write, wait out slow mode or reply', () => {
-    for (const s of [{ engaged: true }, { slowWait: 3 }, { replying: true }]) {
+  it('rests on the prompt while you write or wait out slow mode', () => {
+    for (const s of [{ engaged: true }, { slowWait: 3 }]) {
       expect(desktopHints({ ...idle, ...s })).toEqual({ layer: true, active: false });
     }
   });

@@ -12,7 +12,11 @@ import {
 let installPromise: Promise<void> | null = null;
 
 function wirePrimitiveTranslator(): void {
-  setPrimitiveTranslator(subscribeLocale, () => getLocaleSnapshot().t.or);
+  setPrimitiveTranslator(
+    subscribeLocale,
+    () => getLocaleSnapshot().t.or,
+    () => getLocaleSnapshot().locale,
+  );
 }
 
 wirePrimitiveTranslator();

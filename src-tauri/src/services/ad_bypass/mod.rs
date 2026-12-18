@@ -49,7 +49,7 @@ pub mod pivot;
 pub mod proxies;
 
 use log::{debug, info};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -135,8 +135,10 @@ fn serve(playlist: &str, now: Instant, coast: &mut Coast) -> (Option<String>, fi
     let body = if raw {
         let (through, kept) = filter::filter_ad_segments_through(playlist, true);
         (kept.dropped > 0).then_some(through)
+    } else if outcome.dropped > 0 {
+        Some(stripped)
     } else {
-        (outcome.dropped > 0).then_some(stripped)
+        filter::strip_prefetch_after_discontinuity(playlist)
     };
     (body, outcome, raw)
 }
@@ -190,6 +192,10 @@ pub async fn resolve_master(
     }
 
     ENABLED.store(settings.ad_bypass_enabled, Ordering::Relaxed);
+    {
+        let mut guard = LAST_MOBILE_SETTING.lock().unwrap_or_else(|e| e.into_inner());
+        guard.get_or_insert_with(|| (settings.ad_bypass_enabled, settings.ad_bypass_proxies.trim().to_string()));
+    }
     if !settings.ad_bypass_enabled {
         stand_down();
         return None;
@@ -254,10 +260,11 @@ fn configured_bases(settings: &VideoPlayerSettings) -> (Vec<String>, bool) {
     }
 }
 
-/// Race `preferred` (falling back to the rest of the bundled pool), graft the
-/// viewer's above-1080p tiers onto the winner, and select the requested
-/// quality. Returns the resolution and the winning base. Shared by the initial
-/// resolve and the pivot's re-resolve.
+/// Race `preferred` (falling back to the rest of the bundled pool), verify the
+/// chosen rendition opens clean (retrying another relay or direct `embed`/`popout`
+/// backup if a preroll is active), graft clean above-1080p tiers onto the winner,
+/// and select the requested quality. Returns the resolution and the winning base.
+/// Shared by the initial resolve and the pivot's re-resolve.
 pub(crate) async fn resolve_through_relay(
     channel: &str,
     quality: &str,
@@ -266,19 +273,47 @@ pub(crate) async fn resolve_through_relay(
     avoid: &[String],
     allow_bundled_fallback: bool,
 ) -> Option<(ResolvedLive, String)> {
-    let (base, relay_master) =
-        match master::fetch_with_fallback(channel, preferred, avoid, allow_bundled_fallback).await {
-            Ok(win) => win,
-            Err(e) => {
-                debug!("[AdBypass] {} no relay answered ({})", channel, e);
-                return None;
-            }
-        };
+    let mut skip: Vec<String> = avoid.to_vec();
+    let mut picked: Option<(String, String)> = None;
+    let mut fallback_leaky: Option<(String, String)> = None;
 
-    // The core result already holds the viewer's authenticated master, so the
-    // splice costs nothing extra. Logged out (or a failed core resolve) simply
-    // means there are no tiers to graft.
-    //
+    for _attempt in 0..2 {
+        let pref: Vec<String> = preferred
+            .iter()
+            .filter(|b| !skip.contains(b))
+            .cloned()
+            .collect();
+        let next = master::fetch_with_fallback(channel, &pref, &skip, allow_bundled_fallback).await;
+        let Ok((base, relay_master)) = next else {
+            break;
+        };
+        let variants = tr::parse_master(&relay_master);
+        let open_clean = match tr::select_variant(&variants, quality) {
+            Some((idx, _)) => {
+                master::peek_clean_url(&variants[idx].url, Duration::from_secs(2)).await
+            }
+            None => None,
+        };
+        if open_clean == Some(false) {
+            info!("[AdBypass] {} relay {} opened on a preroll ad; trying another source", channel, base);
+            skip.push(base.clone());
+            if fallback_leaky.is_none() {
+                fallback_leaky = Some((base, relay_master));
+            }
+            continue;
+        }
+        picked = Some((base, relay_master));
+        break;
+    }
+
+    if picked.is_none() && allow_bundled_fallback {
+        picked = master::fetch_clean_direct_backup(channel, quality).await;
+    }
+    let Some((base, relay_master)) = picked.or(fallback_leaky) else {
+        debug!("[AdBypass] {} no relay or backup answered", channel);
+        return None;
+    };
+
     // The relay's own ladder, to sit beside the viewer ladder logged at resolve
     // time. Together they say whether a missing tier was never in the viewer's
     // master or was there and did not survive the splice.
@@ -289,7 +324,31 @@ pub(crate) async fn resolve_through_relay(
         base
     );
     let full_master = match core {
-        Some(c) => master::splice(&relay_master, &c.master),
+        Some(c) => {
+            let spliced = master::splice(&relay_master, &c.master);
+            // If splicing causes the requested quality to pick a signed-in tier
+            // that currently opens on a preroll ad, keep the clean relay master
+            // so the viewer does not immediately get blasted by preroll ads.
+            let relay_urls: std::collections::HashSet<String> =
+                tr::parse_master(&relay_master).into_iter().map(|v| v.url).collect();
+            let spliced_variants = tr::parse_master(&spliced);
+            let picked_auth = tr::select_variant(&spliced_variants, quality)
+                .map(|(i, _)| spliced_variants[i].url.clone())
+                .filter(|u| !relay_urls.contains(u));
+            if let Some(auth_url) = picked_auth {
+                if master::peek_clean_url(&auth_url, Duration::from_millis(1500)).await == Some(false) {
+                    info!(
+                        "[AdBypass] {} spliced high tier opens on a preroll ad; serving clean relay tiers instead",
+                        channel
+                    );
+                    relay_master
+                } else {
+                    spliced
+                }
+            } else {
+                spliced
+            }
+        }
         None => relay_master,
     };
     let region = proxies::region_for_base(&base);
@@ -297,7 +356,7 @@ pub(crate) async fn resolve_through_relay(
     match tr::resolve_from_master(channel, full_master, quality, Some(base.clone()), region) {
         Ok(mut resolved) => {
             // `resolve_from_master` stamps the plugin provenance; this is the
-            // in-core Android path, so say so for the UI's playback badge.
+            // in-core mobile path, so say so for the UI's playback badge.
             resolved.status.mode = "proxy".to_string();
             Some((resolved, base))
         }
@@ -309,9 +368,175 @@ pub(crate) async fn resolve_through_relay(
 }
 
 /// Give the stream back to the normal path: no relay in use, no pivot armed.
-fn stand_down() {
+pub(crate) fn stand_down() {
     ACTIVE.store(false, Ordering::Relaxed);
     pivot::disarm();
+}
+
+static LAST_MOBILE_SETTING: Mutex<Option<(bool, String)>> = Mutex::new(None);
+static VERTICAL_DECLINED_TICKET: AtomicU64 = AtomicU64::new(0);
+static REFRESH_GEN: AtomicU64 = AtomicU64::new(0);
+
+fn next_refresh_gen(changed: bool) -> u64 {
+    if changed {
+        REFRESH_GEN.fetch_add(1, Ordering::Relaxed).wrapping_add(1)
+    } else {
+        0
+    }
+}
+
+fn is_vertical_declined(
+    solo_active: bool,
+    is_twitch: bool,
+    ticket: u64,
+    status_reason: Option<&str>,
+) -> bool {
+    let declined_for_ticket = solo_active
+        && is_twitch
+        && ticket != 0
+        && VERTICAL_DECLINED_TICKET.load(Ordering::Relaxed) == ticket;
+    declined_for_ticket || status_reason == Some("vertical")
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RefreshAction {
+    Noop,
+    StandDownOnly,
+    HotSwap,
+}
+
+fn record_mobile_setting(video: &VideoPlayerSettings, seed_only: bool) -> bool {
+    let next = (video.ad_bypass_enabled, video.ad_bypass_proxies.trim().to_string());
+    let mut guard = LAST_MOBILE_SETTING.lock().unwrap_or_else(|e| e.into_inner());
+    if seed_only {
+        *guard = Some(next);
+        return false;
+    }
+    let changed = guard.as_ref().is_some_and(|prev| *prev != next);
+    *guard = Some(next);
+    changed
+}
+
+/// Pure decision helper for `refresh_settings`: preserves SN-40 vertical
+/// stand-down even across unrelated settings saves, and skips swaps on
+/// non-Twitch, entitled, or vertical streams.
+fn decide_refresh(
+    video: &VideoPlayerSettings,
+    changed: bool,
+    solo_active: bool,
+    is_twitch: bool,
+    entitled: bool,
+    is_vertical: bool,
+) -> RefreshAction {
+    if !is_vertical {
+        ENABLED.store(video.ad_bypass_enabled, Ordering::Relaxed);
+    }
+    if !changed {
+        return RefreshAction::Noop;
+    }
+    if !video.ad_bypass_enabled {
+        stand_down();
+        if !solo_active || !is_twitch || entitled || is_vertical {
+            return RefreshAction::StandDownOnly;
+        }
+        return RefreshAction::HotSwap;
+    }
+    if !solo_active || !is_twitch || entitled || is_vertical {
+        return RefreshAction::Noop;
+    }
+    RefreshAction::HotSwap
+}
+
+/// Seed the last-known mobile Ad-Free setting at app startup without triggering
+/// a swap, so the very first toggle or custom-relay edit in a session fires.
+pub(crate) fn seed_settings(video: &VideoPlayerSettings) {
+    record_mobile_setting(video, true);
+    ENABLED.store(video.ad_bypass_enabled, Ordering::Relaxed);
+}
+
+/// Apply live mobile Ad-Free settings changes (`ad_bypass_enabled` or
+/// `ad_bypass_proxies`) to any active solo Twitch stream without waiting for
+/// the viewer to restart playback.
+#[cfg(mobile)]
+pub(crate) fn refresh_settings(video: &VideoPlayerSettings) {
+    let changed = record_mobile_setting(video, false);
+    let gen = next_refresh_gen(changed);
+    let solo_active = crate::services::stream_server::solo_session_active();
+    let is_twitch =
+        crate::services::stream_server::upstream_profile() == crate::services::stream_server::UpstreamProfile::Twitch;
+    let channel = if solo_active && is_twitch {
+        crate::services::stream_server::solo_channel()
+    } else {
+        None
+    };
+    let active_status = channel
+        .as_deref()
+        .and_then(crate::services::auth_proxy::get_status);
+    let entitled = active_status.as_ref().is_some_and(|s| s.entitled);
+    let ticket = crate::services::twitch_view::current_start_ticket();
+    let is_vertical = is_vertical_declined(
+        solo_active,
+        is_twitch,
+        ticket,
+        active_status.as_ref().and_then(|s| s.reason.as_deref()),
+    );
+    if decide_refresh(video, changed, solo_active, is_twitch, entitled, is_vertical)
+        != RefreshAction::HotSwap
+    {
+        return;
+    }
+    let Some(channel) = channel else { return };
+    let Some(app) = crate::services::stream_server::app_handle() else {
+        return;
+    };
+    let video = video.clone();
+    tauri::async_runtime::spawn(async move {
+        use tauri::Manager;
+        let state = app.state::<crate::models::settings::AppState>();
+        let (quality, stream_timeout) = {
+            let Ok(s) = state.settings.lock() else { return };
+            (s.quality.clone(), s.streamlink.stream_timeout)
+        };
+        let auth = state.twitch_auth.clone();
+        let oauth = auth.get_token().await.ok();
+        let core = tr::resolve_live_resilient(&channel, oauth.as_deref(), &quality, 0, stream_timeout)
+            .await
+            .ok();
+        if !crate::services::twitch_view::start_ticket_is_current(ticket)
+            || REFRESH_GEN.load(Ordering::Relaxed) != gen
+        {
+            return;
+        }
+        let target = if video.ad_bypass_enabled {
+            resolve_master(&channel, &quality, core.as_ref(), &video, auth)
+                .await
+                .or(core)
+        } else {
+            core
+        };
+        let Some(resolved) = target else { return };
+        if !crate::services::twitch_view::start_ticket_is_current(ticket)
+            || REFRESH_GEN.load(Ordering::Relaxed) != gen
+        {
+            return;
+        }
+        let serve = crate::services::link_adapt::begin(
+            crate::services::link_adapt::SOLO,
+            &tr::playable_variants(&resolved.master, &resolved.status.channel),
+            &resolved.url,
+            crate::commands::streaming::is_auto_quality(&quality),
+            crate::services::stream_server::solo_twitch_route(),
+        )
+        .map_or_else(|| resolved.url.clone(), |rung| rung.url);
+        let meta = crate::services::stream_server::SwapMeta {
+            mode: resolved.status.mode.clone(),
+            entitled: resolved.status.entitled,
+            region: resolved.status.proxy_region.clone(),
+        };
+        if crate::services::stream_server::swap_upstream_with(serve, meta).await.is_ok() {
+            crate::services::auth_proxy::set_status(resolved.status);
+        }
+    });
 }
 
 /// A vertical view start (SN-40) plays the portrait ladder straight from
@@ -324,6 +549,10 @@ fn stand_down() {
 /// stripped all-ad window freezing the picture. The next landscape start sets
 /// all three again from the settings.
 pub fn decline_for_vertical() {
+    VERTICAL_DECLINED_TICKET.store(
+        crate::services::twitch_view::current_start_ticket(),
+        Ordering::Relaxed,
+    );
     ENABLED.store(false, Ordering::Relaxed);
     stand_down();
     info!("[AdBypass] vertical view plays straight from Twitch; the relay and ad stripping stand down");
@@ -412,8 +641,11 @@ mod tests {
         assert!(!coasting().served_real && coasting().behind_since.is_none());
     }
 
+    static TEST_STATE_LOCK: Mutex<()> = Mutex::new(());
+
     #[test]
     fn a_vertical_start_stands_the_relay_session_down() {
+        let _guard = TEST_STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         // A landscape start was relayed: relay in use, pivot armed, stripping on.
         ENABLED.store(true, Ordering::Relaxed);
         ACTIVE.store(true, Ordering::Relaxed);
@@ -437,6 +669,150 @@ mod tests {
         let all_ads = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:10\n\
 #EXTINF:2.0,Amazon|1\nhttps://cdn/ad0.ts\n#EXTINF:2.0,Amazon|2\nhttps://cdn/ad1.ts\n";
         assert_eq!(filter_and_escalate(all_ads), all_ads);
+    }
+
+    #[test]
+    fn seed_settings_allows_first_toggle_and_skips_identical_saves() {
+        let _guard = TEST_STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut video = VideoPlayerSettings::default();
+        video.ad_bypass_enabled = true;
+        video.ad_bypass_proxies = String::new();
+        seed_settings(&video);
+        assert!(enabled());
+
+        // Identical save (e.g. an unrelated preference changed) must not trigger a swap.
+        assert!(!record_mobile_setting(&video, false));
+        assert_eq!(
+            decide_refresh(&video, false, true, true, false, false),
+            RefreshAction::Noop
+        );
+
+        // Very first toggle in the session must be detected and trigger a hot-swap.
+        video.ad_bypass_enabled = false;
+        assert!(record_mobile_setting(&video, false));
+        assert_eq!(
+            decide_refresh(&video, true, true, true, false, false),
+            RefreshAction::HotSwap
+        );
+        assert!(!enabled());
+
+        // Custom relay edit while enabled also triggers a hot-swap.
+        video.ad_bypass_enabled = true;
+        video.ad_bypass_proxies = "https://custom.relay.test".into();
+        assert!(record_mobile_setting(&video, false));
+        assert_eq!(
+            decide_refresh(&video, true, true, true, false, false),
+            RefreshAction::HotSwap
+        );
+        assert!(enabled());
+    }
+
+    #[test]
+    fn refresh_settings_preserves_vertical_stand_down_and_skips_non_twitch_or_entitled() {
+        let _guard = TEST_STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut video = VideoPlayerSettings::default();
+        video.ad_bypass_enabled = true;
+        seed_settings(&video);
+        decline_for_vertical();
+        assert!(!enabled());
+
+        // Unrelated settings save while vertical must NOT re-enable ad stripping.
+        let changed = record_mobile_setting(&video, false);
+        assert!(!changed);
+        assert_eq!(
+            decide_refresh(&video, changed, true, true, false, true),
+            RefreshAction::Noop
+        );
+        assert!(!enabled(), "vertical stand-down must survive unrelated settings saves");
+
+        // Editing Ad-Free relays while vertical must NOT re-enable stripping or swap to landscape.
+        video.ad_bypass_proxies = "https://custom.relay.test".into();
+        let changed = record_mobile_setting(&video, false);
+        assert!(changed);
+        assert_eq!(
+            decide_refresh(&video, changed, true, true, false, true),
+            RefreshAction::Noop
+        );
+        assert!(!enabled(), "vertical stand-down must survive Ad-Free edits while vertical");
+
+        // Turning Ad-Free OFF while vertical stands down without spawning a landscape swap.
+        video.ad_bypass_enabled = false;
+        let changed = record_mobile_setting(&video, false);
+        assert!(changed);
+        assert_eq!(
+            decide_refresh(&video, changed, true, true, false, true),
+            RefreshAction::StandDownOnly
+        );
+
+        // Non-Twitch (Kick/YouTube/VOD) or entitled streams never hot-swap.
+        video.ad_bypass_enabled = true;
+        assert_eq!(
+            decide_refresh(&video, true, true, false, false, false),
+            RefreshAction::Noop
+        );
+        assert_eq!(
+            decide_refresh(&video, true, true, true, true, false),
+            RefreshAction::Noop
+        );
+    }
+
+    #[test]
+    fn vertical_started_with_ad_free_off_stays_protected_when_toggled_on() {
+        let _guard = TEST_STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut video = VideoPlayerSettings::default();
+        video.ad_bypass_enabled = false;
+        seed_settings(&video);
+
+        // Start a vertical stream while Ad-Free is OFF: streaming.rs sets
+        // status.reason = None, and calls decline_for_vertical() under this ticket.
+        let ticket = crate::services::twitch_view::mint_start_ticket();
+        decline_for_vertical();
+        assert!(!enabled());
+
+        // Toggling Ad-Free ON mid-stream must still see is_vertical == true
+        // via VERTICAL_DECLINED_TICKET even when status.reason is None.
+        video.ad_bypass_enabled = true;
+        let changed = record_mobile_setting(&video, false);
+        assert!(changed);
+        let is_vertical = is_vertical_declined(true, true, ticket, None);
+        assert!(is_vertical);
+        assert_eq!(
+            decide_refresh(&video, changed, true, true, false, is_vertical),
+            RefreshAction::Noop
+        );
+        assert!(!enabled(), "toggling Ad-Free ON must not re-enable stripping on vertical");
+
+        // Toggling OFF then ON again on the same vertical ticket stays protected
+        // (stand_down must not clear VERTICAL_DECLINED_TICKET).
+        video.ad_bypass_enabled = false;
+        let changed = record_mobile_setting(&video, false);
+        assert_eq!(
+            decide_refresh(&video, changed, true, true, false, is_vertical_declined(true, true, ticket, None)),
+            RefreshAction::StandDownOnly
+        );
+        video.ad_bypass_enabled = true;
+        let changed = record_mobile_setting(&video, false);
+        assert!(is_vertical_declined(true, true, ticket, None));
+        assert_eq!(
+            decide_refresh(&video, changed, true, true, false, is_vertical_declined(true, true, ticket, None)),
+            RefreshAction::Noop
+        );
+        assert!(!enabled());
+
+        // A new landscape start mints a new ticket, so vertical guard no longer applies.
+        let next_ticket = crate::services::twitch_view::mint_start_ticket();
+        assert!(!is_vertical_declined(true, true, next_ticket, None));
+    }
+
+    #[test]
+    fn refresh_gen_bumps_only_when_ad_bypass_settings_changed() {
+        let _guard = TEST_STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let before = REFRESH_GEN.load(Ordering::Relaxed);
+        assert_eq!(next_refresh_gen(false), 0);
+        assert_eq!(REFRESH_GEN.load(Ordering::Relaxed), before, "unrelated saves must not cancel in-flight swaps");
+        let bumped = next_refresh_gen(true);
+        assert_eq!(bumped, before.wrapping_add(1));
+        assert_eq!(REFRESH_GEN.load(Ordering::Relaxed), bumped);
     }
 }
 

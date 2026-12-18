@@ -768,7 +768,10 @@ async fn a_timer_sends_to_the_room_it_was_set_in() {
     assert_eq!(o.notices, vec!["Runs in 1s: /say hi  (/timer stop cancels)"]);
     let o = run_in(&fake, "timerroom", "/timer 1s hello").await;
     assert!(o.send.is_none());
-    tokio::time::sleep(std::time::Duration::from_millis(1600)).await;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while fake.calls("chat_send_paced").len() < 2 && std::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
     let mut sent: Vec<Value> = fake.calls("chat_send_paced");
     sent.sort_by_key(|v| v["text"].as_str().unwrap_or_default().to_string());
     assert_eq!(
@@ -1170,7 +1173,7 @@ async fn song_says_it_is_listening_only_on_android() {
 async fn phones_get_a_profile_sheet_and_a_local_clear() {
     let fake = Fake::new();
     let o = dispatch(ctx(&fake, "chan", Platform::Ios), "/usercard @Bob".into(), 0).await;
-    assert_eq!(o.ui, Some(Ui::OpenUserCard { user_id: "7".into(), login: "bob".into(), display_name: "Bob".into() }));
+    assert_eq!(o.ui, Some(Ui::OpenUserCard { user_id: "7".into(), login: "bob".into(), display_name: "Bob".into(), color: None }));
     let o = dispatch(ctx(&fake, "chan", Platform::Ios), "/user".into(), 0).await;
     assert_eq!(toast(&o, ToastKind::Info), vec!["Usage: /user <user>"]);
     let o = dispatch(ctx(&fake, "chan", Platform::Ios), "/clearchat".into(), 0).await;
@@ -1281,7 +1284,7 @@ async fn nuke_sweeps_the_window_and_undo_lifts_the_bans() {
     ];
     let o = run_in(&fake, "nukeroom", "/nuke buy followers ban 1m").await;
     assert_eq!(toast(&o, ToastKind::Success), vec!["/nuke: 2 message(s), 1 user(s)"]);
-    assert_eq!(o.notices, vec!["/nuke pattern \"buy followers\" → ban on 2 message(s) from 1 user(s)."]);
+    assert_eq!(o.notices, vec!["/nuke pattern \"buy followers\" → ban on 2 messages from 1 user."]);
     assert_eq!(fake.calls("ban_user"), vec![json!({ "broadcasterId": "42", "targetUserId": "a", "duration": null, "reason": "/nuke" })]);
     let o = run_in(&fake, "nukeroom", "/undo").await;
     assert_eq!(fake.calls("unban_user"), vec![json!({ "broadcasterId": "42", "targetUserId": "a" })]);
@@ -1801,7 +1804,7 @@ fn notices_are_local_notice_frames() {
 fn the_outcome_serializes_in_the_documented_shape() {
     let mut o = Outcome::handled();
     o.ok("Banned bob");
-    o.ui = Some(Ui::OpenUserCard { user_id: "7".into(), login: "bob".into(), display_name: "Bob".into() });
+    o.ui = Some(Ui::OpenUserCard { user_id: "7".into(), login: "bob".into(), display_name: "Bob".into(), color: None });
     assert_eq!(
         serde_json::to_value(&o).unwrap(),
         json!({

@@ -69,7 +69,14 @@ fn tiles_cast_the_pivot_and_the_soaks_never_ask_v2() {
             .unwrap_or_else(|e| panic!("{rel}: {e}"))
             .replace("\r\n", "\n")
     };
-    let asking = ["resolve_live_with(", "resolve_live_resilient_with(", "resolve_vod_with(", "fetch_auth_masters(", "DualAsk"];
+    let asking = [
+        "resolve_live_with(",
+        "resolve_live_resilient_with(",
+        "resolve_vod_with(",
+        "fetch_auth_masters(",
+        "spawn_v2",
+        "DualAsk",
+    ];
     for (rel, entry) in [
         ("commands/multi_nook.rs", "tr::resolve_live_resilient("),
         ("services/cast_session.rs", "tr::resolve_live_resilient("),
@@ -89,7 +96,14 @@ fn tiles_cast_the_pivot_and_the_soaks_never_ask_v2() {
     assert!(resolver.contains("fetch_auth_masters(&channel, Some(token), ask.is_some())"));
     assert!(resolver.contains("fetch_auth_masters(&channel, oauth_token, ask.is_some())"));
     assert!(resolver.contains("fetch_vod_masters(vod_id, oauth_token, ask.is_some())"));
+    assert!(
+        resolver.contains("want_dual.then(|| {\n                auth_proxy::spawn_v2_with_referer("),
+        "vod v2 is spawned only when asked"
+    );
     let proxy = read("services/auth_proxy.rs");
     assert!(proxy.contains("fetch_auth_masters(channel, oauth_token, false)"), "the one-master fetch never asks");
-    assert!(proxy.contains("want_dual.then(|| spawn_v2("), "v2 is spawned only when asked");
+    assert!(
+        proxy.contains("want_dual.then(|| {\n            spawn_v2_with_referer("),
+        "v2 is spawned only when asked"
+    );
 }

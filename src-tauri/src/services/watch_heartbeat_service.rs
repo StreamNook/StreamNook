@@ -116,6 +116,15 @@ fn changed(slot: &AtomicU8, outcome: u8) -> bool {
     slot.swap(outcome, Ordering::Relaxed) != outcome
 }
 
+/// Pure: whether the legacy spade points ping must be held so Twitch does not
+/// let a drops-enabled on-screen channel (even one whose drops are already
+/// claimed) contend for the account's single drop-credit slot while Autopilot
+/// collects on another channel. Non-drops streams always keep earning points.
+#[cfg(any(desktop, test))]
+fn should_hold_legacy_points(reports_drops: bool, drops_enabled_stream: bool) -> bool {
+    !reports_drops && drops_enabled_stream
+}
+
 impl WatchHeartbeatService {
     pub fn new() -> Self {
         Self {
@@ -160,11 +169,17 @@ impl WatchHeartbeatService {
     /// Resolve the target's stream info now, unless it is fresh; a read in
     /// flight is waited for and its answer kept (no second request).
     pub async fn resolve_now(&self) {
-        let Ok(token) = DropsAuthService::get_token().await else { return };
+        let (token, is_drops_token) = match DropsAuthService::get_token().await {
+            Ok(t) => (t, true),
+            Err(_) => match crate::services::twitch_service::TwitchService::get_token().await {
+                Ok(t) => (t, false),
+                Err(_) => return,
+            },
+        };
         let Some(mut target) = self.target.read().await.clone() else { return };
         let stale = target.broadcast_checked_at.map(|at| at.elapsed() > BROADCAST_REFRESH).unwrap_or(true);
         if stale {
-            let _ = self.refresh_stream_info(&mut target, &token).await;
+            let _ = self.refresh_stream_info(&mut target, &token, is_drops_token).await;
         }
     }
 
@@ -377,13 +392,17 @@ impl WatchHeartbeatService {
         let Some(mut target) = snapshot else {
             return;
         };
-        // No drops credential means no spade surface to report on; watching
-        // simply earns nothing, the same as not being logged in on the web.
-        let Ok(token) = DropsAuthService::get_token().await else {
-            if changed(&self.drops_outcome, OUTCOME_SKIPPED) {
-                info!("[Heartbeat] not reporting {}: no drops sign-in", target.login);
-            }
-            return;
+        let (token, is_drops_token) = match DropsAuthService::get_token().await {
+            Ok(t) => (t, true),
+            Err(_) => match crate::services::twitch_service::TwitchService::get_token().await {
+                Ok(t) => (t, false),
+                Err(_) => {
+                    if changed(&self.drops_outcome, OUTCOME_SKIPPED) {
+                        info!("[Heartbeat] not reporting {}: no Twitch or Drops sign-in", target.login);
+                    }
+                    return;
+                }
+            },
         };
 
         // Resolve or refresh the broadcast id and game info.
@@ -391,7 +410,7 @@ impl WatchHeartbeatService {
             .broadcast_checked_at
             .map(|at| at.elapsed() > BROADCAST_REFRESH)
             .unwrap_or(true);
-        if stale && !self.refresh_stream_info(&mut target, &token).await {
+        if stale && !self.refresh_stream_info(&mut target, &token, is_drops_token).await {
             return;
         }
         let Some(broadcast_id) = target.broadcast_id.clone() else {
@@ -400,7 +419,11 @@ impl WatchHeartbeatService {
 
         // Each result is logged at info once per change, so a release build
         // shows when reporting starts, stops being accepted, or fails.
-        if self.reports_drops(&target.channel_id, &target.login).await {
+        // Drops spade events require a Drops credential; channel points via
+        // legacy spade still run with the viewer's regular Twitch login so
+        // Ad-Free playback keeps earning points without a separate Drops auth (SN-520).
+        let reports_drops = self.reports_drops(&target.channel_id, &target.login).await;
+        if is_drops_token && reports_drops {
             match self
                 .send_minute_watched(&target, &broadcast_id, &token)
                 .await
@@ -425,10 +448,58 @@ impl WatchHeartbeatService {
             self.drops_outcome.store(OUTCOME_YIELDED, Ordering::Relaxed);
         }
 
-        match self
+        // Twitch's legacy spade `minute-watched` endpoint (used for channel
+        // points) still carries user_id + channel_id and contends for Twitch's
+        // single drop-credit slot when sent for ANY drops-enabled stream (even
+        // one whose campaign is already claimed). Hold it while Autopilot owns
+        // the drop slot on another channel; non-drops streams keep earning points.
+        #[cfg(desktop)]
+        if should_hold_legacy_points(
+            reports_drops,
+            crate::services::watch_drops::has_drops_campaign_for(
+                &target.channel_id,
+                &target.login,
+                &target.game_id,
+                &target.game_name,
+            ),
+        ) {
+            if changed(&self.points_outcome, OUTCOME_YIELDED) {
+                let autopilot_target = if let Some(app) = self.app.get() {
+                    let slot = crate::services::background_mode::autopilot_slot(app).await;
+                    slot.game_name
+                        .filter(|g| !g.is_empty())
+                        .or(slot.channel_login)
+                        .unwrap_or_else(|| "drops".to_string())
+                } else {
+                    "drops".to_string()
+                };
+                info!(
+                    "[Heartbeat] points minute-watched held for drops-enabled {} while Autopilot collects {}",
+                    target.login, autopilot_target
+                );
+            }
+            return;
+        }
+
+        let legacy_res = match self
             .send_minute_watched_legacy(&target, &broadcast_id, &token)
             .await
         {
+            Ok(v) => Ok(v),
+            Err(first_err) if is_drops_token => {
+                // If the Drops token expired/revoked and failed oauth2/validate,
+                // fall back to the viewer's regular Twitch OAuth token so
+                // channel points keep earning under Ad-Free (SN-520).
+                if let Ok(web_token) = crate::services::twitch_service::TwitchService::get_token().await {
+                    self.send_minute_watched_legacy(&target, &broadcast_id, &web_token)
+                        .await
+                } else {
+                    Err(first_err)
+                }
+            }
+            Err(e) => Err(e),
+        };
+        match legacy_res {
             Ok(true) => {
                 if changed(&self.points_outcome, OUTCOME_OK) {
                     info!("[Heartbeat] points minute-watched accepted for {} ({})", target.login, target.channel_id);
@@ -476,29 +547,50 @@ impl WatchHeartbeatService {
                 return;
             }
         }
-        let Ok(token) = DropsAuthService::get_token().await else {
-            if changed(&self.secondary_outcome, OUTCOME_SKIPPED) {
-                info!(
-                    "[Heartbeat] not reporting secondary {}: no drops sign-in",
-                    target.login
-                );
-            }
-            return;
+        let (token, is_drops_token) = match DropsAuthService::get_token().await {
+            Ok(t) => (t, true),
+            Err(_) => match crate::services::twitch_service::TwitchService::get_token().await {
+                Ok(t) => (t, false),
+                Err(_) => {
+                    if changed(&self.secondary_outcome, OUTCOME_SKIPPED) {
+                        info!(
+                            "[Heartbeat] not reporting secondary {}: no Twitch or Drops sign-in",
+                            target.login
+                        );
+                    }
+                    return;
+                }
+            },
         };
         let stale = target
             .broadcast_checked_at
             .map(|at| at.elapsed() > BROADCAST_REFRESH)
             .unwrap_or(true);
-        if stale && !self.refresh_secondary_stream_info(&mut target, &token).await {
+        if stale && !self.refresh_secondary_stream_info(&mut target, &token, is_drops_token).await {
             return;
         }
         let Some(broadcast_id) = target.broadcast_id.clone() else {
             return;
         };
-        match self
+        let legacy_res = match self
             .send_minute_watched_legacy(&target, &broadcast_id, &token)
             .await
         {
+            Ok(v) => Ok(v),
+            Err(first_err) if is_drops_token => {
+                // If the Drops token expired/revoked and failed oauth2/validate,
+                // fall back to the viewer's regular Twitch OAuth token so
+                // channel points keep earning under Ad-Free (SN-520).
+                if let Ok(web_token) = crate::services::twitch_service::TwitchService::get_token().await {
+                    self.send_minute_watched_legacy(&target, &broadcast_id, &web_token)
+                        .await
+                } else {
+                    Err(first_err)
+                }
+            }
+            Err(e) => Err(e),
+        };
+        match legacy_res {
             Ok(true) => {
                 if changed(&self.secondary_outcome, OUTCOME_OK) {
                     info!(
@@ -526,8 +618,8 @@ impl WatchHeartbeatService {
         }
     }
 
-    async fn refresh_secondary_stream_info(&self, target: &mut WatchTarget, token: &str) -> bool {
-        match self.fetch_stream_info(&target.channel_id, token).await {
+    async fn refresh_secondary_stream_info(&self, target: &mut WatchTarget, token: &str, is_drops_token: bool) -> bool {
+        match self.fetch_stream_info(&target.channel_id, token, is_drops_token).await {
             Ok(Some((broadcast_id, game_id, game_name))) => {
                 target.broadcast_id = Some(broadcast_id);
                 target.game_id = game_id;
@@ -571,7 +663,7 @@ impl WatchHeartbeatService {
     /// target moved on (false then). One at a time: a resolve that finished
     /// while this one waited is adopted. The game is the newest seen for the
     /// channel, judged from when this read was asked for.
-    async fn refresh_stream_info(&self, target: &mut WatchTarget, token: &str) -> bool {
+    async fn refresh_stream_info(&self, target: &mut WatchTarget, token: &str, is_drops_token: bool) -> bool {
         let _one = self.resolve_lock.lock().await;
         match self.target.read().await.as_ref().filter(|t| t.channel_id == target.channel_id) {
             Some(current) if current.broadcast_checked_at.is_some_and(|at| at.elapsed() <= BROADCAST_REFRESH) => {
@@ -582,7 +674,7 @@ impl WatchHeartbeatService {
             None => return false,
         }
         let asked_at = Instant::now();
-        match self.fetch_stream_info(&target.channel_id, token).await {
+        match self.fetch_stream_info(&target.channel_id, token, is_drops_token).await {
             Ok(Some((broadcast_id, game_id, game_name))) => {
                 crate::services::watch_drops::saw_game(&target.channel_id, &game_id, &game_name, asked_at);
                 let (game_id, game_name) =
@@ -642,6 +734,7 @@ impl WatchHeartbeatService {
         &self,
         channel_id: &str,
         token: &str,
+        is_drops_token: bool,
     ) -> Result<Option<(String, String, String)>> {
         let query = r#"
         query GetStreamInfo($channelID: ID!) {
@@ -653,15 +746,39 @@ impl WatchHeartbeatService {
             }
         }
         "#;
-        let response = self
+        let mut req = self
             .client
             .post("https://gql.twitch.tv/gql")
-            .header("Client-Id", CLIENT_ID)
-            .header("Authorization", format!("Bearer {token}"))
+            .header(
+                "Client-Id",
+                if is_drops_token {
+                    CLIENT_ID
+                } else {
+                    env!("TWITCH_WEB_CLIENT_ID")
+                },
+            );
+        if is_drops_token {
+            req = req.header("Authorization", format!("OAuth {token}"));
+        }
+        let response = req
             .json(&json!({ "query": query, "variables": { "channelID": channel_id } }))
             .timeout(Duration::from_secs(10))
             .send()
             .await?;
+        let response = if is_drops_token && response.status() == reqwest::StatusCode::UNAUTHORIZED {
+            // An expired Drops token returns 401 with no stream data; retry
+            // anonymously with the web client ID so we don't misread a live
+            // stream as offline for 5 minutes (SN-520).
+            self.client
+                .post("https://gql.twitch.tv/gql")
+                .header("Client-Id", env!("TWITCH_WEB_CLIENT_ID"))
+                .json(&json!({ "query": query, "variables": { "channelID": channel_id } }))
+                .timeout(Duration::from_secs(10))
+                .send()
+                .await?
+        } else {
+            response
+        };
         let body: serde_json::Value = response.json().await?;
         let stream = &body["data"]["user"]["stream"];
         let Some(id) = stream["id"].as_str() else {
@@ -923,12 +1040,29 @@ mod tests {
     }
 
     #[test]
-    fn the_points_report_never_waits_on_the_gate() {
+    fn legacy_points_hold_only_for_drops_enabled_streams_while_autopilot_owns_the_slot() {
+        // Autopilot owns the slot (`reports_drops == false`):
+        assert!(
+            should_hold_legacy_points(false, true),
+            "drops-enabled stream must hold legacy spade so Twitch's single drop slot is not contested"
+        );
+        assert!(
+            !should_hold_legacy_points(false, false),
+            "non-drops stream still sends legacy spade so it keeps earning channel points"
+        );
+        // On-screen stream reports drops (Autopilot idle, same channel, or opted-in yield):
+        assert!(!should_hold_legacy_points(true, true));
+        assert!(!should_hold_legacy_points(true, false));
+
         let src = include_str!("watch_heartbeat_service.rs").replace("\r\n", "\n");
         let send = fn_body(&src, "async fn tick_primary(", "async fn tick_secondary(");
         let legacy_at = send.find(".send_minute_watched_legacy(").expect("the points send");
         let gate_end = send.find("self.drops_outcome.store(OUTCOME_YIELDED").expect("the held branch");
-        assert!(gate_end < legacy_at, "the points send follows the gated block, outside it");
+        let hold_check = send.find("should_hold_legacy_points(").expect("legacy points contention guard");
+        assert!(
+            gate_end < hold_check && hold_check < legacy_at,
+            "non-drops streams still reach legacy points after the drop gate while drops-enabled streams return before it"
+        );
     }
 
     #[tokio::test]

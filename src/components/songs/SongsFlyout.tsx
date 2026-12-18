@@ -9,6 +9,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, ChevronRight, Loader2, Music } from 'lucide-react';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { useAppStore } from '../../stores/AppStore';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 import { subscribeTheme, themeVersion } from '../../themes';
 import { readSurface, rowTint } from '../../utils/coverTint';
 import { Logger } from '../../utils/logger';
@@ -32,7 +34,6 @@ const HEADING: CSSProperties = {
 
 const noListening = (): Listening | null => null;
 const serverVersion = () => 0;
-const songsCount = (n: number) => (n === 1 ? '1 song' : `${n.toLocaleString('en-US')} songs`);
 
 function RecentCover({ src, fallback }: { src: string | null; fallback?: string }) {
   const [step, setStep] = useState(0);
@@ -86,14 +87,16 @@ export function SongsFlyoutBody({
   onOpenSong,
   onOpenAll,
 }: SongsFlyoutBodyProps) {
+  const t = useT();
+  const fmt = useFormat();
   return (
     <>
       <div className="flex shrink-0 items-baseline gap-3 px-4 pb-2.5 pt-4">
         <h2 className="text-[18px] leading-[23px] text-textPrimary" style={HEADING}>
-          Your songs
+          {t('songs-panel-title')}
         </h2>
         {!!total && (
-          <span className="ml-auto text-[12px] font-medium tabular-nums text-textMuted">{songsCount(total)}</span>
+          <span className="ml-auto text-[12px] font-medium tabular-nums text-textMuted">{t('songs-panel-count', { count: total })}</span>
         )}
       </div>
       <div className="shrink-0 border-b border-borderSubtle px-3 pb-3.5">
@@ -105,20 +108,20 @@ export function SongsFlyoutBody({
           style={ACCENT_FILL}
         >
           {listening ? <ListeningBars small className="text-white" /> : <Music size={18} aria-hidden="true" />}
-          {listening ? 'Listening in' : 'Identify this song'}
+          {listening ? t('songs-flyout-listening-in') : t('songs-flyout-identify')}
         </button>
         <p className="mt-2.5 px-2 text-center text-[12px] leading-[17px] text-textMuted [text-wrap:balance]">
-          {supported ? 'Listens to the stream for a few seconds' : refusal}
+          {supported ? t('songs-flyout-listens-hint') : refusal}
         </p>
       </div>
       {total === 0 ? (
-        <p className="px-4 pb-6 pt-5 text-center text-[13.5px] font-medium text-textSecondary">No songs yet</p>
+        <p className="px-4 pb-6 pt-5 text-center text-[13.5px] font-medium text-textSecondary">{t('songs-panel-none-yet')}</p>
       ) : (
         <>
           {recent.length > 0 && (
             <div className="sn-songs-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-2">
               <h3 className="flex h-9 items-end px-3 pb-1.5 text-[11.5px] font-semibold uppercase leading-4 tracking-[0.06em] text-textMuted">
-                Recent
+                {t('songs-flyout-recent')}
               </h3>
               {recent.map((row) => {
                 const tint = tintFor(row);
@@ -135,7 +138,7 @@ export function SongsFlyoutBody({
                       <span className="truncate text-[14px] font-semibold leading-[19px] text-textPrimary">{row.title}</span>
                       <span className="truncate text-[13px] leading-[18px] text-textSecondary">{row.artist}</span>
                     </span>
-                    <span className="shrink-0 self-start pt-0.5 text-[12px] tabular-nums text-textMuted">{heardAgo(row.last_ms)}</span>
+                    <span className="shrink-0 self-start pt-0.5 text-[12px] tabular-nums text-textMuted">{heardAgo(row.last_ms, t, fmt)}</span>
                   </button>
                 );
               })}
@@ -146,7 +149,7 @@ export function SongsFlyoutBody({
             onClick={onOpenAll}
             className="flex h-[52px] shrink-0 items-center gap-2 border-t border-borderSubtle px-4 text-left outline-none transition-colors duration-150 focus-visible:bg-glass-hover [@media(hover:hover)]:hover:bg-glass-hover"
           >
-            <span className="flex-1 text-[13.5px] font-semibold text-textPrimary">All your songs</span>
+            <span className="flex-1 text-[13.5px] font-semibold text-textPrimary">{t('songs-flyout-all')}</span>
             <ChevronRight size={17} className="text-textMuted" aria-hidden="true" />
           </button>
         </>
@@ -171,6 +174,7 @@ export interface SongsFlyoutProps {
 }
 
 export function SongsFlyout({ placement, arrowRef, onClose, onIdentify, supported, refusal }: SongsFlyoutProps) {
+  const t = useT();
   const open = placement !== null;
   const flyoutRef = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(lastPage);
@@ -258,7 +262,7 @@ export function SongsFlyout({ placement, arrowRef, onClose, onIdentify, supporte
           ref={flyoutRef}
           {...{ [SONGS_FLYOUT_ATTR]: '' }}
           role="dialog"
-          aria-label="Your songs"
+          aria-label={t('songs-panel-title')}
           onPointerDownCapture={pressedInside}
           // The player's own right-click menu stays shut.
           onContextMenu={(e) => e.stopPropagation()}
@@ -300,6 +304,7 @@ export interface SongsSplitButtonProps {
 }
 
 export function SongsSplitButton({ onIdentify, supported, refusal }: SongsSplitButtonProps) {
+  const t = useT();
   const listening = useSyncExternalStore(subscribeListening, getListening, noListening);
   const [placement, setPlacement] = useState<Placement | null>(null);
   const splitRef = useRef<HTMLDivElement>(null);
@@ -317,10 +322,10 @@ export function SongsSplitButton({ onIdentify, supported, refusal }: SongsSplitB
   const noteLabel = !supported
     ? refusal
     : capturing
-      ? 'Stop listening'
+      ? t('songs-flyout-stop-listening')
       : finding
-        ? 'Looking it up'
-        : 'Identify song';
+        ? t('songs-flyout-looking-up')
+        : t('songs-flyout-identify-song');
   const open = placement !== null;
   const noteKey = capturing ? `bars-${listening.id}` : finding ? 'finding' : 'note';
 
@@ -329,7 +334,7 @@ export function SongsSplitButton({ onIdentify, supported, refusal }: SongsSplitB
       <Tooltip content={noteLabel} side="bottom">
         <button
           type="button"
-          aria-label={supported ? noteLabel : 'Identify song'}
+          aria-label={supported ? noteLabel : t('songs-flyout-identify-song')}
           onClick={capturing ? cancelListening : onIdentify}
           disabled={!supported || finding}
           className={`group flex aspect-square items-center justify-center p-2 ${finding ? 'cursor-wait' : ''} ${!supported ? 'cursor-default opacity-40' : ''}`}
@@ -356,11 +361,11 @@ export function SongsSplitButton({ onIdentify, supported, refusal }: SongsSplitB
           </span>
         </button>
       </Tooltip>
-      <Tooltip content="Your songs" side="bottom" disabled={open}>
+      <Tooltip content={t('songs-panel-title')} side="bottom" disabled={open}>
         <button
           ref={arrowRef}
           type="button"
-          aria-label="Your songs"
+          aria-label={t('songs-panel-title')}
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={toggle}

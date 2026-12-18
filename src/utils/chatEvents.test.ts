@@ -57,4 +57,34 @@ describe('chat events', () => {
     // platform wording is used instead of a sentence with a hole in it.
     expect(renderEventTemplate('{username} gifted {count}', ctx)).toBeNull();
   });
+
+  it('names an Emote Chest share a legendary event and offers its emotes to a template', () => {
+    expect(categoryOf('emotelevelingchestshare')).toBe('legendary');
+    expect(eventKeyOf({ provider: 'twitch', tags: { 'msg-id': 'emotelevelingchestshare' } })).toBe('twitch:legendary');
+    const tags = new Map([
+      ['msg-param-emote-id-0', 'emotesv2_32664d3b16e543d8a2c8fe2cb7011503'],
+      ['msg-param-emote-token-0', 'LULDivine'],
+      ['msg-param-emote-id-1', 'emotesv2_ee8bbd6cde674bb7add3a7cd1366419b'],
+      ['msg-param-emote-token-1', 'LULEpic'],
+    ]);
+    const ctx = chatEventTemplateContext(tags, 'legendary', { username: 'opener', displayName: 'Opener' });
+    expect(ctx.emotes).toBe('LULDivine LULEpic');
+    expect(renderEventTemplate('{username} opened an Emote Chest: {emotes}', ctx)).toBe('Opener opened an Emote Chest: LULDivine LULEpic');
+    expect(chatEventTemplateContext(tags, 'subscription', {}).emotes).toBeUndefined();
+  });
+
+  it('lists the pulls rarest first whatever order the tags come in, like the card', () => {
+    const tags = new Map([
+      ['msg-param-emote-id-0', 'emotesv2_95f5135618d04406a6314adf79735c64'],
+      ['msg-param-emote-token-0', 'PogChampUncommon'],
+      ['msg-param-emote-rarity-0', '2'],
+      ['msg-param-emote-id-1', 'emotesv2_3aa2f02d0443434e9b0d1f37158ffb07'],
+      ['msg-param-emote-token-1', 'PogChampDivine'],
+      ['msg-param-emote-rarity-1', '5'],
+      ['msg-param-emote-id-2', 'emotesv2_ee8bbd6cde674bb7add3a7cd1366419b'],
+      ['msg-param-emote-token-2', 'LULEpic'],
+      ['msg-param-emote-rarity-2', 'EPIC'],
+    ]);
+    expect(chatEventTemplateContext(tags, 'legendary', {}).emotes).toBe('PogChampDivine LULEpic PogChampUncommon');
+  });
 });

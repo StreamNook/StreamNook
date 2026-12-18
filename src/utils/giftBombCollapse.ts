@@ -12,6 +12,15 @@ function readTag(tags: TagBag, key: string): string | undefined {
   return (tags as Record<string, string | undefined>)[key];
 }
 
+export function effectiveMsgType(
+  m: { metadata?: { msg_type?: string | null } | null; tags?: TagBag } | null | undefined,
+): string | undefined {
+  if (!m) return undefined;
+  const mt = m.metadata?.msg_type;
+  if (mt && mt !== 'sharedchatnotice') return mt;
+  return readTag(m.tags, 'source-msg-id') || readTag(m.tags, 'msg-id') || mt || undefined;
+}
+
 /** The community-gift origin shared by a bomb's announcement and its children.
  *  Tolerates Map tags (post-parseMessage) or plain-object tags (backend/overlay). */
 export function giftBombOriginOf(tags: TagBag): string | undefined {

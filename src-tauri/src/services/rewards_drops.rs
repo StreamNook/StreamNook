@@ -12,8 +12,10 @@ use crate::models::drops::{
 };
 use crate::services::drop_words;
 use crate::services::game_suggest::sized_box_art;
-use crate::services::watch_drops::{link_prompt, needs_linked_account, WATCHED_LINK_TO_CLAIM};
+use crate::services::i18n::{t, t_args};
+use crate::services::watch_drops::{link_prompt, needs_linked_account, watched_link_to_claim};
 use serde::Serialize;
+use sn_i18n::FluentValue;
 use std::sync::Mutex;
 
 /// Drops earned lately: the first this many, in Twitch's order.
@@ -175,6 +177,18 @@ struct Source {
 
 static LAST: Mutex<Option<Source>> = Mutex::new(None);
 
+/// Running campaigns in the last read for the current Drops sign-in, ignoring
+/// any search; None before the first read.
+pub fn cached_campaign_count() -> Option<u32> {
+    let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
+    let now = chrono::Utc::now();
+    LAST.lock()
+        .ok()?
+        .as_ref()
+        .filter(|s| s.token_epoch == epoch)
+        .map(|s| s.campaigns.iter().filter(|c| c.start_at <= now && c.end_at > now).count() as u32)
+}
+
 pub(crate) fn clear_cache() {
     if let Ok(mut last) = LAST.lock() {
         *last = None;
@@ -218,11 +232,24 @@ pub async fn get(
         let service = drops_service.lock().await;
         let (inventory, campaigns) = tokio::join!(
             service.fetch_inventory_with_fallback(),
-            service.get_all_active_campaigns_cached()
+            service.get_all_active_campaigns_cached_with_ts()
         );
-        if let Err(e) = &campaigns {
-            log::warn!("[Rewards] campaign list read failed: {e}");
-        }
+        let (campaigns, campaigns_fetched_at) = match campaigns {
+            Ok((list, fetched_at)) => (list, Some(fetched_at)),
+            Err(e) => {
+                log::warn!("[Rewards] campaign list read failed: {e}");
+                let fallback = LAST
+                    .lock()
+                    .ok()
+                    .and_then(|l| {
+                        l.as_ref()
+                            .filter(|s| s.token_epoch == epoch)
+                            .map(|s| s.campaigns.clone())
+                    })
+                    .unwrap_or_default();
+                (fallback, None)
+            }
+        };
         let (mut inventory, inventory_stale) = match inventory {
             Ok((inv, stale)) => (Some(inv), stale),
             Err(e) => {
@@ -237,12 +264,17 @@ pub async fn get(
         };
         if let Some(inv) = inventory.as_mut() {
             crate::services::drops_service::fill_account_links(&mut inv.items);
+            crate::services::drops_overview::reconcile_inventory_against_active(
+                inv,
+                &campaigns,
+                campaigns_fetched_at,
+            );
         }
         let source = Source {
             token_epoch: epoch,
             inventory,
             inventory_stale,
-            campaigns: campaigns.unwrap_or_default(),
+            campaigns,
         };
         if let Ok(mut last) = LAST.lock() {
             if crate::services::drops_auth_service::DropsAuthService::token_epoch() == epoch {
@@ -250,8 +282,10 @@ pub async fn get(
             }
         }
     }
-    let now = chrono::Utc::now().timestamp_millis();
+    let now_dt = chrono::Utc::now();
+    let now = now_dt.timestamp_millis();
     let current_epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
+    let live_watch = crate::services::watch_drops::current().view;
     let (mut view, locked) = {
         let last = LAST.lock().ok();
         let locked = crate::services::watch_drops::locked();
@@ -261,10 +295,18 @@ pub async fn get(
             .filter(|s| s.token_epoch == current_epoch)
         {
             Some(source) => {
+                let mut inventory = source.inventory.clone();
+                let mut campaigns = crate::services::drops_service::filter_still_active(
+                    source.campaigns.clone(),
+                    now_dt,
+                );
+                if let Some(inv) = inventory.as_mut() {
+                    crate::services::drops_service::refresh_inventory_statuses(inv, now_dt);
+                }
+                overlay_live_watch(&mut inventory, &mut campaigns, &live_watch);
                 // Chained drops whose earlier drops are unclaimed, read from
                 // the inventory copy first (fresher claims), then the list.
-                let started: Vec<DropCampaign> = source
-                    .inventory
+                let started: Vec<DropCampaign> = inventory
                     .iter()
                     .flat_map(|inv| inv.items.iter().map(|it| it.campaign.clone()))
                     .collect();
@@ -275,8 +317,8 @@ pub async fn get(
                     .map(|d| d.id.clone())
                     .collect();
                 let locked = crate::services::evolution::with_chains(locked, &started, &claimed);
-                let locked = crate::services::evolution::with_chains(locked, &source.campaigns, &claimed);
-                let mut view = build(source.inventory.as_ref(), &source.campaigns, query, now);
+                let locked = crate::services::evolution::with_chains(locked, &campaigns, &claimed);
+                let mut view = build(inventory.as_ref(), &campaigns, query, now);
                 view.inventory_stale = source.inventory_stale;
                 (view, locked)
             }
@@ -285,6 +327,138 @@ pub async fn get(
     };
     apply_locked(&mut view, &locked);
     view
+}
+
+fn recompute_inventory_item_summary(item: &mut InventoryItem) {
+    let drops = &item.campaign.time_based_drops;
+    if drops.is_empty() {
+        return;
+    }
+    let total = drops.len() as i32;
+    let mut claimed = 0i32;
+    let mut in_progress = 0i32;
+    let mut sum = 0.0f32;
+    for d in drops {
+        let p = d.progress.as_ref();
+        if p.is_some_and(|p| p.is_claimed) {
+            claimed += 1;
+            sum += 1.0;
+        } else if let Some(p) = p {
+            if p.current_minutes_watched > 0 {
+                in_progress += 1;
+            }
+            if d.required_minutes_watched > 0 {
+                sum += (p.current_minutes_watched.max(0) as f32 / d.required_minutes_watched as f32)
+                    .min(1.0);
+            }
+        }
+    }
+    item.total_drops = total;
+    item.claimed_drops = claimed;
+    item.drops_in_progress = in_progress;
+    item.progress_percentage = ((sum / total as f32) * 100.0).clamp(0.0, 100.0);
+}
+
+/// Fold live watched minutes / claim state from `watch_drops` into the cached
+/// inventory and active campaigns so mobile Rewards drop timers and progress
+/// bars update in real time instead of waiting on the 5-minute campaign cache
+/// (SN-597).
+fn overlay_live_watch(
+    inventory: &mut Option<InventoryResponse>,
+    campaigns: &mut [DropCampaign],
+    live: &crate::services::watch_drops::WatchDrops,
+) {
+    if live.campaigns.is_empty() {
+        return;
+    }
+    let live_by_drop: std::collections::HashMap<&str, (i32, bool, Option<&str>)> = live
+        .campaigns
+        .iter()
+        .flat_map(|c| c.drops.iter())
+        .map(|d| (d.id.as_str(), (d.current_minutes, d.claimed, d.instance_id.as_deref())))
+        .collect();
+    if live_by_drop.is_empty() {
+        return;
+    }
+    let patch_campaign = |campaign: &mut DropCampaign| -> bool {
+        let mut touched = false;
+        for drop in &mut campaign.time_based_drops {
+            let Some(&(mins, claimed, instance_id)) = live_by_drop.get(drop.id.as_str()) else {
+                continue;
+            };
+            if mins <= 0 && !claimed {
+                continue;
+            }
+            touched = true;
+            let p = drop.progress.get_or_insert_with(|| crate::models::drops::DropProgress {
+                campaign_id: campaign.id.clone(),
+                drop_id: drop.id.clone(),
+                current_minutes_watched: 0,
+                required_minutes_watched: drop.required_minutes_watched,
+                is_claimed: false,
+                last_updated: chrono::Utc::now(),
+                drop_instance_id: instance_id.map(str::to_string),
+                twitch_progress: None,
+            });
+            if mins > p.current_minutes_watched {
+                p.current_minutes_watched = mins;
+            }
+            if claimed {
+                p.is_claimed = true;
+            }
+            if p.drop_instance_id.is_none() {
+                p.drop_instance_id = instance_id.map(str::to_string);
+            }
+            if let Some(tp) = p.twitch_progress.as_mut() {
+                if p.is_claimed {
+                    tp.ready_to_claim = false;
+                } else if drop.required_minutes_watched > 0
+                    && p.current_minutes_watched >= drop.required_minutes_watched
+                {
+                    tp.ready_to_claim = true;
+                }
+            }
+        }
+        touched
+    };
+    let mut existing_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+    if let Some(inv) = inventory.as_mut() {
+        for item in &mut inv.items {
+            existing_ids.insert(item.campaign.id.clone());
+            if patch_campaign(&mut item.campaign) {
+                recompute_inventory_item_summary(item);
+            }
+        }
+    }
+    let mut promoted: Vec<InventoryItem> = Vec::new();
+    for campaign in campaigns.iter_mut() {
+        if patch_campaign(campaign) && !existing_ids.contains(&campaign.id) {
+            let mut item = InventoryItem {
+                campaign: campaign.clone(),
+                status: CampaignStatus::Active,
+                progress_percentage: 0.0,
+                total_drops: campaign.time_based_drops.len() as i32,
+                claimed_drops: 0,
+                drops_in_progress: 0,
+            };
+            recompute_inventory_item_summary(&mut item);
+            promoted.push(item);
+        }
+    }
+    if !promoted.is_empty() {
+        let inv = inventory.get_or_insert_with(|| InventoryResponse {
+            items: Vec::new(),
+            total_campaigns: 0,
+            active_campaigns: 0,
+            upcoming_campaigns: 0,
+            expired_campaigns: 0,
+            completed_drops: Vec::new(),
+        });
+        let added = promoted.len() as i32;
+        inv.items.extend(promoted);
+        inv.total_campaigns += added;
+        inv.active_campaigns += added;
+    }
 }
 
 /// Rewards watching cannot earn yet (an evolution stage whose earlier form is
@@ -320,10 +494,6 @@ fn apply_locked(view: &mut RewardsDrops, locked: &std::collections::HashMap<Stri
     }
 }
 
-fn plural(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
-}
-
 /// "<m>m left" under an hour (at least 1), "<h>h left" under 48 hours,
 /// otherwise "<d>d left"; None once over.
 pub fn ends_in(end_ms: i64, now_ms: i64) -> Option<String> {
@@ -333,11 +503,12 @@ pub fn ends_in(end_ms: i64, now_ms: i64) -> Option<String> {
     }
     let hours = left / 3_600_000;
     Some(if hours < 1 {
-        format!("{}m left", ((left as f64 / 60_000.0).round() as i64).max(1))
+        let mins = ((left as f64 / 60_000.0).round() as i64).max(1);
+        t_args("rs-rewards-drops-ends-minutes", &[("count", FluentValue::from(mins))])
     } else if hours < 48 {
-        format!("{hours}h left")
+        t_args("rs-rewards-drops-ends-hours", &[("count", FluentValue::from(hours))])
     } else {
-        format!("{}d left", hours / 24)
+        t_args("rs-rewards-drops-ends-days", &[("count", FluentValue::from(hours / 24))])
     })
 }
 
@@ -349,24 +520,25 @@ fn matches(query: &str, game: &str, name: &str) -> bool {
     game.to_lowercase().contains(&q) || name.to_lowercase().contains(&q)
 }
 
-fn game_label(campaign: &DropCampaign) -> String {
+fn game_key_and_label(campaign: &DropCampaign) -> (String, String) {
     if campaign.game_name.is_empty() {
-        "Other".to_string()
+        ("Other".to_string(), t("rs-rewards-drops-other"))
     } else {
-        campaign.game_name.clone()
+        (campaign.game_name.clone(), campaign.game_name.clone())
     }
 }
 
 /// Group rows by game: busiest game first, then by name, so the list never
 /// reshuffles between reads. Inside a game, campaigns keep the order they came
 /// in.
-fn group(section: &str, rows: Vec<(String, String, CampaignCard)>) -> Vec<DropsGroup> {
+fn group(section: &str, rows: Vec<(String, String, String, CampaignCard)>) -> Vec<DropsGroup> {
     let mut groups: Vec<DropsGroup> = Vec::new();
-    for (game, art, card) in rows {
-        match groups.iter_mut().find(|g| g.game == game) {
+    for (game_key, game, art, card) in rows {
+        let key = format!("{section}:{game_key}");
+        match groups.iter_mut().find(|g| g.key == key) {
             Some(g) => g.campaigns.push(card),
             None => groups.push(DropsGroup {
-                key: format!("{section}:{game}"),
+                key,
                 game,
                 art: if art.is_empty() { String::new() } else { sized_box_art(&art) },
                 count_label: String::new(),
@@ -376,7 +548,10 @@ fn group(section: &str, rows: Vec<(String, String, CampaignCard)>) -> Vec<DropsG
     }
     groups.sort_by(|a, b| b.campaigns.len().cmp(&a.campaigns.len()).then_with(|| a.game.cmp(&b.game)));
     for g in &mut groups {
-        g.count_label = plural(g.campaigns.len(), "campaign", "campaigns");
+        g.count_label = t_args(
+            "rs-rewards-drops-campaign-count",
+            &[("count", FluentValue::from(g.campaigns.len() as i64))],
+        );
     }
     groups
 }
@@ -399,11 +574,11 @@ fn drop_row(drop: &TimeBasedDrop, unlinked: bool, now_ms: i64) -> DropRow {
         .or(drop.next_reward.as_ref())
         .or(drop.benefit_edges.first());
     let status = if claimed {
-        "Claimed".to_string()
+        t("rs-rewards-drops-status-claimed")
     } else if earned && needs_link {
-        WATCHED_LINK_TO_CLAIM.to_string()
+        watched_link_to_claim()
     } else if done {
-        "Ready".to_string()
+        t("rs-rewards-drops-status-ready")
     } else if need > 0 {
         drop_words::watch_status(drop, need - have)
     } else {
@@ -453,7 +628,10 @@ fn card(campaign: &DropCampaign, item: Option<&InventoryItem>, now_ms: i64) -> C
             sized_box_art(&campaign.image_url)
         }
     });
-    let rewards_label = plural(rewards, "reward", "rewards");
+    let rewards_label = t_args(
+        "rs-rewards-drops-reward-count",
+        &[("count", FluentValue::from(rewards as i64))],
+    );
     let detail = match ends_in(campaign.end_at.timestamp_millis(), now_ms) {
         Some(left) => format!("{rewards_label} · {left}"),
         None => rewards_label.clone(),
@@ -461,7 +639,10 @@ fn card(campaign: &DropCampaign, item: Option<&InventoryItem>, now_ms: i64) -> C
     let channels_label = if campaign.allowed_channels.is_empty() {
         String::new()
     } else {
-        format!("Earn on {}", plural(campaign.allowed_channels.len(), "channel", "channels"))
+        t_args(
+            "rs-rewards-drops-earn-on-channels",
+            &[("count", FluentValue::from(campaign.allowed_channels.len() as i64))],
+        )
     };
     let find_stream = (!campaign.game_id.is_empty() && !campaign.game_name.is_empty() && campaign.has_category)
         .then(|| CategoryRef {
@@ -476,9 +657,21 @@ fn card(campaign: &DropCampaign, item: Option<&InventoryItem>, now_ms: i64) -> C
     let claimed_text = item.map(|i| {
         if !campaign.time_based_drops.is_empty() {
             let numer = (i.claimed_drops.max(0) as usize).min(earnable_total);
-            format!("{numer} of {earnable_total} claimed")
+            t_args(
+                "rs-rewards-drops-claimed-of",
+                &[
+                    ("claimed", FluentValue::from(numer as i64)),
+                    ("total", FluentValue::from(earnable_total as i64)),
+                ],
+            )
         } else {
-            format!("{} of {} claimed", i.claimed_drops, i.total_drops)
+            t_args(
+                "rs-rewards-drops-claimed-of",
+                &[
+                    ("claimed", FluentValue::from(i.claimed_drops as i64)),
+                    ("total", FluentValue::from(i.total_drops as i64)),
+                ],
+            )
         }
     });
     let percent = match item {
@@ -532,22 +725,28 @@ impl CampaignCard {
         self.rewards_label = if self.rewards.is_empty() {
             String::new()
         } else {
-            format!("{}/{} earned", self.rewards.iter().filter(|r| r.held).count(), self.rewards.len())
+            t_args(
+                "rs-rewards-drops-earned-ratio",
+                &[
+                    ("earned", FluentValue::from(self.rewards.iter().filter(|r| r.held).count() as i64)),
+                    ("total", FluentValue::from(self.rewards.len() as i64)),
+                ],
+            )
         };
         self
     }
 }
 
 /// A lone reward's kind label, from Twitch's type, then its art and name.
-fn benefit_kind(b: &crate::models::drops::DropBenefit) -> &'static str {
+fn benefit_kind(b: &crate::models::drops::DropBenefit) -> String {
     let name = b.name.to_lowercase();
     let image = b.image_url.to_lowercase();
     if image.contains("/emoticons/") || name.contains("emote") {
-        "Emote"
+        t("rs-rewards-drops-kind-emote")
     } else if b.distribution_type.as_deref() == Some("BADGE") || image.contains("/badges/") || name.contains("badge") {
-        "Badge"
+        t("rs-rewards-drops-kind-badge")
     } else {
-        "Item"
+        t("rs-rewards-drops-kind-item")
     }
 }
 
@@ -573,20 +772,26 @@ fn reward_tiles(drops: &[&TimeBasedDrop]) -> Vec<RewardTile> {
                 if tiles.iter().any(|(_, t)| t.id == m.id) {
                     continue;
                 }
-                let kind = match m.kind.as_str() {
-                    "badge" => "Badge",
-                    "emote" => "Emote",
-                    _ => "Item",
-                };
+                let kind = t(match m.kind.as_str() {
+                    "badge" => "rs-rewards-drops-kind-badge",
+                    "emote" => "rs-rewards-drops-kind-emote",
+                    _ => "rs-rewards-drops-kind-item",
+                });
                 tiles.push((order, RewardTile {
                     id: m.id.clone(),
                     drop_id: d.id.clone(),
                     name: m.name.clone(),
                     image: m.image_url.clone(),
-                    kind: kind.to_string(),
+                    kind,
                     held: m.held,
                     locked: false,
-                    from: format!("One of {} from {}", d.pool_rewards.len(), d.name),
+                    from: t_args(
+                        "rs-rewards-drops-one-of-from",
+                        &[
+                            ("count", FluentValue::from(d.pool_rewards.len() as i64)),
+                            ("name", FluentValue::from(d.name.as_str())),
+                        ],
+                    ),
                 }));
             }
             continue;
@@ -603,7 +808,7 @@ fn reward_tiles(drops: &[&TimeBasedDrop]) -> Vec<RewardTile> {
             drop_id: d.id.clone(),
             name: if b.name.is_empty() { d.name.clone() } else { b.name.clone() },
             image: b.image_url.clone(),
-            kind: benefit_kind(b).to_string(),
+            kind: benefit_kind(b),
             held: claimed,
             locked: false,
             from: String::new(),
@@ -621,17 +826,22 @@ pub fn build(
     now_ms: i64,
 ) -> RewardsDrops {
     let items: &[InventoryItem] = inventory.map(|i| i.items.as_slice()).unwrap_or_default();
-    // In progress: Twitch calls it active, or a drop has started.
+    // In progress: still active (not expired) and either active or started.
     let in_progress: Vec<&InventoryItem> = items
         .iter()
-        .filter(|i| i.status == CampaignStatus::Active || i.drops_in_progress > 0)
+        .filter(|i| {
+            i.status != CampaignStatus::Expired
+                && i.campaign.end_at.timestamp_millis() >= now_ms
+                && (i.status == CampaignStatus::Active || i.drops_in_progress > 0)
+        })
         .collect();
     let started: std::collections::HashSet<&str> = in_progress.iter().map(|i| i.campaign.id.as_str()).collect();
     // Running and not started, soonest to end first.
     let mut available: Vec<&DropCampaign> = campaigns
         .iter()
         .filter(|c| {
-            !started.contains(c.id.as_str())
+            c.end_at.timestamp_millis() >= now_ms
+                && !started.contains(c.id.as_str())
                 && c.time_based_drops
                     .iter()
                     .any(crate::services::drops_service::is_earnable_drop)
@@ -642,12 +852,18 @@ pub fn build(
     let progress_rows = in_progress
         .iter()
         .filter(|i| matches(query, &i.campaign.game_name, &i.campaign.name))
-        .map(|i| (game_label(&i.campaign), i.campaign.image_url.clone(), card(&i.campaign, Some(i), now_ms)))
+        .map(|i| {
+            let (game_key, game) = game_key_and_label(&i.campaign);
+            (game_key, game, i.campaign.image_url.clone(), card(&i.campaign, Some(i), now_ms))
+        })
         .collect();
     let available_rows = available
         .iter()
         .filter(|c| matches(query, &c.game_name, &c.name))
-        .map(|c| (game_label(c), c.image_url.clone(), card(c, None, now_ms)))
+        .map(|c| {
+            let (game_key, game) = game_key_and_label(c);
+            (game_key, game, c.image_url.clone(), card(c, None, now_ms))
+        })
         .collect();
     let completed: &[CompletedDrop] = inventory.map(|i| i.completed_drops.as_slice()).unwrap_or_default();
     // A search narrows what was earned too, so nothing unrelated reads as a match.
@@ -668,14 +884,18 @@ pub fn build(
     RewardsDrops {
         connected: true,
         query: query.to_string(),
-        no_match: if !query.is_empty() && nothing { format!("Nothing matches \u{201C}{query}\u{201D}.") } else { String::new() },
+        no_match: if !query.is_empty() && nothing {
+            t_args("rs-rewards-drops-no-match", &[("query", FluentValue::from(query))])
+        } else {
+            String::new()
+        },
         in_progress,
         available,
         earned,
         in_progress_empty: if query.is_empty() {
-            "No drop campaigns in progress. Watch a drops-enabled stream to start earning.".to_string()
+            t("rs-rewards-drops-in-progress-empty")
         } else {
-            "No drops in progress match that search.".to_string()
+            t("rs-rewards-drops-in-progress-no-match")
         },
         inventory_stale: false,
     }
@@ -1111,5 +1331,121 @@ mod tests {
         let mut c = campaign("1", "Rust", 20, vec![]);
         c.has_category = false;
         assert!(card(&c, None, now()).find_stream.is_none());
+    }
+
+    #[test]
+    fn overlay_live_watch_updates_card_percent_and_promotes_started_campaign() {
+        let mut inv_campaign = campaign("c-inv", "Rust", 20, vec![drop("d1", 60, Some(10), false)]);
+        inv_campaign.time_based_drops.push(drop("d2", 60, Some(0), false));
+        let mut inv_item = item(inv_campaign, CampaignStatus::Active, 0);
+        inv_item.progress_percentage = 8.0;
+
+        let avail_campaign = campaign("c-avail", "Valorant", 20, vec![drop("d3", 30, None, false)]);
+        let mut inventory = Some(InventoryResponse {
+            items: vec![inv_item],
+            total_campaigns: 1,
+            active_campaigns: 1,
+            upcoming_campaigns: 0,
+            expired_campaigns: 0,
+            completed_drops: vec![],
+        });
+        let mut campaigns = vec![avail_campaign];
+
+        let here_drop = |id: &str, name: &str, mins: i32, req: i32, claimed: bool, inst: Option<&str>| {
+            crate::services::watch_drops::HereDrop {
+                id: id.into(),
+                instance_id: inst.map(str::to_string),
+                name: name.into(),
+                image: String::new(),
+                claimed,
+                ready: false,
+                pending: false,
+                connect: false,
+                needs_link: false,
+                watched: false,
+                locked: false,
+                lead: false,
+                status: String::new(),
+                detail: None,
+                bar: None,
+                current_minutes: mins,
+                required_minutes: req,
+                claim_label: String::new(),
+            }
+        };
+        let here_campaign = |id: &str, name: &str, game: &str, drops| crate::services::watch_drops::HereCampaign {
+            id: id.into(),
+            name: name.into(),
+            game_name: game.into(),
+            art: String::new(),
+            box_art: String::new(),
+            ends: String::new(),
+            claimed_label: String::new(),
+            started: true,
+            link_url: None,
+            needs_link: false,
+            link_prompt: None,
+            cumulative_minutes: 0,
+            drops,
+        };
+
+        let live = crate::services::watch_drops::WatchDrops {
+            campaigns: vec![
+                here_campaign(
+                    "c-inv",
+                    "Rust",
+                    "Rust",
+                    vec![
+                        here_drop("d1", "Skin 1", 60, 60, true, Some("inst-1")),
+                        here_drop("d2", "Skin 2", 30, 60, false, None),
+                    ],
+                ),
+                here_campaign(
+                    "c-avail",
+                    "Valorant",
+                    "Valorant",
+                    vec![here_drop("d3", "Spray", 15, 30, false, None)],
+                ),
+            ],
+            ..Default::default()
+        };
+
+        overlay_live_watch(&mut inventory, &mut campaigns, &live);
+        let view = build(inventory.as_ref(), &campaigns, "", now());
+
+        let rust_group = view.in_progress.iter().find(|g| g.game == "Rust").expect("Rust group");
+        assert_eq!(rust_group.campaigns[0].claimed_label, "1 of 2 claimed");
+        assert!((rust_group.campaigns[0].percent - 75.0).abs() < 0.1);
+
+        let val_group = view.in_progress.iter().find(|g| g.game == "Valorant").expect("Valorant promoted");
+        assert!((val_group.campaigns[0].percent - 50.0).abs() < 0.1);
+        assert!(view.available.iter().all(|g| g.game != "Valorant"));
+    }
+
+    #[test]
+    fn expired_and_ended_early_campaigns_are_excluded_from_mobile_rewards() {
+        let live_campaign = campaign("live-1", "Rust", 20, vec![drop("d-live", 60, Some(15), false)]);
+        let ended_early = campaign("vb-early", "Vaultbreakers", 25, vec![drop("d-vb", 60, Some(30), false)]);
+        let past_end = campaign("past-1", "OldGame", 10, vec![drop("d-old", 60, Some(20), false)]);
+
+        let mut inventory = inv(
+            vec![
+                item(live_campaign.clone(), CampaignStatus::Active, 1),
+                item(ended_early.clone(), CampaignStatus::Active, 1),
+                item(past_end.clone(), CampaignStatus::Active, 1),
+            ],
+            0,
+        );
+        let fetched_at = Utc.with_ymd_and_hms(2026, 10, 16, 0, 0, 0).unwrap();
+        crate::services::drops_overview::reconcile_inventory_against_active(
+            &mut inventory,
+            std::slice::from_ref(&live_campaign),
+            Some(fetched_at),
+        );
+
+        let view = build(Some(&inventory), &[live_campaign, past_end], "", now());
+        assert_eq!(view.in_progress.len(), 1);
+        assert_eq!(view.in_progress[0].game, "Rust");
+        assert!(view.available.is_empty(), "expired campaign must not appear in available");
     }
 }

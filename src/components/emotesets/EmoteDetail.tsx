@@ -20,6 +20,7 @@ import {
   type EmoteDetail as EmoteDetailData, type ChannelSet, type EditableChannel,
 } from '../../services/seventvEditorService';
 import { SevenTvAvatar } from '../SevenTvAvatar';
+import { t as translate, useT } from '../../i18n';
 
 export interface DetailContext {
   emoteId: string;
@@ -52,6 +53,7 @@ const SIZES: { scale: '1x' | '2x' | '3x' | '4x'; px: number }[] = [
 ];
 
 export default function EmoteDetail({ ctx, canManage, sets, workingSetId, channels, channelsLoading, onConnect, onClose, onChanged }: Props) {
+  const t = useT();
   const addToast = useAppStore((s) => s.addToast);
   const [data, setData] = useState<EmoteDetailData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -81,7 +83,7 @@ export default function EmoteDetail({ ctx, canManage, sets, workingSetId, channe
         if (!cancelled) setData(d);
       })
       .catch((e) => {
-        if (e instanceof SevenTVSessionExpired) addToast('Your 7TV session expired. Reconnect your 7TV account.', 'error');
+        if (e instanceof SevenTVSessionExpired) addToast(translate('emote-sets-session-expired'), 'error');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -99,9 +101,9 @@ export default function EmoteDetail({ ctx, canManage, sets, workingSetId, channe
         after?.();
         onChanged?.();
       } catch (e) {
-        if (e instanceof SevenTVSessionExpired) addToast('Your 7TV session expired. Reconnect your 7TV account.', 'error');
+        if (e instanceof SevenTVSessionExpired) addToast(translate('emote-sets-session-expired'), 'error');
         else if (e instanceof SevenTVGraphQLError) addToast(e.message, 'error');
-        else addToast(e instanceof Error ? e.message : 'Action failed', 'error');
+        else addToast(e instanceof Error ? e.message : translate('emote-sets-action-failed'), 'error');
       } finally {
         setBusy(false);
       }
@@ -124,7 +126,7 @@ export default function EmoteDetail({ ctx, canManage, sets, workingSetId, channe
           <div className="min-w-0">
             <div className="text-lg font-semibold text-textPrimary truncate">{displayName}</div>
             {ctx.inSet && data && alias !== data.defaultName && (
-              <div className="text-[11px] text-textMuted">original: {data.defaultName}</div>
+              <div className="text-[11px] text-textMuted">{t('emote-detail-original', { name: data.defaultName })}</div>
             )}
             {data?.ownerName && (
               // A valid 7TV user id makes the uploader a chip to their 7TV
@@ -153,7 +155,7 @@ export default function EmoteDetail({ ctx, canManage, sets, workingSetId, channe
                       loading="lazy"
                     />
                   )}
-                  <span>by {data.ownerName}</span>
+                  <span>{t('emote-detail-by', { name: data.ownerName })}</span>
                 </div>
               )
             )}
@@ -179,12 +181,12 @@ export default function EmoteDetail({ ctx, canManage, sets, workingSetId, channe
             <Loader2 size={14} className="animate-spin text-textSecondary" />
           ) : (
             <>
-              {data?.animated && <Chip>Animated</Chip>}
-              {(ctx.inSet ? zeroWidth : data?.zeroWidth) && <Chip>Overlay</Chip>}
-              {data?.nsfw && <Chip tone="warn">NSFW</Chip>}
+              {data?.animated && <Chip>{t('emote-detail-animated')}</Chip>}
+              {(ctx.inSet ? zeroWidth : data?.zeroWidth) && <Chip>{t('emote-detail-overlay')}</Chip>}
+              {data?.nsfw && <Chip tone="warn">{t('emote-detail-nsfw')}</Chip>}
               {typeof data?.channelCount === 'number' && (
                 <span className="text-[11px] text-textMuted flex items-center gap-1">
-                  <Hash size={11} /> {data.channelCount.toLocaleString()} channels
+                  <Hash size={11} /> {t('emote-detail-channel-count', { count: data.channelCount })}
                 </span>
               )}
             </>
@@ -193,8 +195,8 @@ export default function EmoteDetail({ ctx, canManage, sets, workingSetId, channe
 
         {data?.tags && data.tags.length > 0 && (
           <div className="flex items-center justify-center gap-1.5 flex-wrap px-5 pt-3">
-            {data.tags.slice(0, 8).map((t) => (
-              <span key={t} className="text-[10px] text-textSecondary bg-glass rounded-full px-2 py-0.5">#{t}</span>
+            {data.tags.slice(0, 8).map((tag) => (
+              <span key={tag} className="text-[10px] text-textSecondary bg-glass rounded-full px-2 py-0.5">#{tag}</span>
             ))}
           </div>
         )}
@@ -215,25 +217,25 @@ export default function EmoteDetail({ ctx, canManage, sets, workingSetId, channe
                     }}
                     className="flex-1 px-2 py-1.5 rounded bg-glass text-sm text-textPrimary outline-none focus:ring-1 focus:ring-accent/40"
                   />
-                  <button onClick={() => handle(() => renameEmote(ctx.inSet!.setId, ctx.emoteId, draft.trim(), alias), () => { setAlias(draft.trim()); setRenaming(false); })} disabled={busy} className="glass-button px-3 py-1.5 rounded text-sm text-textPrimary">Save</button>
+                  <button onClick={() => handle(() => renameEmote(ctx.inSet!.setId, ctx.emoteId, draft.trim(), alias), () => { setAlias(draft.trim()); setRenaming(false); })} disabled={busy} className="glass-button px-3 py-1.5 rounded text-sm text-textPrimary">{t('common-save')}</button>
                 </div>
               ) : (
                 <button onClick={() => { setDraft(alias); setRenaming(true); }} className="glass-button px-3 py-1.5 rounded text-sm text-textPrimary flex items-center gap-1.5">
-                  <Pencil size={13} /> Rename
+                  <Pencil size={13} /> {t('emote-detail-rename')}
                 </button>
               )}
-              <Tooltip content={zeroWidth ? 'Unset overlay' : 'Make overlay (zero-width)'} side="top" delay={200}>
+              <Tooltip content={zeroWidth ? t('emote-detail-unset-overlay') : t('emote-detail-make-overlay')} side="top" delay={200}>
                 <button
                   onClick={() => handle(() => setEmoteZeroWidth(ctx.inSet!.setId, ctx.emoteId, !zeroWidth, alias), () => setZeroWidth((v) => !v))}
                   disabled={busy}
                   className={`glass-button px-3 py-1.5 rounded text-sm flex items-center gap-1.5 ${zeroWidth ? 'text-accent' : 'text-textPrimary'}`}
                 >
-                  <LayersIcon size={13} /> Overlay
+                  <LayersIcon size={13} /> {t('emote-detail-overlay')}
                 </button>
               </Tooltip>
               {confirmRemove ? (
                 <div className="flex items-center gap-1 ml-auto">
-                  <span className="text-[11px] text-textSecondary">Remove?</span>
+                  <span className="text-[11px] text-textSecondary">{t('emote-detail-remove-confirm')}</span>
                   <button onClick={() => handle(() => removeEmote(ctx.inSet!.setId, ctx.emoteId, alias), () => { setRemoved(true); onClose(); })} disabled={busy} className="px-2 py-1 rounded text-red-400 hover:bg-glass"><Check size={14} /></button>
                   <button onClick={() => setConfirmRemove(false)} className="px-2 py-1 rounded text-textSecondary hover:bg-glass"><X size={14} /></button>
                 </div>
@@ -264,7 +266,7 @@ export default function EmoteDetail({ ctx, canManage, sets, workingSetId, channe
                   onClick={() => setSetMenuOpen((v) => !v)}
                   className="w-full flex items-center justify-between gap-2 glass-button px-3 py-1.5 rounded text-sm text-textPrimary"
                 >
-                  <span className="truncate">{addTarget ? `Add to: ${addTarget.name}` : 'Choose a set'}</span>
+                  <span className="truncate">{addTarget ? t('emote-detail-add-to', { name: addTarget.name }) : t('emote-detail-choose-set')}</span>
                   <ChevronDown size={14} className="text-textSecondary shrink-0" />
                 </button>
                 {setMenuOpen && (
@@ -286,7 +288,7 @@ export default function EmoteDetail({ ctx, canManage, sets, workingSetId, channe
                 )}
               </div>
               {addTarget && addedTo.has(addTarget.id) ? (
-                <span className="text-sm text-emerald-400 flex items-center gap-1 px-2"><Check size={15} /> Added</span>
+                <span className="text-sm text-emerald-400 flex items-center gap-1 px-2"><Check size={15} /> {t('emote-detail-added')}</span>
               ) : (
                 <button
                   onClick={() =>
@@ -299,7 +301,7 @@ export default function EmoteDetail({ ctx, canManage, sets, workingSetId, channe
                   disabled={busy || !addTarget}
                   className="glass-button px-3 py-1.5 rounded text-sm text-textPrimary flex items-center gap-1.5 disabled:opacity-60"
                 >
-                  {busy ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Add
+                  {busy ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} {t('common-add')}
                 </button>
               )}
             </div>
@@ -307,16 +309,16 @@ export default function EmoteDetail({ ctx, canManage, sets, workingSetId, channe
 
           <div className="flex items-center gap-2 pt-1">
             <button
-              onClick={() => { navigator.clipboard?.writeText(`https://7tv.app/emotes/${ctx.emoteId}`); addToast('Emote link copied', 'success', undefined, { notice: 'copied' }); }}
+              onClick={() => { navigator.clipboard?.writeText(`https://7tv.app/emotes/${ctx.emoteId}`); addToast(t('emote-sets-link-copied'), 'success', undefined, { notice: 'copied' }); }}
               className="text-xs text-textSecondary hover:text-textPrimary flex items-center gap-1.5"
             >
-              <Copy size={13} /> Copy link
+              <Copy size={13} /> {t('common-copy-link')}
             </button>
             <button
               onClick={() => invoke('open_browser_url', { url: `https://7tv.app/emotes/${ctx.emoteId}` }).catch(() => {})}
               className="text-xs text-textSecondary hover:text-textPrimary flex items-center gap-1.5"
             >
-              <ExternalLink size={13} /> Open on 7tv.app
+              <ExternalLink size={13} /> {t('emote-sets-open-on-seventv')}
             </button>
           </div>
         </div>
@@ -390,6 +392,7 @@ function GlobalAddControl({
   zeroWidthDefault?: boolean;
   onConnect?: () => void;
 }) {
+  const t = useT();
   const addToast = useAppStore((s) => s.addToast);
   const [channelId, setChannelId] = useState<string | null>(channels[0]?.seventvUserId ?? null);
 
@@ -421,7 +424,7 @@ function GlobalAddControl({
         setSetId(active?.id ?? usable[0]?.id ?? null);
       })
       .catch((e) => {
-        if (e instanceof SevenTVSessionExpired) addToast('Your 7TV session expired. Reconnect your 7TV account.', 'error');
+        if (e instanceof SevenTVSessionExpired) addToast(translate('emote-sets-session-expired'), 'error');
       })
       .finally(() => {
         if (!cancelled) setLoadingSets(false);
@@ -439,7 +442,7 @@ function GlobalAddControl({
   if (channelsLoading) {
     return (
       <div className="text-[11px] text-textMuted flex items-center gap-2">
-        <Loader2 size={13} className="animate-spin" /> Loading your channels…
+        <Loader2 size={13} className="animate-spin" /> {t('emote-detail-loading-channels')}
       </div>
     );
   }
@@ -448,15 +451,15 @@ function GlobalAddControl({
       <div className="space-y-2">
         <div className="text-[11px] text-textMuted">
           {onConnect
-            ? 'Connect your 7TV account to add this emote to a channel you edit.'
-            : 'Connect your 7TV account and be an editor of a channel to add this emote from here.'}
+            ? t('emote-detail-connect-to-add')
+            : t('emote-detail-connect-and-edit')}
         </div>
         {onConnect && (
           <button
             onClick={onConnect}
             className="glass-button px-3 py-1.5 rounded text-sm text-textPrimary flex items-center gap-2"
           >
-            <SevenTVLogo className="h-3.5 w-auto text-[#29b6f6]" /> Connect 7TV
+            <SevenTVLogo className="h-3.5 w-auto text-[#29b6f6]" /> {t('emote-detail-connect-seventv')}
           </button>
         )}
       </div>
@@ -469,11 +472,11 @@ function GlobalAddControl({
     try {
       await addEmote(setId, emoteId, { zeroWidth: zeroWidthDefault || undefined });
       setAdded((s) => new Set(s).add(key));
-      addToast('Emote added', 'success');
+      addToast(translate('emote-detail-emote-added'), 'success');
     } catch (e) {
-      if (e instanceof SevenTVSessionExpired) addToast('Your 7TV session expired. Reconnect your 7TV account.', 'error');
+      if (e instanceof SevenTVSessionExpired) addToast(translate('emote-sets-session-expired'), 'error');
       else if (e instanceof SevenTVGraphQLError) addToast(e.message, 'error');
-      else addToast(e instanceof Error ? e.message : 'Could not add emote', 'error');
+      else addToast(e instanceof Error ? e.message : translate('add-emotes-drawer-add-failed'), 'error');
     } finally {
       setBusy(false);
     }
@@ -481,9 +484,9 @@ function GlobalAddControl({
 
   return (
     <div className="space-y-1.5">
-      <div className="text-[11px] text-textMuted">Add to a channel you edit</div>
+      <div className="text-[11px] text-textMuted">{t('emote-detail-add-to-channel')}</div>
       <div className="flex items-center gap-2">
-        <Picker label={channel ? channel.displayName : 'Channel'}>
+        <Picker label={channel ? channel.displayName : t('emote-detail-channel')}>
           {(close) =>
             channels.map((c) => (
               <PickerItem
@@ -491,13 +494,13 @@ function GlobalAddControl({
                 active={c.seventvUserId === channelId}
                 onClick={() => { setChannelId(c.seventvUserId); close(); }}
               >
-                <span className="truncate">{c.displayName}{c.isSelf ? ' (you)' : ''}</span>
+                <span className="truncate">{c.isSelf ? t('emote-detail-channel-self', { name: c.displayName }) : c.displayName}</span>
               </PickerItem>
             ))
           }
         </Picker>
         <Picker
-          label={loadingSets ? 'Loading…' : set ? set.name : 'Set'}
+          label={loadingSets ? t('common-loading') : set ? set.name : t('emote-detail-set')}
           disabled={loadingSets || !sets || sets.length === 0}
         >
           {(close) =>
@@ -510,19 +513,19 @@ function GlobalAddControl({
           }
         </Picker>
         {isAdded ? (
-          <span className="text-sm text-emerald-400 flex items-center gap-1 px-1 shrink-0"><Check size={15} /> Added</span>
+          <span className="text-sm text-emerald-400 flex items-center gap-1 px-1 shrink-0"><Check size={15} /> {t('emote-detail-added')}</span>
         ) : (
           <button
             onClick={doAdd}
             disabled={busy || !setId || !canAddHere}
             className="glass-button px-3 py-1.5 rounded text-sm text-textPrimary flex items-center gap-1.5 disabled:opacity-60 shrink-0"
           >
-            {busy ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Add
+            {busy ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} {t('common-add')}
           </button>
         )}
       </div>
       {channel && !canAddHere && (
-        <div className="text-[11px] text-amber-400/90">You don't have permission to edit emotes on {channel.displayName}.</div>
+        <div className="text-[11px] text-amber-400/90">{t('emote-detail-no-permission', { name: channel.displayName })}</div>
       )}
     </div>
   );

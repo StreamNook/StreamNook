@@ -7,10 +7,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../stores/AppStore';
 import { injectSystemMessage, systemSourceFor } from '../stores/chatConnectionStore';
+import { t as translate } from '../i18n';
 import { Logger } from './logger';
 
 export type SlashUi =
-  | { kind: 'open_user_card'; user_id: string; login: string; display_name: string }
+  | { kind: 'open_user_card'; user_id: string; login: string; display_name: string; color?: string | null }
   | { kind: 'clear_local_chat' }
   | { kind: 'open_poll_composer'; channel: string; composer: 'poll' | 'prediction' }
   | { kind: 'create_clip'; channel: string; channel_id: string; title: string }
@@ -110,7 +111,12 @@ export async function applySlashUi(ui: SlashUi, channel: string, channelId: stri
         // The active pane (main chat or a MultiChat window) decides where.
         window.dispatchEvent(
           new CustomEvent('streamnook-open-user-card', {
-            detail: { userId: ui.user_id, username: ui.login, displayName: ui.display_name },
+            detail: {
+              userId: ui.user_id,
+              username: ui.login,
+              displayName: ui.display_name,
+              color: ui.color ?? undefined,
+            },
           }),
         );
         return;
@@ -130,7 +136,7 @@ export async function applySlashUi(ui: SlashUi, channel: string, channelId: stri
           .createClip({ channel: ui.channel || channel, channelId: ui.channel_id || channelId, title: ui.title })
           .catch((err) => {
             Logger.error('[Slash] /clip failed:', err);
-            toast("Twitch couldn't make the clip. Try again.", 'error');
+            toast(translate('slash-ui-clip-failed'), 'error');
           });
         return;
       case 'identify_song': {
@@ -154,10 +160,10 @@ export async function applySlashUi(ui: SlashUi, channel: string, channelId: stri
       case 'reload_stream': {
         const app = useAppStore.getState();
         if (!app.currentStream?.user_login || app.currentMediaType !== 'live') {
-          toast('/reload: no active live stream', 'error');
+          toast(translate('slash-ui-reload-no-stream'), 'error');
           return;
         }
-        toast('Reloading stream and chat...', 'info');
+        toast(translate('slash-ui-reloading'), 'info');
         void app.reloadStreamAndChat();
         return;
       }
@@ -176,14 +182,14 @@ export async function applySlashUi(ui: SlashUi, channel: string, channelId: stri
           const { openChatOverlayWindow } = await import('./chatOverlayWindow');
           await openChatOverlayWindow({ channel: ui.channel, channelId: ui.channel_id ?? undefined }).catch((err) => {
             Logger.error('[Slash] /overlay failed:', err);
-            toast('Failed to open chat overlay', 'error');
+            toast(translate('slash-ui-overlay-failed'), 'error');
           });
         } else {
           const { openMultiChatWindow } = await import('./multichatWindow');
           await openMultiChatWindow({ channel: ui.channel, channelId: ui.channel_id ?? undefined, newWindow: true }).catch(
             (err) => {
               Logger.error('[Slash] /popup failed:', err);
-              toast('Failed to open MultiChat window', 'error');
+              toast(translate('slash-ui-multichat-failed'), 'error');
             },
           );
         }
@@ -194,7 +200,7 @@ export async function applySlashUi(ui: SlashUi, channel: string, channelId: stri
       case 'open_search': {
         const { getChatSearchController } = await import('../keybindings/chatSearchController');
         const controller = getChatSearchController();
-        if (!controller) toast('Chat search is not available here', 'info');
+        if (!controller) toast(translate('slash-ui-search-unavailable'), 'info');
         else controller.openSearch();
         return;
       }
@@ -224,32 +230,37 @@ export async function applySlashUi(ui: SlashUi, channel: string, channelId: stri
           .getState()
           .chats.find((c) => c.provider === 'twitch' && c.login.toLowerCase() === ui.login);
         if (!docked) {
-          toast(`${ui.login || 'That chat'} is not in your chat dock`, 'info');
+          toast(
+            ui.login
+              ? translate('slash-ui-not-in-dock', { channel: ui.login })
+              : translate('slash-ui-chat-not-in-dock'),
+            'info',
+          );
           return;
         }
         await undockChat(`twitch:${docked.login.toLowerCase()}`);
-        toast(`Left ${docked.display_name || docked.login}'s chat`, 'success');
+        toast(translate('slash-ui-left-chat', { channel: docked.display_name || docked.login }), 'success');
         return;
       }
       case 'speak': {
         // Android speaks through its own plugin (`speak_android`); every
         // platform says the same words when it cannot.
         const { speakText } = await import('./speech');
-        if (!(await speakText(ui.text))) toast('Text to speech is not available on this system', 'error');
+        if (!(await speakText(ui.text))) toast(translate('slash-ui-tts-unavailable'), 'error');
         return;
       }
       case 'window_effect':
-        if (!playWindowEffect(ui.effect)) toast('Skipped: reduced motion is on', 'info');
+        if (!playWindowEffect(ui.effect)) toast(translate('slash-ui-reduced-motion'), 'info');
         return;
       case 'screenshot': {
         const video = findPlayerVideo();
         if (!video) {
-          toast('No stream is playing to take a screenshot of', 'error');
+          toast(translate('slash-ui-no-stream-screenshot'), 'error');
           return;
         }
         const rect = await screenRectOf(video);
         const path = await invoke<string>('save_stream_screenshot', { ...rect, channel: channel || null });
-        noticeIn(channel, `Screenshot saved: ${path}`);
+        noticeIn(channel, translate('slash-ui-screenshot-saved', { path }));
         return;
       }
     }

@@ -4,6 +4,8 @@ import { DiscordGlyph } from '../ui/DiscordGlyph';
 import streamnookLogo from '../../assets/streamnook-logo.png';
 import { SettingsSection, SettingsRow } from './_primitives';
 import { useAppStore } from '../../stores/AppStore';
+import { t as translate, useT } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 import { IS_MOBILE } from '../../utils/platform';
 import { GroupLabel } from '../../mobile/ui/GroupedList';
 import { useSettingReset } from './settingReset';
@@ -52,6 +54,7 @@ const clamp = (lines: number): CSSProperties => ({
 });
 
 const SupportSettings = () => {
+    const t = useT();
     const [invite, setInvite] = useState<CommunityInvite | null>(null);
     // Banners that failed to load; the header falls through to the next one.
     const [failedBanners, setFailedBanners] = useState<string[]>([]);
@@ -106,16 +109,16 @@ const SupportSettings = () => {
             <div className={`flex w-full flex-col items-center ${IS_MOBILE ? '' : 'my-auto max-w-[400px]'}`}>
                 {IS_MOBILE && (
                     <GroupLabel as="h3" className="self-stretch px-4 pb-2" data-settings-section="Community">
-                        Community
+                        {t('support-settings-community')}
                     </GroupLabel>
                 )}
                 <div className="mb-5 flex max-w-[340px] flex-col items-center text-center">
                 <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/10 p-2.5">
                     <img src={streamnookLogo} alt="StreamNook" className="h-full w-full object-contain" />
                 </div>
-                <h2 className="text-[17px] font-semibold text-textPrimary">Join the community</h2>
+                <h2 className="text-[17px] font-semibold text-textPrimary">{t('support-settings-join-title')}</h2>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-textSecondary">
-                    Get help, request features, hear about updates, and hang out with other StreamNook users.
+                    {t('support-settings-join-copy')}
                 </p>
             </div>
 
@@ -194,17 +197,19 @@ const SupportSettings = () => {
                                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-500 opacity-60" />
                                     <span className="relative inline-flex h-2 w-2 rounded-full bg-green-500" />
                                 </span>
-                                <span className="font-semibold text-textPrimary">
-                                    {presence!.toLocaleString()}
-                                </span>{' '}
-                                Online
+                                <Rich
+                                    id="support-settings-online"
+                                    args={{ count: presence! }}
+                                    tags={{ n: (c) => <span className="font-semibold text-textPrimary">{c}</span> }}
+                                />
                             </span>
                             <span className="flex items-center gap-1.5 text-[12px] text-textSecondary">
                                 <span className="h-2 w-2 rounded-full bg-textMuted/50" />
-                                <span className="font-semibold text-textPrimary">
-                                    {members!.toLocaleString()}
-                                </span>{' '}
-                                Members
+                                <Rich
+                                    id="support-settings-members"
+                                    args={{ count: members! }}
+                                    tags={{ n: (c) => <span className="font-semibold text-textPrimary">{c}</span> }}
+                                />
                             </span>
                         </div>
                     )}
@@ -214,7 +219,7 @@ const SupportSettings = () => {
                         className="discord-join-button mt-4 flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-[13px] font-semibold text-white"
                     >
                         <DiscordGlyph size={17} />
-                        Join the Discord
+                        {t('support-settings-join-discord')}
                     </button>
                 </div>
                 </div>
@@ -235,13 +240,14 @@ const SupportSettings = () => {
 
 /** Phone only: the desktop says this in its About popup, and the phone has no title bar. */
 const DevicesSection = () => {
+    const t = useT();
     const { current, others, version } = useClientPlatform();
     return (
         <SettingsSection label="Devices">
             <SettingsRow
                 title="This device"
                 logo={<PlatformLogo platform={current.key} />}
-                description={version ? `${current.name} · Version ${version}` : current.name}
+                description={version ? t('support-settings-device-version', { name: current.name, version }) : current.name}
             />
             <SettingsRow title="Also on your other devices">
                 <OtherPlatformLinks platforms={others} large className="mb-1" />
@@ -255,15 +261,16 @@ async function exportLogs(to: 'downloads' | 'share') {
     const toast = useAppStore.getState().addToast;
     try {
         const result = await invoke<string>('export_logs', { to });
-        if (result === 'saved') toast('Saved to your Downloads folder.', 'success');
-        else if (result === 'empty') toast('Nothing has been logged yet.', 'info');
+        if (result === 'saved') toast(translate('support-settings-logs-saved'), 'success');
+        else if (result === 'empty') toast(translate('support-settings-logs-empty'), 'info');
     } catch (e) {
         Logger.warn('[Support] export logs failed:', e);
-        toast('Could not get the logs. Try again.', 'error');
+        toast(translate('support-settings-logs-failed'), 'error');
     }
 }
 
 const DiagnosticLoggingSection = () => {
+    const t = useT();
     const settings = useAppStore((s) => s.settings);
     const { updateSettings } = useAppStore.getState();
     // Absent means ON, matching how AppStore reads it (`!== false`), so an
@@ -301,13 +308,13 @@ const DiagnosticLoggingSection = () => {
                                 onClick={() => void exportLogs('downloads')}
                                 className="px-3 py-1.5 rounded-md text-sm text-textPrimary bg-white/[0.1] hover:bg-white/[0.14] transition-colors"
                             >
-                                Save to Downloads
+                                {t('support-settings-save-to-downloads')}
                             </button>
                             <button
                                 onClick={() => void exportLogs('share')}
                                 className="px-3 py-1.5 rounded-md text-sm text-textPrimary bg-white/[0.06] hover:bg-white/[0.1] transition-colors"
                             >
-                                Share
+                                {t('common-share')}
                             </button>
                         </div>
                     }
@@ -325,7 +332,7 @@ const DiagnosticLoggingSection = () => {
                             }}
                             className="px-3 py-1.5 rounded-md text-sm text-textPrimary bg-white/[0.06] hover:bg-white/[0.1] transition-colors"
                         >
-                            Open logs folder
+                            {t('support-settings-open-logs-folder')}
                         </button>
                     }
                 />
@@ -343,7 +350,9 @@ const DiagnosticLoggingSection = () => {
  * behavioural half, because "we collect some diagnostics" would be true of the
  * version line and misleading about the watch and emote counts.
  */
-const DataRecordedSection = () => (
+const DataRecordedSection = () => {
+    const t = useT();
+    return (
     <SettingsSection
         label="Account Data"
         description="Signed in, StreamNook keeps a few things against your account. Your chat messages and anything you type are not among them; chat goes straight between you and the platform."
@@ -395,12 +404,13 @@ const DataRecordedSection = () => (
                     onClick={() => void openPrivacyPolicy()}
                     className="px-3 py-1.5 rounded-md text-sm text-textPrimary bg-white/[0.06] hover:bg-white/[0.1] transition-colors"
                 >
-                    Read it
+                    {t('support-settings-read-it')}
                 </button>
             }
         />
     </SettingsSection>
-);
+    );
+};
 
 const PRIVACY_POLICY_URL = 'https://streamnook.app/privacy';
 

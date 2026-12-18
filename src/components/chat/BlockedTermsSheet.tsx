@@ -7,11 +7,13 @@ import { Search } from 'lucide-react';
 import { isImeComposing } from '../../utils/imeComposing';
 import { BLOCKED_TERM_MAX, filterBlockedTerms, useBlockedTerms } from './blockedTerms';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
+import { useT } from '../../i18n';
 
 const LABEL = 'text-[11px] font-semibold text-white/50 tracking-wider uppercase';
 const QUIET = 'px-2 py-4 text-center text-[12px] text-white/40';
 
 const BlockedTermsSheet: React.FC<{ broadcasterId: string }> = ({ broadcasterId }) => {
+  const t = useT();
   const { rows, error, busy, note, retry, add, remove } = useBlockedTerms(broadcasterId);
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
@@ -30,7 +32,7 @@ const BlockedTermsSheet: React.FC<{ broadcasterId: string }> = ({ broadcasterId 
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="px-4 pt-3.5 pb-4 border-b border-white/5 shrink-0">
         <label htmlFor={fieldId} className={`${LABEL} block mb-2`}>
-          Block a phrase
+          {t('blocked-terms-sheet-block-phrase')}
         </label>
         <div className="flex items-center gap-2">
           <input
@@ -43,7 +45,7 @@ const BlockedTermsSheet: React.FC<{ broadcasterId: string }> = ({ broadcasterId 
               void submit();
             }}
             maxLength={BLOCKED_TERM_MAX}
-            placeholder="A word or phrase"
+            placeholder={t('blocked-terms-sheet-placeholder')}
             autoComplete="off"
             spellCheck={false}
             className="glass-input flex-1 min-w-0 h-9 rounded-lg px-3 text-[13px] text-textPrimary placeholder-textSecondary"
@@ -54,12 +56,12 @@ const BlockedTermsSheet: React.FC<{ broadcasterId: string }> = ({ broadcasterId 
             className={`${ACCENT_BUTTON} h-9 px-4 !text-[12.5px]`}
             style={ACCENT_FILL}
           >
-            Block
+            {t('blocked-terms-sheet-block')}
           </button>
         </div>
         <p className="mt-2 text-[12px] leading-relaxed text-white/50">
-          Use * to catch every form of a word, like spam*.
-          <span className="block">2 to 500 characters.</span>
+          {t('blocked-terms-sheet-wildcard')}
+          <span className="block">{t('blocked-terms-sheet-length')}</span>
         </p>
         {note && <p className="mt-1.5 text-xs leading-relaxed text-error">{note}</p>}
       </div>
@@ -71,8 +73,8 @@ const BlockedTermsSheet: React.FC<{ broadcasterId: string }> = ({ broadcasterId 
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              aria-label="Search blocked terms"
-              placeholder={`Search ${rows.length} ${rows.length === 1 ? 'term' : 'terms'}`}
+              aria-label={t('blocked-terms-sheet-search')}
+              placeholder={t('blocked-terms-sheet-search-count', { count: rows.length })}
               autoComplete="off"
               spellCheck={false}
               className="glass-input w-full h-9 rounded-lg pl-8 pr-3 text-[13px] text-textPrimary placeholder-textSecondary"
@@ -89,18 +91,18 @@ const BlockedTermsSheet: React.FC<{ broadcasterId: string }> = ({ broadcasterId 
               onClick={retry}
               className={`${GLAZE_PILL} mt-3 h-8 px-4 text-[12px]`}
             >
-              Try again
+              {t('common-try-again')}
             </button>
           </div>
         ) : rows === null ? (
-          <p className={QUIET}>Loading blocked terms…</p>
+          <p className={QUIET}>{t('blocked-terms-sheet-loading')}</p>
         ) : rows.length === 0 ? (
           <div className="px-3 py-6 text-center">
-            <p className="text-[13px] text-white/70">No blocked terms in this channel yet.</p>
-            <p className="mt-1.5 text-[12px] leading-relaxed text-white/45">Messages with a blocked phrase never reach chat.</p>
+            <p className="text-[13px] text-white/70">{t('blocked-terms-sheet-empty')}</p>
+            <p className="mt-1.5 text-[12px] leading-relaxed text-white/45">{t('blocked-terms-sheet-empty-note')}</p>
           </div>
         ) : shown.length === 0 ? (
-          <p className={QUIET}>Nothing matches “{query.trim()}”.</p>
+          <p className={QUIET}>{t('blocked-terms-sheet-no-match', { query: query.trim() })}</p>
         ) : (
           shown.map((row) => (
             <div
@@ -121,11 +123,11 @@ const BlockedTermsSheet: React.FC<{ broadcasterId: string }> = ({ broadcasterId 
               <button
                 onClick={() => void remove(row)}
                 disabled={busy !== null}
-                aria-label={`Remove ${row.text}`}
+                aria-label={t('blocked-terms-sheet-remove-term', { term: row.text })}
                 // Quiet until the row is pointed at, then a glazed pill.
                 className={`${GLAZE_PILL} h-7 flex-shrink-0 px-3 text-[12px] opacity-60 group-hover:opacity-100 focus-visible:opacity-100 hover:!text-red-300`}
               >
-                Remove
+                {t('common-remove')}
               </button>
             </div>
           ))

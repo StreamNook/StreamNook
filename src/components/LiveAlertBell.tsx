@@ -9,6 +9,7 @@ import { Bell as LucideBell, BellOff as LucideBellOff } from 'lucide-react';
 import { Tooltip } from './ui/Tooltip';
 import { useIsFavorite } from '../utils/favoriteDoor';
 import { useLiveAlert } from '../hooks/useLiveAlert';
+import { useT } from '../i18n';
 import type { ProviderId } from '../types/providers';
 
 interface LiveAlertBellProps {
@@ -44,11 +45,12 @@ function LiveAlertBellButton({
   tooltipSide = 'bottom',
   iconSet = 'phosphor',
 }: LiveAlertBellProps) {
+  const t = useT();
   const { on, busy, setOn } = useLiveAlert({ provider, userId, userLogin });
   if (on === null) return null;
   const name = userName || userLogin || '';
   return (
-    <Tooltip content={on ? `Live alerts on for ${name}` : `Live alerts off for ${name}`} side={tooltipSide}>
+    <Tooltip content={on ? t('live-alert-bell-on', { name }) : t('live-alert-bell-off', { name })} side={tooltipSide}>
       <button
         type="button"
         onClick={(e) => {
@@ -57,7 +59,7 @@ function LiveAlertBellButton({
         }}
         disabled={busy}
         aria-pressed={on}
-        aria-label={on ? `Turn off live alerts for ${name}` : `Turn on live alerts for ${name}`}
+        aria-label={on ? t('live-alert-bell-turn-off', { name }) : t('live-alert-bell-turn-on', { name })}
         className={`${buttonClassName} ${busy ? 'opacity-60 cursor-wait' : ''}`}
       >
         {iconSet === 'lucide' ? (

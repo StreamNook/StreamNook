@@ -13,6 +13,8 @@ use tokio::sync::RwLock;
 use super::manifest::{clean_keywords, PluginManifest, Tier};
 use super::registry::{self, GrantedCaps, InstalledPlugin, SourceEntry};
 use super::signing;
+use crate::services::i18n::{t, t_args};
+use sn_i18n::FluentValue;
 
 /// The built-in StreamNook plugin index: the curated marketplace the app reads
 /// out of the box. `(index url, operator public key)`. The app pins this
@@ -193,20 +195,56 @@ async fn http_get_bytes_with(
         .get(url)
         .send()
         .await
-        .map_err(|e| anyhow!("fetch failed for {url}: {e}"))?;
+        .map_err(|e| {
+            anyhow!(
+                "{}",
+                t_args(
+                    "rs-plugin-install-fetch-failed",
+                    &[
+                        ("url", FluentValue::from(url)),
+                        ("error", FluentValue::from(e.to_string())),
+                    ],
+                )
+            )
+        })?;
     if !response.status().is_success() {
-        bail!("fetch failed for {url}: HTTP {}", response.status());
+        bail!(
+            "{}",
+            t_args(
+                "rs-plugin-install-fetch-http",
+                &[
+                    ("url", FluentValue::from(url)),
+                    ("status", FluentValue::from(response.status().to_string())),
+                ],
+            )
+        );
     }
     let total = response.content_length();
     let mut bytes = Vec::with_capacity(total.unwrap_or(0).min(cap as u64) as usize);
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|e| anyhow!("read failed for {url}: {e}"))?
-    {
+    while let Some(chunk) = response.chunk().await.map_err(|e| {
+        anyhow!(
+            "{}",
+            t_args(
+                "rs-plugin-install-read-failed",
+                &[
+                    ("url", FluentValue::from(url)),
+                    ("error", FluentValue::from(e.to_string())),
+                ],
+            )
+        )
+    })? {
         bytes.extend_from_slice(&chunk);
         if bytes.len() > cap {
-            bail!("{url} exceeds the {cap} byte limit");
+            bail!(
+                "{}",
+                t_args(
+                    "rs-plugin-install-size-limit",
+                    &[
+                        ("url", FluentValue::from(url)),
+                        ("cap", FluentValue::from(cap as i64)),
+                    ],
+                )
+            );
         }
         on_percent(percent_of(bytes.len(), total));
     }
@@ -219,7 +257,12 @@ async fn http_get_bytes(url: &str, cap: usize) -> Result<Vec<u8>> {
 
 async fn http_get_text(url: &str, cap: usize) -> Result<String> {
     let bytes = http_get_bytes(url, cap).await?;
-    String::from_utf8(bytes).map_err(|_| anyhow!("{url} is not valid UTF-8"))
+    String::from_utf8(bytes).map_err(|_| {
+        anyhow!(
+            "{}",
+            t_args("rs-plugin-install-invalid-utf8", &[("url", FluentValue::from(url))])
+        )
+    })
 }
 
 const BROWSE_INDEX_CACHE_TTL: Duration = Duration::from_secs(120);
@@ -255,7 +298,7 @@ fn prune_and_cap<K: Eq + std::hash::Hash + Clone, V>(
 /// Presentation only; rendered client side as plain markdown.
 pub async fn fetch_readme(url: &str) -> Result<String> {
     if !url.starts_with("https://") {
-        bail!("readme_url must be an https URL");
+        bail!("{}", t("rs-plugin-install-readme-https"));
     }
     let cache = README_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
     {
@@ -284,7 +327,7 @@ static CHANGELOG_CACHE: OnceLock<RwLock<HashMap<String, (Instant, String)>>> = O
 /// previous file looks like right after a release).
 pub async fn fetch_changelog_text(url: &str, index_version: &str) -> Result<String> {
     if !url.starts_with("https://") {
-        bail!("changelog_url must be an https URL");
+        bail!("{}", t("rs-plugin-install-changelog-https"));
     }
     let cache = CHANGELOG_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
     {
@@ -346,10 +389,20 @@ pub async fn fetch_index(
         http_get_bytes(url, MAX_INDEX_BYTES),
         http_get_text(&sig_url, 64 * 1024),
     )?;
-    let doc: IndexDoc =
-        serde_json::from_slice(&body).map_err(|e| anyhow!("index parse error: {e}"))?;
+    let doc: IndexDoc = serde_json::from_slice(&body).map_err(|e| {
+        anyhow!(
+            "{}",
+            t_args("rs-plugin-install-index-parse", &[("error", FluentValue::from(e.to_string()))])
+        )
+    })?;
     if doc.format != 1 {
-        bail!("unsupported index format {}", doc.format);
+        bail!(
+            "{}",
+            t_args(
+                "rs-plugin-install-index-format",
+                &[("format", FluentValue::from(i64::from(doc.format)))],
+            )
+        );
     }
 
     match pinned_operator_key {
@@ -365,21 +418,18 @@ pub async fn fetch_index(
         Some(pinned) => {
             // Key changed: accept only with a rotation proof.
             if !doc.previous_operator_pubkeys.iter().any(|k| k == pinned) {
+                let fp = signing::key_fingerprint(&doc.operator_pubkey);
                 bail!(
-                    "the source's signing key changed without a rotation proof. \
-                     Remove and re-add the source only if you trust the new key \
-                     (fingerprint {})",
-                    signing::key_fingerprint(&doc.operator_pubkey)
+                    "{}",
+                    t_args(
+                        "rs-plugin-install-source-key-changed",
+                        &[("fingerprint", FluentValue::from(fp.as_str()))],
+                    )
                 );
             }
             let prev_sig = http_get_text(&format!("{url}.minisig.prev"), 64 * 1024)
                 .await
-                .map_err(|_| {
-                    anyhow!(
-                        "the source rotated its signing key but provides no \
-                         second signature by the old key"
-                    )
-                })?;
+                .map_err(|_| anyhow!("{}", t("rs-plugin-install-source-key-no-prev-sig")))?;
             signing::verify_minisign(&body, &prev_sig, pinned)?;
             signing::verify_minisign(&body, &signature, &doc.operator_pubkey)?;
             Ok((doc.clone(), doc.operator_pubkey.clone()))
@@ -431,7 +481,15 @@ pub async fn prepare_install(
         .plugins
         .iter()
         .find(|p| p.id == plugin_id)
-        .ok_or_else(|| anyhow!("plugin '{plugin_id}' is not listed by this source"))?;
+        .ok_or_else(|| {
+            anyhow!(
+                "{}",
+                t_args(
+                    "rs-plugin-install-not-listed",
+                    &[("pluginId", FluentValue::from(plugin_id))],
+                )
+            )
+        })?;
 
     // Validate the declared tier is a known value. All tiers may be listed in
     // any index; curation (what the operator approved into the index), not the
@@ -439,9 +497,15 @@ pub async fn prepare_install(
     Tier::parse(&entry.tier)?;
 
     // Pick the build for this platform, then download and verify it.
-    let meta = entry
-        .artifact_for_platform()
-        .ok_or_else(|| anyhow!("'{plugin_id}' has no build for this platform"))?;
+    let meta = entry.artifact_for_platform().ok_or_else(|| {
+        anyhow!(
+            "{}",
+            t_args(
+                "rs-plugin-install-no-platform-build",
+                &[("pluginId", FluentValue::from(plugin_id))],
+            )
+        )
+    })?;
     let mut last_percent = None;
     let artifact = http_get_bytes_with(&meta.url, MAX_ARTIFACT_BYTES, |percent| {
         if percent != last_percent {
@@ -460,21 +524,19 @@ pub async fn prepare_install(
         Some(pinned) if pinned == entry.author.pubkey => pinned.to_string(),
         Some(pinned) => {
             if !entry.author.previous_pubkeys.iter().any(|k| k == pinned) {
+                let fp = signing::key_fingerprint(&entry.author.pubkey);
                 bail!(
-                    "the author's signing key changed without a rotation proof \
-                     (new fingerprint {}). Install blocked",
-                    signing::key_fingerprint(&entry.author.pubkey)
+                    "{}",
+                    t_args(
+                        "rs-plugin-install-author-key-changed",
+                        &[("fingerprint", FluentValue::from(fp.as_str()))],
+                    )
                 );
             }
             let prev_sig =
                 http_get_text(&format!("{}.prev", meta.signature_url), 64 * 1024)
                     .await
-                    .map_err(|_| {
-                        anyhow!(
-                            "the author rotated their signing key but provides no \
-                             second signature by the old key"
-                        )
-                    })?;
+                    .map_err(|_| anyhow!("{}", t("rs-plugin-install-author-key-no-prev-sig")))?;
             signing::verify_minisign(&artifact, &prev_sig, pinned)?;
             entry.author.pubkey.clone()
         }
@@ -489,22 +551,38 @@ pub async fn prepare_install(
     }
     std::fs::create_dir_all(&staging)?;
     zip::ZipArchive::new(Cursor::new(&artifact))
-        .map_err(|e| anyhow!("artifact is not a valid zip: {e}"))?
+        .map_err(|e| {
+            anyhow!(
+                "{}",
+                t_args("rs-plugin-install-invalid-zip", &[("error", FluentValue::from(e.to_string()))])
+            )
+        })?
         .extract(&staging)
-        .map_err(|e| anyhow!("artifact unpack failed: {e}"))?;
+        .map_err(|e| {
+            anyhow!(
+                "{}",
+                t_args("rs-plugin-install-unpack-failed", &[("error", FluentValue::from(e.to_string()))])
+            )
+        })?;
 
     let manifest_text = std::fs::read_to_string(staging.join("plugin.toml"))
-        .map_err(|_| anyhow!("artifact has no plugin.toml at its root"))?;
+        .map_err(|_| anyhow!("{}", t("rs-plugin-install-no-manifest")))?;
     let manifest = PluginManifest::parse(&manifest_text)?;
     if manifest.id != entry.id || manifest.version != entry.version || manifest.tier != entry.tier
     {
         std::fs::remove_dir_all(&staging).ok();
-        bail!("the artifact's manifest does not match the index entry (id, version, or tier)");
+        bail!("{}", t("rs-plugin-install-manifest-mismatch"));
     }
     manifest.check_host_min(env!("CARGO_PKG_VERSION"))?;
     if !staging.join(&manifest.runtime.entry).exists() {
         std::fs::remove_dir_all(&staging).ok();
-        bail!("the artifact does not contain its declared entry '{}'", manifest.runtime.entry);
+        bail!(
+            "{}",
+            t_args(
+                "rs-plugin-install-missing-entry",
+                &[("entry", FluentValue::from(manifest.runtime.entry.as_str()))],
+            )
+        );
     }
     // A zip records Unix mode bits only if it was CREATED on a Unix host. An
     // artifact zipped on Windows carries none, so `extract` lands the binary at
@@ -514,12 +592,24 @@ pub async fn prepare_install(
     // to have used the right machine. No-op on Windows.
     if let Err(e) = crate::platform::fs::make_executable(&staging.join(&manifest.runtime.entry)) {
         std::fs::remove_dir_all(&staging).ok();
-        bail!("could not make the plugin entry executable: {e}");
+        bail!(
+            "{}",
+            t_args(
+                "rs-plugin-install-make-executable-failed",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        );
     }
     if let Some(ui_entry) = &manifest.runtime.ui_entry {
         if !staging.join(ui_entry).exists() {
             std::fs::remove_dir_all(&staging).ok();
-            bail!("the artifact does not contain its declared ui_entry '{ui_entry}'");
+            bail!(
+                "{}",
+                t_args(
+                    "rs-plugin-install-missing-ui-entry",
+                    &[("uiEntry", FluentValue::from(ui_entry.as_str()))],
+                )
+            );
         }
     }
 
@@ -536,17 +626,41 @@ pub async fn prepare_install(
 /// Development affordance: no signature chain exists, so the source is marked
 /// "local-dev" and the UI labels it accordingly. Consent still applies.
 pub fn prepare_local_install(dir: &str) -> Result<InstalledPlugin> {
-    let dir_path = std::fs::canonicalize(dir).map_err(|e| anyhow!("folder not found: {e}"))?;
-    let manifest_text = std::fs::read_to_string(dir_path.join("plugin.toml"))
-        .map_err(|_| anyhow!("no plugin.toml in {dir}"))?;
+    let dir_path = std::fs::canonicalize(dir).map_err(|e| {
+        anyhow!(
+            "{}",
+            t_args(
+                "rs-plugin-install-folder-not-found",
+                &[("error", FluentValue::from(e.to_string()))],
+            )
+        )
+    })?;
+    let manifest_text = std::fs::read_to_string(dir_path.join("plugin.toml")).map_err(|_| {
+        anyhow!(
+            "{}",
+            t_args("rs-plugin-install-folder-no-manifest", &[("dir", FluentValue::from(dir))])
+        )
+    })?;
     let manifest = PluginManifest::parse(&manifest_text)?;
     manifest.check_host_min(env!("CARGO_PKG_VERSION"))?;
     if !dir_path.join(&manifest.runtime.entry).exists() {
-        bail!("the folder does not contain the declared entry '{}'", manifest.runtime.entry);
+        bail!(
+            "{}",
+            t_args(
+                "rs-plugin-install-folder-missing-entry",
+                &[("entry", FluentValue::from(manifest.runtime.entry.as_str()))],
+            )
+        );
     }
     if let Some(ui_entry) = &manifest.runtime.ui_entry {
         if !dir_path.join(ui_entry).exists() {
-            bail!("the folder does not contain the declared ui_entry '{ui_entry}'");
+            bail!(
+                "{}",
+                t_args(
+                    "rs-plugin-install-folder-missing-ui-entry",
+                    &[("uiEntry", FluentValue::from(ui_entry.as_str()))],
+                )
+            );
         }
     }
     Ok(record_from_manifest(&manifest, "local-dev", &dir_path))
@@ -651,18 +765,36 @@ impl PackageSwap {
     /// Moves the live package aside, then the staged one into place. Any
     /// failure leaves the previous package live.
     pub async fn begin(staging: &Path, live: &Path, old: &Path) -> Result<PackageSwap> {
-        remove_dir_retrying(old)
-            .await
-            .map_err(|e| anyhow!("could not clear the previous update's leftovers: {e}"))?;
+        remove_dir_retrying(old).await.map_err(|e| {
+            anyhow!(
+                "{}",
+                t_args(
+                    "rs-plugin-install-clear-leftovers-failed",
+                    &[("error", FluentValue::from(e.to_string()))],
+                )
+            )
+        })?;
         let swap = PackageSwap { live: live.to_path_buf(), old: old.to_path_buf() };
         if live.exists() {
-            rename_retrying(live, old)
-                .await
-                .map_err(|e| anyhow!("could not move the installed version aside: {e}"))?;
+            rename_retrying(live, old).await.map_err(|e| {
+                anyhow!(
+                    "{}",
+                    t_args(
+                        "rs-plugin-install-move-installed-failed",
+                        &[("error", FluentValue::from(e.to_string()))],
+                    )
+                )
+            })?;
         }
         if let Err(e) = rename_retrying(staging, live).await {
             swap.restore().await;
-            bail!("failed to move the verified artifact into place: {e}");
+            bail!(
+                "{}",
+                t_args(
+                    "rs-plugin-install-move-artifact-failed",
+                    &[("error", FluentValue::from(e.to_string()))],
+                )
+            );
         }
         Ok(swap)
     }

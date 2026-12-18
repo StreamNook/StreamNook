@@ -20,6 +20,7 @@ import { isCachedModerator } from '../../services/modRoomService';
 import { badgesModerate, liftActions, nextLiftExpiry, type LiftKind } from './modLogLift';
 import { GLAZE_PILL } from '../ui/glazeButtons';
 import { formatWhen } from '../../utils/formatWhen';
+import { useT, type TranslateFn } from '../../i18n';
 
 /** An entry's Unban or Lift timeout, when it offers one. */
 interface RowLift {
@@ -81,56 +82,56 @@ const Avatar: React.FC<{ login?: string; name?: string; size?: number; url?: str
 
 // Short, scannable label for the header (the colored severity word). The
 // participants line carries who/whom; this is just the action.
-function labelForAction(log: ModLogEvent): { label: string; detail?: string } {
+function labelForAction(log: ModLogEvent, t: TranslateFn): { label: string; detail?: string } {
   const a = (log.action || '').toLowerCase();
-  const msgs = (n: number) => `${n} msg${n === 1 ? '' : 's'}`;
+  const msgs = (n: number) => t('mod-logs-widget-msgs', { count: n });
   switch (a) {
     case 'ban':
-      return { label: 'Banned', detail: log.removed_count ? msgs(log.removed_count) : undefined };
-    case 'timeout': return { label: 'Timed out', detail: humanDuration(log.duration) };
+      return { label: t('mod-logs-widget-banned'), detail: log.removed_count ? msgs(log.removed_count) : undefined };
+    case 'timeout': return { label: t('mod-logs-widget-timed-out'), detail: humanDuration(log.duration) };
     // YouTube author-removal: a non-mod reader can't tell a timeout from a permanent
     // ban (both arrive as the same "remove all by author" action with no duration), so
     // surface it honestly as a removal with the message count rather than guessing.
     case 'removed':
-      return { label: 'Removed', detail: log.removed_count ? msgs(log.removed_count) : undefined };
-    case 'delete': return { label: 'Message deleted' };
+      return { label: t('mod-logs-widget-removed'), detail: log.removed_count ? msgs(log.removed_count) : undefined };
+    case 'delete': return { label: t('mod-logs-widget-message-deleted') };
     case 'clear':
-    case 'clear_chat': return { label: 'Chat cleared' };
-    case 'unban': return { label: 'Unbanned' };
-    case 'untimeout': return { label: 'Timeout lifted' };
-    case 'warn': return { label: 'Warned' };
-    case 'vip': return { label: 'VIP granted' };
-    case 'unvip': return { label: 'VIP removed' };
-    case 'mod': return { label: 'Modded' };
-    case 'unmod': return { label: 'Unmodded' };
-    case 'raid': return { label: 'Raid started' };
-    case 'unraid': return { label: 'Raid cancelled' };
+    case 'clear_chat': return { label: t('mod-logs-widget-chat-cleared') };
+    case 'unban': return { label: t('mod-logs-widget-unbanned') };
+    case 'untimeout': return { label: t('mod-logs-widget-timeout-lifted') };
+    case 'warn': return { label: t('mod-logs-widget-warned') };
+    case 'vip': return { label: t('mod-logs-widget-vip-granted') };
+    case 'unvip': return { label: t('mod-logs-widget-vip-removed') };
+    case 'mod': return { label: t('mod-logs-widget-modded') };
+    case 'unmod': return { label: t('mod-logs-widget-unmodded') };
+    case 'raid': return { label: t('mod-logs-widget-raid-started') };
+    case 'unraid': return { label: t('mod-logs-widget-raid-cancelled') };
     case 'emoteonly':
-    case 'emote_only_on': return { label: 'Emote-only on' };
+    case 'emote_only_on': return { label: t('mod-logs-widget-emote-only-on') };
     case 'emoteonlyoff':
-    case 'emote_only_off': return { label: 'Emote-only off' };
+    case 'emote_only_off': return { label: t('mod-logs-widget-emote-only-off') };
     case 'followers':
-    case 'follower_only_on': return { label: 'Followers-only on' };
+    case 'follower_only_on': return { label: t('mod-logs-widget-followers-only-on') };
     case 'followersoff':
-    case 'follower_only_off': return { label: 'Followers-only off' };
+    case 'follower_only_off': return { label: t('mod-logs-widget-followers-only-off') };
     case 'subscribers':
-    case 'subscriber_only_on': return { label: 'Subs-only on' };
+    case 'subscriber_only_on': return { label: t('mod-logs-widget-subs-only-on') };
     case 'subscribersoff':
-    case 'subscriber_only_off': return { label: 'Subs-only off' };
+    case 'subscriber_only_off': return { label: t('mod-logs-widget-subs-only-off') };
     case 'slow':
-    case 'slow_mode_on': return { label: 'Slow mode on' };
+    case 'slow_mode_on': return { label: t('mod-logs-widget-slow-mode-on') };
     case 'slowoff':
-    case 'slow_mode_off': return { label: 'Slow mode off' };
-    case 'uniquechat': return { label: 'Unique-chat on' };
-    case 'uniquechatoff': return { label: 'Unique-chat off' };
-    case 'add_blocked_term': return { label: 'Blocked term added' };
-    case 'remove_blocked_term': return { label: 'Blocked term removed' };
-    case 'add_permitted_term': return { label: 'Permitted term added' };
-    case 'remove_permitted_term': return { label: 'Permitted term removed' };
-    case 'approve_unban_request': return { label: 'Unban approved' };
-    case 'deny_unban_request': return { label: 'Unban denied' };
+    case 'slow_mode_off': return { label: t('mod-logs-widget-slow-mode-off') };
+    case 'uniquechat': return { label: t('mod-logs-widget-unique-chat-on') };
+    case 'uniquechatoff': return { label: t('mod-logs-widget-unique-chat-off') };
+    case 'add_blocked_term': return { label: t('mod-logs-widget-blocked-term-added') };
+    case 'remove_blocked_term': return { label: t('mod-logs-widget-blocked-term-removed') };
+    case 'add_permitted_term': return { label: t('mod-logs-widget-permitted-term-added') };
+    case 'remove_permitted_term': return { label: t('mod-logs-widget-permitted-term-removed') };
+    case 'approve_unban_request': return { label: t('mod-logs-widget-unban-approved') };
+    case 'deny_unban_request': return { label: t('mod-logs-widget-unban-denied') };
     default:
-      return { label: (a.replace(/_/g, ' ') || 'action').replace(/^\w/, (c) => c.toUpperCase()) };
+      return { label: (a.replace(/_/g, ' ') || t('mod-logs-widget-action')).replace(/^\w/, (c) => c.toUpperCase()) };
   }
 }
 
@@ -144,8 +145,9 @@ const ModLogRow: React.FC<{
   channelMeta?: { provider: ProviderId; name: string; avatarUrl?: string };
   lift?: RowLift;
 }> = ({ log, colors, highlightStyle, showChannel, channelMeta, lift }) => {
+  const t = useT();
   const color = colorForAction(log.action, colors);
-  const { label, detail } = labelForAction(log);
+  const { label, detail } = labelForAction(log, t);
 
   const open = (e: React.MouseEvent, id?: string, login?: string, name?: string) => {
     if (!login) return; // id is optional — openProfilePopup resolves it from the login
@@ -221,12 +223,14 @@ const ModLogRow: React.FC<{
               type="button"
               onClick={lift.run}
               disabled={lift.busy}
-              aria-label={`${lift.kind === 'unban' ? 'Unban' : 'Lift the timeout on'} ${targetName ?? 'this chatter'}`}
+              aria-label={t(lift.kind === 'unban' ? 'mod-logs-widget-unban-aria' : 'mod-logs-widget-lift-aria', {
+                name: targetName ?? t('mod-logs-widget-this-chatter'),
+              })}
               className={`${GLAZE_PILL} -my-0.5 h-6 px-2.5 text-xs !transition-[opacity,background-color,filter] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent ${
                 lift.busy ? 'opacity-60' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
               }`}
             >
-              {lift.kind === 'unban' ? 'Unban' : 'Lift timeout'}
+              {lift.kind === 'unban' ? t('mod-logs-widget-unban') : t('mod-logs-widget-lift-timeout')}
             </button>
           )}
           <time className="text-[11px] text-textSecondary tabular-nums">{time}</time>
@@ -242,7 +246,7 @@ const ModLogRow: React.FC<{
                 <Avatar login={log.moderator_login} name={modName} size={16} sevenTvId={log.moderator_id} />
               )}
               {modClickable ? (
-                <Tooltip content={`View ${modName}'s profile`}>
+                <Tooltip content={t('mod-logs-widget-view-profile', { name: modName })}>
                   <span
                     className={`text-text ${nameClass}`}
                     onClick={(e) => open(e, log.moderator_id, log.moderator_login, modName)}
@@ -259,7 +263,7 @@ const ModLogRow: React.FC<{
           {targetName &&
             !isSelf &&
             (targetClickable ? (
-              <Tooltip content={`View ${targetName}'s profile`}>
+              <Tooltip content={t('mod-logs-widget-view-profile', { name: targetName })}>
                 <span
                   className={`text-text ${nameClass}`}
                   onClick={(e) => open(e, log.target_user_id, log.target_user_login, targetName)}
@@ -324,6 +328,7 @@ const ModLogColumn: React.FC<{
   isFirst: boolean;
   liftFor: (log: ModLogEvent) => RowLift | undefined;
 }> = ({ channel, avatarUrl, logs, colors, highlightStyle, isFirst, liftFor }) => {
+  const t = useT();
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = scrollRef.current;
@@ -358,7 +363,7 @@ const ModLogColumn: React.FC<{
         className="flex-1 space-y-1.5 overflow-y-auto scrollbar-thin scrollbar-thumb-accent scrollbar-track-transparent p-1.5"
       >
         {logs.length === 0 ? (
-          <div className="flex h-full items-center justify-center text-xs text-textMuted">No events</div>
+          <div className="flex h-full items-center justify-center text-xs text-textMuted">{t('mod-logs-widget-no-events')}</div>
         ) : (
           <AnimatePresence initial={false}>
             {logs.map((log) => (
@@ -420,6 +425,7 @@ export const ModLogsWidget: React.FC<{
    *  than show a button that goes nowhere. */
   onOpenSettings?: () => void;
 }> = ({ forceShow, channelLabels, onOpenSettings }) => {
+  const t = useT();
   // Actions without a subscription; state through individual selectors. This
   // was a whole-store subscription on a component that is also woken by every
   // chat revision bump below, so it re-rendered on essentially everything.
@@ -672,7 +678,7 @@ export const ModLogsWidget: React.FC<{
           <svg className="w-4 h-4 text-accent flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
           </svg>
-          <span className="text-sm font-medium text-text flex-shrink-0">Moderator Logs</span>
+          <span className="text-sm font-medium text-text flex-shrink-0">{t('mod-logs-widget-title')}</span>
           {activeChannels.length > 0 && (
             <span className="flex items-center gap-2 min-w-0 overflow-hidden pl-2 border-l border-borderSubtle">
               {activeChannels.slice(0, 4).map((ch) => (
@@ -700,7 +706,7 @@ export const ModLogsWidget: React.FC<{
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           {canSplit && (
-            <Tooltip content={isSplit ? 'Combine into one list' : 'Split into a column per channel'}>
+            <Tooltip content={isSplit ? t('mod-logs-widget-combine') : t('mod-logs-widget-split')}>
               <button
                 onClick={toggleSplit}
                 aria-pressed={isSplit}
@@ -719,7 +725,7 @@ export const ModLogsWidget: React.FC<{
           {dockContributions.map((c) => (
             <Tooltip
               key={`${c.pluginId}:${c.id}`}
-              content={isDockOn(c.id) ? `Hide ${c.label}` : `Show ${c.label} in this pane`}
+              content={isDockOn(c.id) ? t('mod-logs-widget-dock-hide', { label: c.label }) : t('mod-logs-widget-dock-show', { label: c.label })}
             >
               <button
                 onClick={() => toggleDock(c.id)}
@@ -738,7 +744,7 @@ export const ModLogsWidget: React.FC<{
             </span>
           )}
           {onOpenSettings && (
-            <Tooltip content="Moderation settings">
+            <Tooltip content={t('mod-logs-widget-settings')}>
               <button
                 onClick={onOpenSettings}
                 className="text-textSecondary hover:text-text transition-colors p-1 rounded hover:bg-background"
@@ -750,7 +756,7 @@ export const ModLogsWidget: React.FC<{
               </button>
             </Tooltip>
           )}
-          <Tooltip content="Clear logs (also clears saved history for these channels)">
+          <Tooltip content={t('mod-logs-widget-clear')}>
             <button
               onClick={clearModLogs}
               className="text-textSecondary hover:text-text transition-colors p-1 rounded hover:bg-background"
@@ -793,7 +799,7 @@ export const ModLogsWidget: React.FC<{
                   animate={{ opacity: 1 }}
                   className="flex items-center justify-center h-full text-textSecondary text-sm"
                 >
-                  No moderation events yet
+                  {t('mod-logs-widget-empty')}
                 </motion.div>
               ) : (
                 visibleLogs.map((log) => (

@@ -11,7 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const addToast = vi.hoisted(() => vi.fn());
 vi.mock('../../stores/AppStore', () => ({ useAppStore: { getState: () => ({ addToast }) } }));
 
-import { FOCUS_MISSING_WORDS, mentionRowIdsOf, rowHolding, useInboxFocus } from './useInboxFocus';
+import { mentionRowIdsOf, rowHolding, useInboxFocus } from './useInboxFocus';
+import { t } from '../../i18n';
+
+const FOCUS_MISSING_WORDS = t('use-inbox-focus-missing');
 import {
   FOCUS_HIGHLIGHT_MS,
   FOCUS_MAX_PAGES,

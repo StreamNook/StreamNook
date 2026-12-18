@@ -7,6 +7,7 @@ import { useAppStore } from '../stores/AppStore';
 import { listenForSettingsUpdates } from '../utils/settingsBroadcast';
 import { Logger } from '../utils/logger';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
+import { rememberPopupSpot } from '../components/profile/cardPlacement';
 
 const SETTINGS_WAIT_CAP_MS = 300;
 
@@ -15,7 +16,7 @@ const ProfileCardPage = () => {
   const userId = params.get('userId') || '';
   const username = params.get('username') || '';
   const displayName = params.get('displayName') || '';
-  const color = params.get('color') || '#9146FF';
+  const color = params.get('color') || '';
   const badgesStr = params.get('badges') || '[]';
   const badges = JSON.parse(badgesStr);
   const channelId = params.get('channelId') || '';
@@ -63,6 +64,19 @@ const ProfileCardPage = () => {
 
   useEffect(() => {
     const appWindow = getCurrentWindow();
+    let userDragged = false;
+    let unlistenMoved: (() => void) | undefined;
+    let disposed = false;
+    void appWindow
+      .onMoved(({ payload }) => {
+        if (!userDragged) return;
+        rememberPopupSpot({ x: payload.x, y: payload.y });
+      })
+      .then((u) => {
+        if (disposed) u();
+        else unlistenMoved = u;
+      })
+      .catch(() => {});
 
     const handleMouseDown = async (e: MouseEvent) => {
       const target = e.target as HTMLElement;
@@ -71,6 +85,7 @@ const ProfileCardPage = () => {
       
       if (isHeader && !isCloseButton) {
         e.preventDefault();
+        userDragged = true;
         await appWindow.startDragging();
       }
     };
@@ -78,6 +93,8 @@ const ProfileCardPage = () => {
     document.addEventListener('mousedown', handleMouseDown);
 
     return () => {
+      disposed = true;
+      unlistenMoved?.();
       document.removeEventListener('mousedown', handleMouseDown);
     };
   }, []);

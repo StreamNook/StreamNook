@@ -6,6 +6,7 @@ import { useAppStore } from '../stores/AppStore';
 import { getDisplayedName, getColorOverride } from '../utils/userChatOverrides';
 import { useNameColorAdjust } from '../hooks/useNameColor';
 import type { UserChatOverride } from '../types';
+import { useT } from '../i18n';
 
 interface MentionAutocompleteProps {
   users: ChatUser[];
@@ -37,7 +38,7 @@ const MentionUserItem: React.FC<{
   // Effective display label resolves to the user's nickname when one is set.
   // The @insertion still uses user.username, which Twitch IRC needs.
   const displayed = getDisplayedName(user.userId, user.displayName, overrides);
-  const showRealName = displayed.toLowerCase() !== user.username.toLowerCase();
+  const showRealName = displayed.replace(/^@+/, '').toLowerCase() !== user.username.replace(/^@+/, '').toLowerCase();
 
   return (
     <button
@@ -63,7 +64,7 @@ const MentionUserItem: React.FC<{
         </span>
         {showRealName && (
           <span className="text-textSecondary text-xs ml-1 opacity-70">
-            (@{user.username})
+            (@{user.username.replace(/^@+/, '')})
           </span>
         )}
       </span>
@@ -80,6 +81,7 @@ const MentionAutocomplete: React.FC<MentionAutocompleteProps> = ({
   const listRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const overrides = useAppStore((s) => s.settings.chat_customization?.user_overrides);
+  const t = useT();
 
   useEffect(() => {
     const selectedItem = itemRefs.current[selectedIndex];
@@ -114,7 +116,7 @@ const MentionAutocomplete: React.FC<MentionAutocompleteProps> = ({
     >
       <div className="px-3 py-1.5 border-b border-white/[0.06]">
         <span className="text-[11px] font-semibold text-white/50 uppercase tracking-wider">
-          Mention User
+          {t('mention-autocomplete-header')}
         </span>
       </div>
       <div ref={listRef} className="p-1 max-h-[190px] overflow-y-auto custom-scrollbar">

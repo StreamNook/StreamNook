@@ -13,18 +13,19 @@ import { Tooltip } from '../../ui/Tooltip';
 import { InlineSlider } from '../../plugins/settingsPageKit';
 import { ChannelPicker } from '../ChannelPicker';
 import { isP2Action } from '../../../utils/automations';
-import { ACTION_NAMES, ACTION_WORDS } from './labels';
+import { ACTION_NAME_KEYS, ACTION_WORD_KEYS } from './labels';
 import { P2ActionFields } from './P2Fields';
 import { Disclosure, ErrorLine, Field, HINT, INPUT, MenuButton, QUIET_BUTTON, SELECT, SwitchLine, type MenuItem } from './parts';
+import { useT } from '../../../i18n';
 
 const MAX_LINES = 20;
 const LINK_BUTTON =
   'inline-flex items-center gap-1.5 rounded-md px-0.5 text-[12.5px] font-medium text-accent-on-surface transition-opacity hover:opacity-80';
 
-const PICKS: { value: AutomationPick; label: string }[] = [
-  { value: 'random', label: 'A random line' },
-  { value: 'shuffle', label: 'Each line once, then again' },
-  { value: 'in_order', label: 'In order' },
+const PICKS: { value: AutomationPick; labelKey: string }[] = [
+  { value: 'random', labelKey: 'action-editor-pick-random' },
+  { value: 'shuffle', labelKey: 'action-editor-pick-shuffle' },
+  { value: 'in_order', labelKey: 'action-editor-pick-in-order' },
 ];
 
 type LinesAction = Extract<AutomationAction, { kind: 'reply' | 'send' }>;
@@ -46,12 +47,13 @@ function LinesField({
   onFocusLine: (id: string) => void;
   onChange: (next: AutomationAction) => void;
 }) {
+  const t = useT();
   const setLines = (texts: AutomationLine[]) => onChange({ ...action, texts });
   const many = action.texts.length > 1;
   return (
     <Field
-      label={many ? 'Messages' : 'Message'}
-      hint={many ? 'One is picked each time it acts.' : undefined}
+      label={many ? t('action-editor-messages') : t('action-editor-message')}
+      hint={many ? t('action-editor-messages-hint') : undefined}
       error={errorAt(errors, `${at}.texts`)}
     >
       <div className="space-y-2">
@@ -68,12 +70,16 @@ function LinesField({
                   value={line.text}
                   rows={2}
                   maxLength={500}
-                  aria-label={many ? `Message ${j + 1}` : 'Message'}
+                  aria-label={many ? t('action-editor-message-n', { number: j + 1 }) : t('action-editor-message')}
                   onFocus={() => onFocusLine(line.id)}
                   onChange={(e) =>
                     setLines(action.texts.map((l) => (l.id === line.id ? { ...l, text: e.target.value } : l)))
                   }
-                  placeholder={action.kind === 'reply' ? '@{user} thanks for stopping by!' : 'Welcome in, everyone!'}
+                  placeholder={
+                    action.kind === 'reply'
+                      ? t('action-editor-line-placeholder-reply', { user: '{user}' })
+                      : t('action-editor-line-placeholder-send')
+                  }
                   className={`${INPUT} resize-y`}
                 />
                 {many && (
@@ -81,7 +87,7 @@ function LinesField({
                     type="button"
                     onClick={() => setLines(action.texts.filter((l) => l.id !== line.id))}
                     className="mt-1.5 rounded p-1 text-textMuted transition-colors hover:text-textPrimary"
-                    aria-label="Remove this line"
+                    aria-label={t('action-editor-remove-line')}
                   >
                     <X size={13} />
                   </button>
@@ -94,7 +100,7 @@ function LinesField({
         {action.texts.length < MAX_LINES && (
           <button type="button" onClick={() => setLines([...action.texts, newLine()])} className={LINK_BUTTON}>
             <Plus size={14} />
-            Another line to pick from
+            {t('action-editor-add-line')}
           </button>
         )}
       </div>
@@ -112,12 +118,13 @@ function SendWhere({
   platform: AutomationPlatform;
   onChange: (next: AutomationAction) => void;
 }) {
+  const t = useT();
   const to = action.to;
   return (
-    <Field label="Where">
+    <Field label={t('action-editor-where')}>
       <select
         value={to ? 'other' : 'here'}
-        aria-label="Where"
+        aria-label={t('action-editor-where')}
         onChange={(e) =>
           onChange({
             ...action,
@@ -126,14 +133,14 @@ function SendWhere({
         }
         className={SELECT}
       >
-        <option value="here">The chat it happened in</option>
-        <option value="other">Another chat</option>
+        <option value="here">{t('action-editor-where-here')}</option>
+        <option value="other">{t('action-editor-where-other')}</option>
       </select>
       {to && (
         <div className="pt-1">
           <ChannelPicker
             login={to.name || undefined}
-            label="Choose the chat"
+            label={t('action-editor-choose-chat')}
             providers={[platform]}
             onPick={(login, id, provider) =>
               onChange({
@@ -165,6 +172,7 @@ function NotifyFields({
   errors: readonly AutomationFieldError[];
   onChange: (next: AutomationAction) => void;
 }) {
+  const t = useT();
   const { permission, ask } = useSystemNotifyPermission();
   const customSounds = useAppStore((s) => s.settings.chat_highlights?.custom_sounds);
   const toggleSystem = () => {
@@ -175,37 +183,37 @@ function NotifyFields({
   };
   return (
     <div className="space-y-3">
-      <Field label="Title" error={errorAt(errors, `${at}.title`)}>
+      <Field label={t('action-editor-title')} error={errorAt(errors, `${at}.title`)}>
         <input
           value={action.title}
           maxLength={100}
-          aria-label="Title"
+          aria-label={t('action-editor-title')}
           onChange={(e) => onChange({ ...action, title: e.target.value })}
-          placeholder="{user} mentioned you"
+          placeholder={t('action-editor-title-placeholder', { user: '{user}' })}
           className={INPUT}
         />
       </Field>
-      <Field label="Text" error={errorAt(errors, `${at}.body`)}>
+      <Field label={t('action-editor-text')} error={errorAt(errors, `${at}.body`)}>
         <textarea
           value={action.body}
           rows={2}
           maxLength={500}
-          aria-label="Text"
+          aria-label={t('action-editor-text')}
           onChange={(e) => onChange({ ...action, body: e.target.value })}
           placeholder="{message}"
           className={`${INPUT} resize-y`}
         />
       </Field>
       <SwitchLine
-        label="In the app"
-        description="A card in StreamNook, with its sound."
+        label={t('action-editor-in-app')}
+        description={t('action-editor-in-app-desc')}
         on={action.toast}
         onChange={() => onChange({ ...action, toast: !action.toast })}
       />
       {!IS_MOBILE && (
         <SwitchLine
-          label="System notification"
-          description="Shows outside StreamNook while it isn't on screen."
+          label={t('action-editor-system-notification')}
+          description={t('action-editor-system-notification-desc')}
           on={action.system}
           onChange={toggleSystem}
         />
@@ -213,27 +221,27 @@ function NotifyFields({
       {!IS_MOBILE && action.system && IS_MAC && permission === 'denied' && (
         <div className="flex items-center justify-between gap-4 rounded-lg border border-warning/30 bg-warning/5 py-2.5 pl-4 pr-3">
           <p className="text-[12px] leading-relaxed text-textSecondary">
-            Notifications are turned off for StreamNook in macOS settings, so these will not reach you outside StreamNook until you allow them there.
+            {t('action-editor-mac-notifications-off')}
           </p>
           <button
             type="button"
             onClick={openSystemNotifySettings}
             className="glass-button flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium text-textPrimary"
           >
-            Open macOS settings
+            {t('action-editor-open-mac-settings')}
             <ExternalLink size={12} />
           </button>
         </div>
       )}
-      <Field label="Sound">
+      <Field label={t('action-editor-sound')}>
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={action.sound ?? ''}
-            aria-label="Sound"
+            aria-label={t('action-editor-sound')}
             onChange={(e) => onChange({ ...action, sound: e.target.value === '' ? null : e.target.value })}
             className={SELECT}
           >
-            <option value="">None</option>
+            <option value="">{t('common-none')}</option>
             {BUILT_IN_SOUNDS.map((id) => (
               <option key={id} value={id}>
                 {SOUND_LABELS[id]}
@@ -241,7 +249,7 @@ function NotifyFields({
             ))}
             {(customSounds ?? []).map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name || 'Custom sound'}
+                {s.name || t('action-editor-custom-sound')}
               </option>
             ))}
           </select>
@@ -252,19 +260,19 @@ function NotifyFields({
               className={QUIET_BUTTON}
             >
               <Volume2 size={13} />
-              Play
+              {t('action-editor-play')}
             </button>
           )}
         </div>
       </Field>
       {action.sound && (
-        <Field label="Volume">
+        <Field label={t('action-editor-volume')}>
           <InlineSlider
             value={Math.round(action.volume * 100)}
             min={0}
             max={100}
             step={5}
-            label="Volume"
+            label={t('action-editor-volume')}
             format={(v) => `${v}%`}
             onChange={(v) => onChange({ ...action, volume: v / 100 })}
           />
@@ -292,22 +300,23 @@ function SpeakFields({
   errors: readonly AutomationFieldError[];
   onChange: (next: AutomationAction) => void;
 }) {
+  const t = useT();
   return (
     <>
-      <Field label="Say" hint="Read out loud on this device. It is never posted to chat." error={errorAt(errors, `${at}.text`)}>
+      <Field label={t('action-editor-say')} hint={t('action-editor-say-hint')} error={errorAt(errors, `${at}.text`)}>
         <textarea
           value={action.text}
           rows={2}
           maxLength={MAX_SPEAK}
-          aria-label="Say"
+          aria-label={t('action-editor-say')}
           onChange={(e) => onChange({ ...action, text: e.target.value })}
-          placeholder="{user} just followed"
+          placeholder={t('action-editor-say-placeholder', { user: '{user}' })}
           className={`${INPUT} resize-y`}
         />
       </Field>
       <SwitchLine
-        label="Also while streamer mode is on"
-        description="Streamer mode keeps it quiet unless you turn this on."
+        label={t('action-editor-speak-in-streamer-mode')}
+        description={t('action-editor-speak-in-streamer-mode-desc')}
         on={action.on_stream}
         onChange={() => onChange({ ...action, on_stream: !action.on_stream })}
       />
@@ -326,16 +335,17 @@ function HighlightFields({
   errors: readonly AutomationFieldError[];
   onChange: (next: AutomationAction) => void;
 }) {
+  const t = useT();
   const color = action.color.toLowerCase();
   const valid = /^#[0-9a-f]{6}$/.test(color);
   return (
-    <Field label="Color" hint="Tints the messages this rule matches." error={errorAt(errors, `${at}.color`)}>
+    <Field label={t('action-editor-color')} hint={t('action-editor-color-hint')} error={errorAt(errors, `${at}.color`)}>
       <div className="flex flex-wrap items-center gap-2">
         {HIGHLIGHT_SWATCHES.map((swatch) => (
           <button
             key={swatch}
             type="button"
-            aria-label={`Color ${swatch}`}
+            aria-label={t('action-editor-color-swatch', { color: swatch })}
             aria-pressed={color === swatch}
             onClick={() => onChange({ ...action, color: swatch })}
             className={`h-6 w-6 rounded-full border transition-shadow ${
@@ -347,7 +357,7 @@ function HighlightFields({
         <input
           type="color"
           value={valid ? color : '#f97316'}
-          aria-label="Custom color"
+          aria-label={t('action-editor-custom-color')}
           onChange={(e) => onChange({ ...action, color: e.target.value.toLowerCase() })}
           className="h-6 w-6 cursor-pointer overflow-hidden rounded-full border border-borderSubtle bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
         />
@@ -388,6 +398,7 @@ export function ActionEditor({
   onRemove,
   onMove,
 }: ActionEditorProps) {
+  const t = useT();
   const lineRefs = useRef(new Map<string, HTMLTextAreaElement>());
   const [focusLine, setFocusLine] = useState<string | null>(null);
   const at = `actions[${index}]`;
@@ -419,9 +430,9 @@ export function ActionEditor({
   };
 
   const menu: MenuItem[] = [
-    { id: 'up', label: 'Move up', icon: ArrowUp, disabled: index === 0, onSelect: () => onMove(-1) },
-    { id: 'down', label: 'Move down', icon: ArrowDown, disabled: index === count - 1, onSelect: () => onMove(1) },
-    { id: 'remove', label: 'Remove this step', icon: Trash2, danger: true, disabled: count === 1, onSelect: onRemove },
+    { id: 'up', label: t('common-move-up'), icon: ArrowUp, disabled: index === 0, onSelect: () => onMove(-1) },
+    { id: 'down', label: t('common-move-down'), icon: ArrowDown, disabled: index === count - 1, onSelect: () => onMove(1) },
+    { id: 'remove', label: t('action-editor-remove-step'), icon: Trash2, danger: true, disabled: count === 1, onSelect: onRemove },
   ];
 
   return (
@@ -430,8 +441,8 @@ export function ActionEditor({
         <span className="inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-textPrimary/[0.08] text-[11.5px] font-semibold tabular-nums text-textSecondary">
           {index + 1}
         </span>
-        <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-textPrimary">{ACTION_NAMES[action.kind]}</span>
-        <MenuButton label={`Step ${index + 1} options`} items={menu} />
+        <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-textPrimary">{t(ACTION_NAME_KEYS[action.kind])}</span>
+        <MenuButton label={t('action-editor-step-options', { number: index + 1 })} items={menu} />
       </div>
       {ownError && <ErrorLine>{ownError}</ErrorLine>}
 
@@ -461,16 +472,16 @@ export function ActionEditor({
             onChange={onChange}
           />
           {action.texts.length > 1 && (
-            <Field label="Pick">
+            <Field label={t('action-editor-pick')}>
               <select
                 value={action.pick}
-                aria-label="Pick"
+                aria-label={t('action-editor-pick')}
                 onChange={(e) => onChange({ ...action, pick: e.target.value as AutomationPick })}
                 className={SELECT}
               >
                 {PICKS.map((p) => (
                   <option key={p.value} value={p.value}>
-                    {p.label}
+                    {t(p.labelKey)}
                   </option>
                 ))}
               </select>
@@ -478,8 +489,8 @@ export function ActionEditor({
           )}
           {action.kind === 'reply' && (
             <SwitchLine
-              label="Reply in thread"
-              description="Shows as a reply to their message."
+              label={t('action-editor-reply-in-thread')}
+              description={t('action-editor-reply-in-thread-desc')}
               on={action.thread}
               onChange={() => onChange({ ...action, thread: !action.thread })}
             />
@@ -488,7 +499,7 @@ export function ActionEditor({
       )}
 
       {shown.length > 0 && !isP2Action(action) && action.kind !== 'highlight' && (
-        <Disclosure label="Insert a variable">
+        <Disclosure label={t('action-editor-insert-variable')}>
           <div className="flex flex-wrap gap-1.5">
             {shown.map((v) => (
               <Tooltip
@@ -512,7 +523,7 @@ export function ActionEditor({
               </Tooltip>
             ))}
           </div>
-          <p className={HINT}>Hover a variable to see what it fills in and where it may go.</p>
+          <p className={HINT}>{t('action-editor-variable-hint')}</p>
         </Disclosure>
       )}
 
@@ -520,7 +531,7 @@ export function ActionEditor({
         <p className="flex items-start gap-2 border-t border-textPrimary/[0.07] pt-3 text-[12.5px] leading-relaxed text-textSecondary">
           <Eye size={14} className="mt-[3px] shrink-0 text-textMuted" aria-hidden />
           <span className="min-w-0">
-            <span className="mr-1.5">{ACTION_WORDS[action.kind]}</span>
+            <span className="mr-1.5">{t(ACTION_WORD_KEYS[action.kind])}</span>
             <span className="text-textPrimary">{preview}</span>
           </span>
         </p>

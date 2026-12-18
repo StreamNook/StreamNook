@@ -5,9 +5,10 @@
 // shifts when the art lands.
 import React from 'react';
 import { Heart } from 'lucide-react';
+import type { TranslateFn } from '../../i18n';
 
-export function favoriteLabel(on: boolean): string {
-  return on ? 'Unfavorite' : 'Favorite';
+export function favoriteLabel(on: boolean, t: TranslateFn): string {
+  return on ? t('menu-icons-unfavorite') : t('common-favorite');
 }
 
 /** Desktop's glass heart (pink glass, a white edge fading down, a soft pink

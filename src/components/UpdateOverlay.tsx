@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, RotateCw, AlertTriangle } from 'lucide-react';
+import { useT } from '../i18n';
 
 export type UpdatePhase = 'installing' | 'installed' | 'error';
 
@@ -29,14 +30,15 @@ const UpdateOverlay = ({
   onRestart,
   onDismiss,
 }: UpdateOverlayProps) => {
+  const t = useT();
   // Only the error state can be dismissed; install and the restart notice are
   // not interruptible by a stray backdrop click.
   const canDismiss = phase === 'error';
 
   useEffect(() => {
     if (phase !== 'installed') return;
-    const t = setTimeout(onRestart, RESTART_NOTICE_MS);
-    return () => clearTimeout(t);
+    const restartTimer = setTimeout(onRestart, RESTART_NOTICE_MS);
+    return () => clearTimeout(restartTimer);
   }, [phase, onRestart]);
 
   return createPortal(
@@ -78,14 +80,14 @@ const UpdateOverlay = ({
                 <Check size={32} strokeWidth={3} className="text-black/90" />
               </motion.div>
 
-              <h2 className="text-lg font-bold text-textPrimary">Update Installed</h2>
+              <h2 className="text-lg font-bold text-textPrimary">{t('update-overlay-installed')}</h2>
               <p className="text-sm text-textSecondary mt-1.5">
-                Restarting StreamNook to apply the changes…
+                {t('update-overlay-installed-body')}
               </p>
 
               <div className="flex items-center gap-2 mt-6 text-xs text-textMuted">
                 <RotateCw size={14} className="animate-spin" />
-                <span>Restarting…</span>
+                <span>{t('update-overlay-restarting')}</span>
               </div>
             </motion.div>
           ) : phase === 'error' ? (
@@ -103,16 +105,16 @@ const UpdateOverlay = ({
                 <AlertTriangle size={30} style={{ color: 'var(--color-error)' }} />
               </div>
 
-              <h2 className="text-lg font-bold text-textPrimary">Update Failed</h2>
+              <h2 className="text-lg font-bold text-textPrimary">{t('update-overlay-failed')}</h2>
               <p className="text-sm text-textSecondary mt-1.5 break-words max-w-[260px]">
-                {errorMessage || 'Something went wrong while updating.'}
+                {errorMessage || t('update-overlay-failed-body')}
               </p>
 
               <button
                 onClick={onDismiss}
                 className="glass-button mt-6 px-6 py-2.5 text-sm font-bold text-textPrimary"
               >
-                Close
+                {t('common-close')}
               </button>
             </motion.div>
           ) : (
@@ -130,7 +132,7 @@ const UpdateOverlay = ({
                 <RotateCw size={28} className="text-textSecondary animate-spin" />
               </div>
 
-              <h2 className="text-lg font-bold text-textPrimary">Installing Update</h2>
+              <h2 className="text-lg font-bold text-textPrimary">{t('update-overlay-installing')}</h2>
               {/* Equal versions: a portable copy moving to the installed app,
                   which is the same version installed properly, not an update. */}
               {currentVersion && latestVersion && currentVersion !== latestVersion && (
@@ -145,7 +147,7 @@ const UpdateOverlay = ({
                 {progressPercent}%
               </div>
               <p className="text-[11px] text-textMuted mt-1.5 truncate max-w-full">
-                {stageLabel || 'Starting update…'}
+                {stageLabel || t('update-overlay-starting')}
               </p>
             </motion.div>
           )}

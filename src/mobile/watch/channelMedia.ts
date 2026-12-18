@@ -4,7 +4,8 @@
 // iPhone's SNKit `MediaShelf` / `MediaRow` do. Type imports only, so vitest can load it.
 
 import type { VodStoryboard } from '../../types';
-import { formatWhen } from '../../utils/formatWhen';
+import type { TranslateFn } from '../../i18n';
+import type { AppFormatter } from '../../i18n/format';
 
 /** One row of `channel_media`, every label worded by the core. */
 export interface MediaRow {
@@ -41,23 +42,29 @@ export type VideoKind = 'archive' | 'highlight' | 'upload';
 export type VideoSort = 'recent' | 'popular';
 export type ClipPeriod = '24h' | '7d' | '30d' | 'all';
 
-export const VIDEO_KINDS: { value: VideoKind; label: string }[] = [
-  { value: 'archive', label: 'Past broadcasts' },
-  { value: 'highlight', label: 'Highlights' },
-  { value: 'upload', label: 'Uploads' },
+export const VIDEO_KINDS: { value: VideoKind; labelKey: string }[] = [
+  { value: 'archive', labelKey: 'channel-media-kind-archive' },
+  { value: 'highlight', labelKey: 'channel-media-kind-highlight' },
+  { value: 'upload', labelKey: 'channel-media-kind-upload' },
 ];
 
-export const VIDEO_SORTS: { value: VideoSort; label: string }[] = [
-  { value: 'recent', label: 'Recent' },
-  { value: 'popular', label: 'Popular' },
+export const VIDEO_SORTS: { value: VideoSort; labelKey: string }[] = [
+  { value: 'recent', labelKey: 'channel-media-sort-recent' },
+  { value: 'popular', labelKey: 'channel-media-sort-popular' },
 ];
 
-export const CLIP_PERIODS: { value: ClipPeriod; label: string }[] = [
-  { value: '24h', label: '24 hours' },
-  { value: '7d', label: '7 days' },
-  { value: '30d', label: '30 days' },
-  { value: 'all', label: 'All time' },
+export const CLIP_PERIODS: { value: ClipPeriod; labelKey: string }[] = [
+  { value: '24h', labelKey: 'channel-media-period-24h' },
+  { value: '7d', labelKey: 'channel-media-period-7d' },
+  { value: '30d', labelKey: 'channel-media-period-30d' },
+  { value: 'all', labelKey: 'channel-media-period-all' },
 ];
+
+const EMPTY_VIDEO_KEYS: Record<VideoKind, string> = {
+  archive: 'channel-media-empty-archive',
+  highlight: 'channel-media-empty-highlight',
+  upload: 'channel-media-empty-upload',
+};
 
 /** What the sheet lists: videos by kind and sort, or clips by period. */
 export type MediaShelf =
@@ -74,10 +81,9 @@ export function shelfArgs(shelf: MediaShelf, channelId: string, cursor: string |
     : { channelId, kind: 'clips', filter: shelf.period, cursor };
 }
 
-export function emptyLine(shelf: MediaShelf): string {
-  if (shelf.tab === 'clips') return 'No clips in this period';
-  const kind = VIDEO_KINDS.find((k) => k.value === shelf.kind)?.label ?? 'Videos';
-  return `No ${kind.toLowerCase()} yet`;
+export function emptyLine(shelf: MediaShelf, t: TranslateFn): string {
+  if (shelf.tab === 'clips') return t('channel-media-empty-clips');
+  return t(EMPTY_VIDEO_KEYS[shelf.kind]);
 }
 
 const joinDot = (parts: (string | null | undefined)[]) => parts.filter((p): p is string => !!p).join(' · ');
@@ -159,15 +165,17 @@ export function storyboardFrame(sb: VodStoryboard | undefined | null, seconds: n
 }
 
 /** "Recorded Sep 28" while a VOD plays, with the year when it is not this one. */
-export function recordedLine(recordedAt: string | undefined, now = new Date()): string {
+export function recordedLine(recordedAt: string | undefined, t: TranslateFn, fmt: AppFormatter, now = new Date()): string {
   const date = recordedAt ? new Date(recordedAt) : null;
-  if (!date || Number.isNaN(date.getTime())) return 'Recorded';
+  if (!date || Number.isNaN(date.getTime())) return t('channel-media-recorded-bare');
   const sameYear = date.getFullYear() === now.getFullYear();
-  return `Recorded ${formatWhen(date, 'en-US', {
-    month: 'short',
-    day: 'numeric',
-    ...(sameYear ? {} : { year: 'numeric' }),
-  })}`;
+  return t('channel-media-recorded', {
+    date: fmt.date(date, {
+      month: 'short',
+      day: 'numeric',
+      ...(sameYear ? {} : { year: 'numeric' }),
+    }),
+  });
 }
 
 /** The speeds a VOD offers, as on the iPhone. */

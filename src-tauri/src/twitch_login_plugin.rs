@@ -95,30 +95,38 @@ pub async fn open_mobile_login<R: Runtime>(
     title: Option<String>,
     hidden: Option<bool>,
 ) -> Result<(), String> {
-    let state = app.state::<TwitchLoginState<R>>();
-    state
-        .0
-        .run_mobile_plugin::<serde_json::Value>(
-            "openLogin",
-            OpenLoginArgs {
-                url,
-                watch_storage_key,
-                title,
-                hidden,
-            },
-        )
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<TwitchLoginState<R>>();
+        state
+            .0
+            .run_mobile_plugin::<serde_json::Value>(
+                "openLogin",
+                OpenLoginArgs {
+                    url,
+                    watch_storage_key,
+                    title,
+                    hidden,
+                },
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub async fn close_mobile_login<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
-    let state = app.state::<TwitchLoginState<R>>();
-    state
-        .0
-        .run_mobile_plugin::<serde_json::Value>("closeLogin", ())
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<TwitchLoginState<R>>();
+        state
+            .0
+            .run_mobile_plugin::<serde_json::Value>("closeLogin", ())
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Sign the embedded browser out: drop every cookie and web-storage entry the
@@ -126,22 +134,30 @@ pub async fn close_mobile_login<R: Runtime>(app: AppHandle<R>) -> Result<(), Str
 /// from Twitch's login page rather than the previous account's session.
 #[tauri::command]
 pub async fn clear_mobile_login_cookies<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
-    let state = app.state::<TwitchLoginState<R>>();
-    state
-        .0
-        .run_mobile_plugin::<serde_json::Value>("clearCookies", ())
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<TwitchLoginState<R>>();
+        state
+            .0
+            .run_mobile_plugin::<serde_json::Value>("clearCookies", ())
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub async fn get_mobile_login_cookies<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
-    let state = app.state::<TwitchLoginState<R>>();
-    state
-        .0
-        .run_mobile_plugin::<CookiesResp>("getCookies", ())
-        .map(|r| r.cookies)
-        .map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<TwitchLoginState<R>>();
+        state
+            .0
+            .run_mobile_plugin::<CookiesResp>("getCookies", ())
+            .map(|r| r.cookies)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 // ── Driven from Rust ─────────────────────────────────────────────────────────
@@ -225,7 +241,7 @@ pub fn mint_integrity(app: &AppHandle<Rt>, url: &str, script: &str, deadline_ms:
     match (resp.url, resp.error) {
         (Some(u), _) if !u.is_empty() => Ok(u),
         (_, Some(e)) if !e.is_empty() => Err(e),
-        _ => Err("Twitch's security check gave no answer".into()),
+        _ => Err(crate::services::i18n::t("rs-twitch-login-plugin-integrity-no-answer")),
     }
 }
 

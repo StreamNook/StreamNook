@@ -6,6 +6,7 @@ import { Dropdown } from '../ui/Dropdown';
 import { useSettingReset } from './settingReset';
 import type { BuiltInHighlightSettings, BuiltInHighlightRule } from '../../types';
 import { IS_MOBILE } from '../../utils/platform';
+import { useT } from '../../i18n';
 
 const Toggle = ({ enabled, onChange }: { enabled: boolean; onChange: () => void }) => (
   <button
@@ -26,53 +27,61 @@ type RuleKey = keyof BuiltInHighlightSettings;
 
 const ROWS: Array<{
   key: RuleKey;
-  label: string;
-  hint: string;
+  /** The canonical English title settings search and anchors read. */
+  anchor: string;
+  labelKey: string;
+  hintKey: string;
   /** The phone's words, where they differ (the iPhone page's). */
-  phoneHint?: string;
+  phoneHintKey?: string;
   defaultColor: string;
   defaultEnabled: boolean;
 }> = [
   {
     key: 'first_time_chatter',
-    label: 'First-time chatters',
-    hint: "Highlight a user's first ever message in this channel (Twitch first-msg tag). Already on by default with the purple gradient; toggle off or re-color from here.",
-    phoneHint: "Highlight a user's first ever message in this channel.",
+    anchor: 'First-time chatters',
+    labelKey: 'settings-row-first-time-chatters',
+    hintKey: 'settings-desc-highlight-someones-first-message-ever-13e7',
+    phoneHintKey: 'settings-desc-highlight-a-users-first-ever-207e',
     defaultColor: '#a855f7',
     defaultEnabled: true,
   },
   {
     key: 'returning_chatter',
-    label: 'Returning chatters',
-    hint: 'Highlight users coming back after a long absence (Twitch returning-chatter tag).',
-    phoneHint: 'Highlight users coming back after a long absence.',
+    anchor: 'Returning chatters',
+    labelKey: 'settings-row-returning-chatters',
+    hintKey: 'settings-desc-highlight-users-coming-back-after-0efb',
+    phoneHintKey: 'settings-desc-highlight-users-coming-back-after-a1d9',
     defaultColor: '#22d3ee',
     defaultEnabled: false,
   },
   {
     key: 'self_message',
-    label: 'Your own messages',
-    hint: "Tint your own outgoing messages so they're easy to spot in fast chats.",
+    anchor: 'Your own messages',
+    labelKey: 'settings-row-your-own-messages',
+    hintKey: 'settings-desc-tint-your-own-outgoing-messages-8512',
     defaultColor: '#facc15',
     defaultEnabled: false,
   },
   {
     key: 'raider',
-    label: 'Raid announcements',
-    hint: 'Highlight the "X is raiding with Y viewers" notice row when a raid lands.',
+    anchor: 'Raid announcements',
+    labelKey: 'settings-row-raid-announcements',
+    hintKey: 'settings-desc-highlight-the-x-is-raiding-a57f',
     defaultColor: '#ef4444',
     defaultEnabled: false,
   },
   {
     key: 'followed_users',
-    label: 'Followed users',
-    hint: 'Highlight messages from streamers and channels you follow when they chat.',
+    anchor: 'Followed users',
+    labelKey: 'settings-row-followed-users',
+    hintKey: 'settings-desc-highlight-messages-from-streamers-and-3f40',
     defaultColor: '#34d399',
     defaultEnabled: false,
   },
 ];
 
 const BuiltInHighlightsSettings = () => {
+  const t = useT();
   const settings = useAppStore((s) => s.settings);
   const { updateSettings } = useAppStore.getState();
   const builtIn = settings.chat_highlights?.built_in ?? {};
@@ -112,9 +121,10 @@ const BuiltInHighlightsSettings = () => {
         return (
           <React.Fragment key={row.key}>
             <SettingsRow
-              title={row.label}
+              title={row.anchor}
+              shownTitle={t(row.labelKey)}
               onReset={resetFor([`${path}.color`, row.defaultColor], [`${path}.enabled`, row.defaultEnabled])}
-              description={IS_MOBILE ? (row.phoneHint ?? row.hint) : row.hint}
+              description={t(IS_MOBILE ? (row.phoneHintKey ?? row.hintKey) : row.hintKey)}
               help={
                 row.key === 'first_time_chatter'
                   ? 'Style is a fading wash with a bar down the left, a full dimmed fill across the whole row, or a ring around the message; Ring fill adds a faint color-matched fill inside it. Glint is a short highlight as the row lands (a sheen, a pulse, or a spark around the edge), and Loop keeps it going.'
@@ -127,7 +137,7 @@ const BuiltInHighlightsSettings = () => {
                     value={rule.color}
                     onChange={(e) => patchRule(row.key, { color: e.target.value })}
                     className="w-8 h-8 rounded cursor-pointer bg-transparent border border-borderSubtle"
-                    aria-label="Highlight color"
+                    aria-label={t('built-in-highlights-settings-color')}
                   />
                   <Toggle enabled={rule.enabled} onChange={() => patchRule(row.key, { enabled: !rule.enabled })} />
                 </div>
@@ -165,12 +175,12 @@ const BuiltInHighlightsSettings = () => {
                         value={rule.animation ?? 'none'}
                         onChange={(animation) => patchRule(row.key, { animation })}
                         className="w-36"
-                        ariaLabel="First-time glint"
+                        ariaLabel={t('built-in-highlights-settings-first-time-glint')}
                         options={[
-                          { value: 'none', label: 'None' },
-                          { value: 'sheen', label: 'Sheen' },
-                          { value: 'pulse', label: 'Pulse' },
-                          { value: 'chase', label: 'Chase' },
+                          { value: 'none', label: t('settings-opt-none') },
+                          { value: 'sheen', label: t('settings-opt-sheen') },
+                          { value: 'pulse', label: t('settings-opt-pulse') },
+                          { value: 'chase', label: t('settings-opt-chase') },
                         ]}
                       />
                     }

@@ -19,14 +19,15 @@ import { toggleMentionChatMuted } from '../../stores/mentionInboxStore';
 import { SettingsSection, SettingsRow } from './_primitives';
 import { SoundVolume } from './SoundControls';
 import { useSettingReset } from './settingReset';
-import { useT } from '../../i18n';
+import { t as translate, useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 import { InlineSlider, SubControl, SubControls } from '../plugins/settingsPageKit';
 import { useSoundOptions } from '../../hooks/useSoundOptions';
 import { playTestNotificationSound } from '../../utils/notificationSound';
 import { RESTLESS_ACCOLADE_ID, bumpTestNotificationClicks } from '../../utils/notifAchievement';
 import { restlessReached } from '../../utils/clientAccolades';
 import { earnClientAccolade } from '../../utils/earnAccolade';
-import { alertKey, loadAlertTypes, useAlertTypes } from '../../mobile/alertTypes';
+import { alertKey, alertOn, loadAlertTypes, useAlertTypes } from '../../mobile/alertTypes';
 import { loadNoticeTypes, noticeHidden, noticeKey, useNoticeTypes } from '../../utils/notices';
 import { openSystemNotifySettings, useSystemNotifyPermission } from '../../utils/systemNotifyPermission';
 
@@ -53,36 +54,37 @@ const SYSTEM_NAME = IS_MAC ? 'macOS' : IS_LINUX ? 'desktop' : 'Windows';
 const ALERT_TYPES_WAIT_MS = 1200;
 const IS_WINDOWS_DESKTOP = !IS_MAC && !IS_LINUX;
 
-const TYPE_HELP: Record<string, string> = {
-  live: 'The moment it starts streaming. Clicking it opens the stream.',
-  favorite_live: 'Even a favorite you do not follow on Twitch. Clicking it opens the stream.',
-  favorite_category: 'Says what it switched from and to, at most once every few minutes per channel. Clicking it opens the stream.',
-  mentions: 'While that chat is not on screen. Clicking it opens the chat at that message.',
-  whispers: 'Each new whisper. Clicking it opens the conversation.',
-  drops: 'A notification confirms each drop StreamNook claims for you. New drops: at startup, StreamNook checks your favorite categories and tells you when they have new drops to earn.',
-  gift_subs: 'Even for a channel you were not watching at the time.',
-  twitch_rewards: 'Which badge you earned or which drop reward is waiting, by name, however it was earned.',
+const TYPE_HELP_KEYS: Record<string, string> = {
+  live: 'notifications-settings-help-live',
+  favorite_live: 'notifications-settings-help-favorite-live',
+  favorite_category: 'notifications-settings-help-favorite-category',
+  mentions: 'notifications-settings-help-mentions',
+  whispers: 'notifications-settings-help-whispers',
+  drops: 'notifications-settings-help-drops',
+  emote_drops: 'notifications-settings-help-emote-drops',
+  badge_ending_soon: 'notifications-settings-help-badge-ending-soon',
+  gift_subs: 'notifications-settings-help-gift-subs',
+  twitch_rewards: 'notifications-settings-help-twitch-rewards',
   channel_points: IS_WINDOWS_DESKTOP
-    ? 'With the channel\'s face and its own name for its points. While StreamNook is in the background, points for watching do not pop up. Each channel keeps one entry in Action Center with what it gave you this session, and a newer notification for a channel replaces its older one. Rewards button adds a button that opens the channel\'s rewards, and Next reward adds a bar toward the cheapest reward you cannot afford yet. Both need System notifications.'
-    : 'With the channel\'s face and its own name for its points. While StreamNook is in the background, points for watching do not pop up.',
-  predictions: 'While StreamNook is in the background, with its choices and how long betting stays open. Clicking it opens the stream.',
-  updates: 'It opens the changelog to what is new. Turning this off leaves the update button in the title bar and Check for updates in the changelog.',
+    ? 'notifications-settings-help-channel-points-windows'
+    : 'notifications-settings-help-channel-points',
+  predictions: 'notifications-settings-help-predictions',
+  legendary_chests: 'notifications-settings-help-legendary-chests',
+  updates: 'notifications-settings-help-updates',
 };
 
-// Every type's switch starts on except predictions and favorite category
-// changes, as Rust's defaults have them; read only when a saved copy lacks the key.
-const OFF_BY_DEFAULT = new Set(['predictions', 'favorite_category']);
+// Every type's switch default comes from Rust's AlertType.default_on (alertOn).
 
 // The six supported toast anchors, placed on a 3x3 grid that stands in for the
 // screen. The middle row's sides are intentionally inert (vertically-centered
 // toasts would overlap the video), leaving only the screen-center marker there.
-const TOAST_ANCHORS: { value: ToastPosition; col: number; row: number; label: string }[] = [
-  { value: 'top-left', col: 1, row: 1, label: 'Top left' },
-  { value: 'top-center', col: 2, row: 1, label: 'Top center' },
-  { value: 'top-right', col: 3, row: 1, label: 'Top right' },
-  { value: 'bottom-left', col: 1, row: 3, label: 'Bottom left' },
-  { value: 'bottom-center', col: 2, row: 3, label: 'Bottom center' },
-  { value: 'bottom-right', col: 3, row: 3, label: 'Bottom right' },
+const TOAST_ANCHORS: { value: ToastPosition; col: number; row: number }[] = [
+  { value: 'top-left', col: 1, row: 1 },
+  { value: 'top-center', col: 2, row: 1 },
+  { value: 'top-right', col: 3, row: 1 },
+  { value: 'bottom-left', col: 1, row: 3 },
+  { value: 'bottom-center', col: 2, row: 3 },
+  { value: 'bottom-right', col: 3, row: 3 },
 ];
 
 const EDGE_OFFSET_MIN = 8;
@@ -101,8 +103,7 @@ const ToastPositionPicker = ({
   onChange: (v: ToastPosition) => void;
 }) => {
   const t = useT();
-  const labelFor = (anchor: (typeof TOAST_ANCHORS)[number]) =>
-    t.or(`settings-opt-${anchor.value}`, anchor.label);
+  const labelFor = (anchor: (typeof TOAST_ANCHORS)[number]) => t(`settings-opt-${anchor.value}`);
   const currentAnchor = TOAST_ANCHORS.find((a) => a.value === value);
   const currentLabel = currentAnchor ? labelFor(currentAnchor) : '';
   const travelFraction = Math.max(
@@ -170,6 +171,7 @@ const TryButton = ({ onClick }: { onClick: () => void }) => {
 
 const NotificationsSettings = () => {
   const t = useT();
+  const fmt = useFormat();
   const settings = useAppStore((s) => s.settings);
   const { updateSettings, addToast } = useAppStore.getState();
   const resetFor = useSettingReset();
@@ -198,6 +200,8 @@ const NotificationsSettings = () => {
     show_favorite_drops_notifications: true,
     show_channel_points_notifications: true,
     show_badge_notifications: true,
+    show_badge_ending_soon_notifications: false,
+    badge_ending_soon_timing: '24h_and_2h',
     show_gift_sub_notifications: true,
     show_twitch_reward_notifications: true,
     show_mention_notifications: true,
@@ -237,7 +241,7 @@ const NotificationsSettings = () => {
   const updateLiveNotifications = (updates: Partial<LiveNotificationSettings>) => {
     setSettingsFields(fieldsIn('live_notifications', updates)).catch((err) => {
       Logger.warn('[NotificationsSettings] save failed:', err);
-      addToast('Could not save that change.', 'error');
+      addToast(translate('notifications-settings-save-failed'), 'error');
     });
   };
 
@@ -250,7 +254,7 @@ const NotificationsSettings = () => {
   const rawMuted = liveNotifications.muted_live_channels?.length ?? 0;
   const listLoaded = alertChannels.list !== null || alertChannels.failed;
   const mutedCount = !listLoaded ? undefined : (alertChannels.list?.muted_count ?? null);
-  const whichChannelsSummary = whichChannelsDetail(mutedCount, rawMuted);
+  const whichChannelsSummary = whichChannelsDetail(mutedCount, rawMuted, t, fmt);
 
   // System notifications on a Mac need its permission, asked the first time
   // they would be used: when they are turned on, or when a type is turned on
@@ -276,7 +280,7 @@ const NotificationsSettings = () => {
       await invoke('send_test_notification', { kind: 'gift_sub' });
     } catch (error) {
       Logger.error('Failed to preview gift sub notification:', error);
-      addToast('Gift sub preview failed, see the log', 'error');
+      addToast(translate('notifications-settings-gift-preview-failed'), 'error');
     }
   };
 
@@ -286,7 +290,7 @@ const NotificationsSettings = () => {
       await invoke('send_test_notification', { kind: 'twitch_reward' });
     } catch (error) {
       Logger.error('Failed to preview reward notification:', error);
-      addToast(`Reward preview failed: ${error}`, 'error');
+      addToast(translate('notifications-settings-reward-preview-failed', { error: String(error) }), 'error');
     }
   };
 
@@ -303,7 +307,7 @@ const NotificationsSettings = () => {
       await invoke('test_points_notification', { kind });
     } catch (error) {
       Logger.error('Failed to send test points notification:', error);
-      addToast(`Could not show the sample: ${error}`, 'error');
+      addToast(translate('notifications-settings-sample-failed', { error: String(error) }), 'error');
     }
   };
 
@@ -409,7 +413,7 @@ const NotificationsSettings = () => {
                         min={EDGE_OFFSET_MIN}
                         max={EDGE_OFFSET_MAX}
                         step={4}
-                        label="Toast distance from the edge"
+                        label={t('notifications-settings-edge-distance-label')}
                         format={(v) => `${v}px`}
                         onChange={(toast_edge_offset) => updateLiveNotifications({ toast_edge_offset })}
                       />
@@ -443,14 +447,14 @@ const NotificationsSettings = () => {
                   {IS_MAC && permission === 'denied' && (
                     <div className="mb-3 flex items-center justify-between gap-4 rounded-lg border border-warning/30 bg-warning/5 py-2.5 pl-4 pr-3">
                       <p className="text-[12px] leading-relaxed text-textSecondary">
-                        Notifications are turned off for StreamNook in macOS settings, so these will not reach you outside StreamNook until you allow them there.
+                        {t('notifications-settings-mac-denied')}
                       </p>
                       <button
                         type="button"
                         onClick={openSystemNotifySettings}
                         className="glass-button flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium text-textPrimary"
                       >
-                        Open macOS settings
+                        {t('notifications-settings-open-mac-settings')}
                         <ExternalLink size={12} />
                       </button>
                     </div>
@@ -473,8 +477,7 @@ const NotificationsSettings = () => {
             {(alertTypes ?? []).map((type) => {
               const key = alertKey(type);
               if (!key) return null;
-              const saved = liveNotifications[key];
-              const on = typeof saved === 'boolean' ? saved : !OFF_BY_DEFAULT.has(type.id);
+              const on = alertOn(type, liveNotifications);
               return (
                 <SettingsRow
                   key={type.id}
@@ -482,7 +485,7 @@ const NotificationsSettings = () => {
                   shownTitle={t.or(`alert-type-${type.id}-title`, type.title)}
                   onReset={resetFor(type.setting)}
                   description={t.or(`alert-type-${type.id}-detail`, type.detail)}
-                  help={TYPE_HELP[type.id]}
+                  help={TYPE_HELP_KEYS[type.id] ? t(TYPE_HELP_KEYS[type.id]) : undefined}
                   control={
                     <Toggle
                       enabled={on}
@@ -511,7 +514,7 @@ const NotificationsSettings = () => {
                               onClick={() => setChannelsOpen(true)}
                               className="glass-button rounded-lg px-3 py-1.5 text-xs font-semibold text-textPrimary"
                             >
-                              Choose
+                              {t('notifications-settings-choose')}
                             </button>
                           </div>
                         }
@@ -529,6 +532,30 @@ const NotificationsSettings = () => {
                                 streamer_go_live_text: !(liveNotifications.streamer_go_live_text ?? false),
                               })
                             }
+                          />
+                        }
+                      />
+                    </SubControls>
+                  ) : type.id === 'badge_ending_soon' ? (
+                    <SubControls>
+                      <SubControl
+                        title="Reminder timing"
+                        onReset={resetFor(['live_notifications.badge_ending_soon_timing', '24h_and_2h'])}
+                        control={
+                          <Dropdown
+                            value={liveNotifications.badge_ending_soon_timing || '24h_and_2h'}
+                            onChange={(v) =>
+                              updateLiveNotifications({
+                                badge_ending_soon_timing: v as '24h_and_2h' | '24h' | '2h',
+                              })
+                            }
+                            className="w-48"
+                            ariaLabel={t('settings-row-reminder-timing')}
+                            options={[
+                              { value: '24h_and_2h', label: t('badge-reminder-timing-24h-and-2h') },
+                              { value: '24h', label: t('badge-reminder-timing-24h') },
+                              { value: '2h', label: t('badge-reminder-timing-2h') },
+                            ]}
                           />
                         }
                       />
@@ -607,8 +634,9 @@ const NotificationsSettings = () => {
                   <SettingsRow
                     key={notice.id}
                     title={notice.title}
+                    shownTitle={t.or(`notice-type-${notice.id}-title`, notice.title)}
                     onReset={resetFor(notice.setting)}
-                    description={notice.detail}
+                    description={t.or(`notice-type-${notice.id}-detail`, notice.detail)}
                     control={
                       <Toggle
                         enabled={on}
@@ -649,7 +677,7 @@ const NotificationsSettings = () => {
                         value={liveNotifications.sound_type || 'boop'}
                         onChange={(v) => updateLiveNotifications({ sound_type: v })}
                         className="w-44"
-                        ariaLabel="Notification sound"
+                        ariaLabel={t('notifications-settings-sound-aria')}
                         options={soundOptions}
                       />
                     }
@@ -662,7 +690,7 @@ const NotificationsSettings = () => {
                         value={liveNotifications.sound_volume ?? 100}
                         onChange={(sound_volume) => updateLiveNotifications({ sound_volume })}
                         sound={liveNotifications.sound_type || 'boop'}
-                        label="Notification sound volume"
+                        label={t('notifications-settings-sound-volume-aria')}
                       />
                     }
                   />
@@ -680,7 +708,7 @@ const NotificationsSettings = () => {
                   style={testFlash ? { backgroundColor: 'color-mix(in srgb, var(--color-success) 50%, var(--glass-under, transparent))', transition: 'none' } : undefined}
                 >
                   <Bell size={16} />
-                  Test
+                  {t('notifications-settings-test')}
                 </button>
               }
             />
@@ -695,7 +723,7 @@ const NotificationsSettings = () => {
                     className="glass-button flex items-center gap-2 px-4 py-2 rounded-lg text-textPrimary text-sm font-medium"
                   >
                     <Gift size={16} />
-                    Preview
+                    {t('common-preview')}
                   </button>
                 }
               />
@@ -711,7 +739,7 @@ const NotificationsSettings = () => {
                     className="glass-button flex items-center gap-2 px-4 py-2 rounded-lg text-textPrimary text-sm font-medium"
                   >
                     <Award size={16} />
-                    Preview
+                    {t('common-preview')}
                   </button>
                 }
               />
@@ -782,10 +810,10 @@ const NotificationsSettings = () => {
                   >
                     {mutedMixed && <ProviderLogo provider={provider} size={12} />}
                     {channel}
-                    <Tooltip content="Unmute" side="top">
+                    <Tooltip content={t('notifications-settings-unmute')} side="top">
                       <button
                         type="button"
-                        aria-label={`Unmute ${channel}`}
+                        aria-label={t('notifications-settings-unmute-channel', { channel })}
                         onClick={() => void toggleMentionChatMuted(room)}
                         className="flex h-5 w-5 items-center justify-center rounded-full text-textMuted transition-colors hover:bg-white/10 hover:text-textPrimary"
                       >
@@ -833,10 +861,10 @@ const NotificationsSettings = () => {
             </div>
             <div className="flex-1">
               <p className="text-xs text-textPrimary font-medium mb-1">
-                About Notifications
+                {t('notifications-settings-about-title')}
               </p>
               <p className="text-xs text-textSecondary">
-                Notifications can show in the Dynamic Island (the notification center at the top), as toast popups at any corner or edge you like, or both, and as {SYSTEM_NAME} notifications while you are elsewhere. Clicking one takes action: a live notification starts the stream, a whisper opens the conversation, and an update takes you to the Updates page.
+                {t('notifications-settings-about-body', { system: SYSTEM_NAME })}
               </p>
             </div>
           </div>

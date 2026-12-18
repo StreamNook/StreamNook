@@ -4,13 +4,15 @@ import { Lock, Star } from 'lucide-react';
 import type { AccoladeWallView } from '../../types/profileView';
 import { SectionHeader, TapPanel, TapPanelHost } from './IdentityParts';
 import { ACCOLADE_ICONS } from './memberIcons';
-import { SECTION_TITLES, accentBorder, accoladeLabel, accoladePanel } from './profileSheetParts';
+import { SECTION_TITLE_KEYS, accentBorder, accoladeLabel, accoladePanel } from './profileSheetParts';
 import { WALL, wallColumns } from './accoladeWallLayout';
+import { useT } from '../../i18n';
 
 /** The desktop medallion's bevel: inset light and shade, no outer glow. */
 const MEDALLION_BEVEL = 'inset 1.5px 1.5px 1px rgba(255,255,255,0.35), inset -1.5px -1.5px 3px rgba(0,0,0,0.30)';
 
 export const AccoladeWall: React.FC<{ wall: AccoladeWallView; accent?: string }> = ({ wall, accent }) => {
+  const t = useT();
   const [showAll, setShowAll] = useState(false);
   const [tapId, setTapId] = useState<string | null>(null);
   if (wall.items.length === 0) return null;
@@ -26,9 +28,11 @@ export const AccoladeWall: React.FC<{ wall: AccoladeWallView; accent?: string }>
     >
       <div style={{ height: WALL.header }}>
         <SectionHeader
-          title={SECTION_TITLES.accolades}
+          title={t(SECTION_TITLE_KEYS.accolades)}
           trailing={
-            <span className="text-[11px] tabular-nums text-textMuted">{`${wall.earned} / ${wall.total} unlocked`}</span>
+            <span className="text-[11px] tabular-nums text-textMuted">
+              {t('m-accolade-wall-unlocked', { earned: wall.earned, total: wall.total })}
+            </span>
           }
         />
       </div>
@@ -50,7 +54,7 @@ export const AccoladeWall: React.FC<{ wall: AccoladeWallView; accent?: string }>
                 key={a.id}
                 type="button"
                 onClick={() => setTapId((cur) => (cur === a.id ? null : a.id))}
-                aria-label={a.earned ? plain : `${plain}, locked`}
+                aria-label={a.earned ? plain : t('m-accolade-wall-locked-label', { name: plain })}
                 className="flex min-w-0 flex-col items-center gap-1 transition-opacity active:opacity-70"
                 style={{ height: WALL.cell }}
               >
@@ -94,7 +98,9 @@ export const AccoladeWall: React.FC<{ wall: AccoladeWallView; accent?: string }>
           className="w-full text-[12px] font-medium text-textMuted"
           style={{ marginTop: WALL.sectionGap, height: WALL.toggle }}
         >
-          {showAll ? 'Show fewer' : `Show all ${wall.total} (${locked} locked)`}
+          {showAll
+            ? t('m-accolade-wall-show-fewer')
+            : t('m-accolade-wall-show-all', { total: wall.total, locked })}
         </button>
       )}
       <div

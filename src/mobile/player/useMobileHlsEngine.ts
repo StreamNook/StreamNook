@@ -27,15 +27,16 @@ import Hls from 'hls.js';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../../stores/AppStore';
 import { setActiveVideo } from '../../utils/activeVideo';
-import { startLatencyGovernor } from '../../utils/liveLatencyGovernor';
+import { startLatencyGovernor, DEFAULT_LATENCY_BAND } from '../../utils/liveLatencyGovernor';
 import { behindLiveFromEdge, edgeTargetForGap, resolveLiveEdgeGap } from '../../utils/latency';
 import { Logger } from '../../utils/logger';
+import { t as translate } from '../../i18n';
 import { recoverFromSequenceMismatch } from '../../utils/hlsSequenceMismatch';
 import { isCodecFailure } from '../../utils/codecFailure';
 import { createStallReporter, reportFirstFrame, reportLoad, reportSegment } from './linkAdapt';
 import { SEAM_MAX_SECS, learnedLLCushion, rememberLLCushion } from '../../utils/llCushion';
 import { streamProvider } from '../../utils/streamProvider';
-import { resyncOnResume } from './pausePolicy';
+import { resumedPlaceHolds, resyncOnResume } from './pausePolicy';
 import { unpauseBehaviorOf } from '../../utils/pausePark';
 import { takeViewerPause } from './viewerPause';
 import { isMainParked } from '../appPresence';
@@ -63,6 +64,9 @@ function reportState(state: 'playing' | 'paused' | 'paused_now' | 'hidden' | 'te
 // audio focus, does not tear the buffer down for nothing. Anything longer is a
 // real pause and worth stopping for.
 const STOP_LOAD_AFTER_PAUSE_MS = 2000;
+const COLD_START_SNAP_MIN_SECS = 0.3;
+const COLD_START_SNAP_RESERVE_SECS = 1.0;
+const COLD_START_SNAP_WINDOW_MS = 8000;
 
 export type MobilePlayerState = 'idle' | 'loading' | 'playing' | 'stalled' | 'error';
 
@@ -121,6 +125,8 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
     let lowLatency = false;
     let fellBack = false;
     let reloads = 0;
+    let behindLiveWatchdog: number | null = null;
+    let resumedInPlace = false;
     // Whether the core was already told this URL's codec failed to decode:
     // once per URL, so a fallback or a rebuild never asks again.
     let codecReported = false;
@@ -145,6 +151,10 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
       startGiveUpTimer = null;
       clearTimer(stallGiveUpTimer);
       stallGiveUpTimer = null;
+      if (behindLiveWatchdog !== null) {
+        window.clearInterval(behindLiveWatchdog);
+        behindLiveWatchdog = null;
+      }
       stalls.cancel();
       loadStopped = false;
       if (stopGovernor) {
@@ -232,6 +242,7 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
 
     const build = (ll: boolean) => {
       lowLatency = ll;
+      resumedInPlace = false;
       const current = settingsRef.current;
       // The viewer's chosen distance behind live. On the parts path the edge
       // trails the broadcaster by a measured delay, so the edge target sits
@@ -250,10 +261,10 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
         enableWorker: true,
         lowLatencyMode: ll,
         startFragPrefetch: false,
-        backBufferLength: 30,
-        maxBufferLength: current?.max_buffer_length || 30,
-        maxMaxBufferLength: current?.max_buffer_length || 120,
-        maxBufferSize: 60 * 1000 * 1000,
+        backBufferLength: 20,
+        maxBufferLength: current?.max_buffer_length || 20,
+        maxMaxBufferLength: current?.max_buffer_length || 45,
+        maxBufferSize: 30 * 1000 * 1000,
         maxBufferHole: 0.5,
         highBufferWatchdogPeriod: 2,
         nudgeOffset: 0.2,
@@ -457,7 +468,7 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
               void useAppStore
                 .getState()
                 .restartStream({ quiet: true })
-                .then(() => useAppStore.getState().addToast('Switched to a quality this phone can play', 'info'));
+                .then(() => useAppStore.getState().addToast(translate('m-use-mobile-hls-engine-quality-switched'), 'info'));
             });
           return;
         }
@@ -514,11 +525,13 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
             )}s; rebuilding at the live edge`,
           );
           pausedAt = null;
+          resumedInPlace = false;
           teardownPlayer();
           setState('loading');
           build(lowLatency);
           return;
         }
+        if (pausedAt !== null) resumedInPlace = true;
         pausedAt = null;
         resumeLoad('play');
       };
@@ -601,7 +614,12 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
         // A pause that arrives while the page is already hidden is a real pause
         // (backgrounding leaves the audio alone, and in picture-in-picture the
         // native layer resumes the WebView on purpose), so it counts at once.
-        reportState(document.visibilityState === 'hidden' ? 'paused_now' : 'paused');
+        // Never report paused during a relay restart/downshift freeze (`frozen`):
+        // a hidden screen-off audio-only downshift would otherwise send
+        // `paused_now` and shut off drops + channel points earning (SN-555/568/588).
+        if (!frozen) {
+          reportState(document.visibilityState === 'hidden' ? 'paused_now' : 'paused');
+        }
       };
       const onVisibilityChange = () => {
         if (!live()) return;
@@ -609,11 +627,49 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
         // background. Rust counts a pending pause at once on hide.
         if (document.visibilityState === 'hidden') reportState('hidden');
       };
+      // Cold-start LL-HLS forward snap (matches Desktop VideoPlayer.tsx):
+      // eliminates MediaCodec startup delay (2-5s) as soon as buffer covers
+      // the jump plus a 1s reserve (SN-248).
+      let snapDeadline = 0;
+      const tryColdStartSnap = () => {
+        if (!live()) {
+          video.removeEventListener('timeupdate', tryColdStartSnap);
+          return;
+        }
+        if (frozen || video.paused || video.seeking) return;
+        if (snapDeadline === 0) snapDeadline = performance.now() + COLD_START_SNAP_WINDOW_MS;
+        const done = () => video.removeEventListener('timeupdate', tryColdStartSnap);
+        const latency =
+          typeof hls.latency === 'number' && Number.isFinite(hls.latency) && hls.latency > 0
+            ? behindLiveFromEdge(hls.latency)
+            : null;
+        if (latency == null) {
+          if (performance.now() > snapDeadline) done();
+          return;
+        }
+        const target = resolveLiveEdgeGap(settingsRef.current?.ll_target_latency, 'll');
+        const over = latency - target;
+        if (over < COLD_START_SNAP_MIN_SECS) {
+          done();
+          return;
+        }
+        const b = video.buffered;
+        const end = b.length > 0 ? b.end(b.length - 1) : 0;
+        const fwd = end - video.currentTime;
+        if (fwd >= over + COLD_START_SNAP_RESERVE_SECS) {
+          Logger.debug(`[MobilePlayer] cold-start ${over.toFixed(2)}s past gap; snapping forward into ${fwd.toFixed(2)}s buffer`);
+          video.currentTime = video.currentTime + over;
+          done();
+          return;
+        }
+        if (performance.now() > snapDeadline) done();
+      };
       video.addEventListener('play', onPlayIntent);
       video.addEventListener('playing', onPlaying);
       video.addEventListener('waiting', onWaiting);
       video.addEventListener('pause', onPauseOrEnd);
       video.addEventListener('ended', onPauseOrEnd);
+      if (ll && !vodStart) video.addEventListener('timeupdate', tryColdStartSnap);
       document.addEventListener('visibilitychange', onVisibilityChange);
       detachVideo = () => {
         video.removeEventListener('play', onPlayIntent);
@@ -621,6 +677,7 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
         video.removeEventListener('waiting', onWaiting);
         video.removeEventListener('pause', onPauseOrEnd);
         video.removeEventListener('ended', onPauseOrEnd);
+        video.removeEventListener('timeupdate', tryColdStartSnap);
         document.removeEventListener('visibilitychange', onVisibilityChange);
       };
 
@@ -632,9 +689,16 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
 
       // Same two profiles the desktop runs. The low-latency one drives the
       // playhead toward a behind-live target and is tuned tightly enough that
-      // it needs the buffer floor to stay safe; the ordinary one just mops up
-      // drift against the forward buffer.
+      // it needs the buffer floor to stay safe; the ordinary one mops up drift
+      // against the forward buffer with segment-aware band & rampStep.
       // A VOD has no live edge to hold: no governor at all.
+      let segmentSeconds = 0;
+      if (!ll && !vodStart && !isTwitch) {
+        hls.once(Hls.Events.LEVEL_LOADED, (_e, data) => {
+          const target = data?.details?.targetduration;
+          if (typeof target === 'number' && target > 0) segmentSeconds = target;
+        });
+      }
       const startGovernor = (): (() => void) | null =>
         vodStart
         ? null
@@ -661,8 +725,87 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
             rampStep: 0.01,
             log: Logger.debug,
           })
-        : startLatencyGovernor(hls, video, { label: 'mobile', log: Logger.debug });
+        : startLatencyGovernor(hls, video, {
+            label: 'mobile',
+            band: () =>
+              segmentSeconds > 0
+                ? Math.max(DEFAULT_LATENCY_BAND, segmentSeconds * 1.5)
+                : DEFAULT_LATENCY_BAND,
+            rampStep: () => (segmentSeconds > 0 ? 0.01 : 0),
+            log: Logger.debug,
+          });
       stopGovernor = startGovernor();
+
+      // Behind-live recovery watchdog on the LL-HLS path (matches Desktop
+      // VideoPlayer.tsx): snaps back to edge-cushion after cellular/Wi-Fi
+      // droughts or PiP transitions instead of riding 6-15s behind live (SN-248).
+      if (ll && !vodStart) {
+        let over = 0;
+        let stuck = 0;
+        let lastCt = -1;
+        let lastRecover = 0;
+        behindLiveWatchdog = window.setInterval(() => {
+          if (document.hidden || !live() || frozen || !firstFrame) return;
+          if (video.paused || video.seeking) {
+            over = 0;
+            stuck = 0;
+            lastCt = -1;
+            return;
+          }
+          const b = video.buffered;
+          const end = b.length > 0 ? b.end(b.length - 1) : 0;
+          const cushion =
+            typeof hls.config.liveSyncDuration === 'number' && Number.isFinite(hls.config.liveSyncDuration)
+              ? hls.config.liveSyncDuration
+              : 2;
+          const fwd = end - video.currentTime;
+          const advanced = lastCt >= 0 && video.currentTime - lastCt > 0.05;
+          lastCt = video.currentTime;
+          resumedInPlace = resumedPlaceHolds(resumedInPlace, fwd, cushion);
+          if (fwd > cushion + 5 && fwd < 120) {
+            if (resumedInPlace) {
+              over = 0;
+              stuck = 0;
+              return;
+            }
+            over += 1;
+            stuck = 0;
+            if (over >= 2 && Date.now() - lastRecover > 15000) {
+              lastRecover = Date.now();
+              over = 0;
+              if (end > 0) {
+                const target = end - cushion;
+                if (target > video.currentTime + 0.5) {
+                  Logger.debug(`[MobilePlayer] behind-live watchdog: ${fwd.toFixed(1)}s behind, snapping to edge-${cushion}s`);
+                  video.currentTime = target;
+                }
+              }
+            }
+          } else if (!advanced && fwd < 1.5) {
+            over = 0;
+            stuck += 1;
+            if (stuck >= 4 && Date.now() - lastRecover > 15000) {
+              // Jump over a forward buffer hole if a later range is already
+              // buffered; otherwise let STALL_GIVE_UP_MS (20s) decide whether
+              // LL-HLS truly stalled so brief cellular dips never permanently
+              // downgrade the session off low-latency (SN-248).
+              for (let i = 0; i < b.length; i++) {
+                if (b.start(i) > video.currentTime + 0.1 && b.end(i) - b.start(i) > 0.5) {
+                  lastRecover = Date.now();
+                  stuck = 0;
+                  const target = Math.max(b.start(i) + 0.1, b.end(i) - cushion);
+                  Logger.warn(`[MobilePlayer] behind-live watchdog: frozen at ${video.currentTime.toFixed(1)}, snapping -> ${target.toFixed(1)}`);
+                  video.currentTime = target;
+                  break;
+                }
+              }
+            }
+          } else {
+            over = 0;
+            stuck = 0;
+          }
+        }, 2000);
+      }
     };
 
     // A restart or quality switch raises isRestartingStream while the core

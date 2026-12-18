@@ -1,4 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
+import type { TranslateFn } from '../i18n';
+import type { AppFormatter } from '../i18n/format';
 
 function canDecode(codec: string): boolean {
   try {
@@ -32,9 +34,9 @@ export function missingTwitchCodecs(
 }
 
 /// The words the player shows once when `missingTwitchCodecs` is not empty.
-export function missingCodecsWords(missing: string[]): string {
-  const names = missing.join(' and ');
-  return `This build's video engine can't decode ${names}, which Twitch video uses, so streams stay black. A build made from source needs a CEF built with proprietary codecs (see the README).`;
+export function missingCodecsWords(missing: string[], t: TranslateFn, fmt: AppFormatter): string {
+  const names = fmt.list(missing);
+  return t('codec-preference-missing-codecs', { codecs: names });
 }
 
 /// Probe what this machine can actually decode and tell the Rust resolver which
@@ -56,9 +58,10 @@ export function reportCodecPreference(enhancedCodecs: boolean): void {
     if (canDecode('av01.0.08M.08') || canDecode('av01.0.05M.08')) {
       prefs.push('av1');
     }
-    // HEVC/H.265: needs hardware support plus the Windows "HEVC Video Extensions";
-    // frequently absent, which is exactly why it is probed rather than assumed.
-    if (canDecode('hev1.1.6.L93.B0') || canDecode('hvc1.1.6.L93.B0')) {
+    // HEVC/H.265: probe Level 5.0 (1440p60, matching Twitch's 1440p tier) rather
+    // than Level 3.1 (720p30) so GPUs that reject 1440p60 HEVC don't advertise
+    // HEVC support and stall MultiNook/solo playback (SN-19).
+    if (canDecode('hev1.1.6.L150.90') || canDecode('hvc1.1.6.L150.90')) {
       prefs.push('hevc');
     }
   }

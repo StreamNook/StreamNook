@@ -56,6 +56,7 @@ pub enum WindowSource {
 pub struct ResolvedWindow {
     pub runs: Vec<WindowRun>,
     pub source: WindowSource,
+    pub year_inferred: bool,
 }
 
 const FULL_MONTHS: [&str; 12] = [
@@ -305,6 +306,10 @@ fn current_local_year() -> i32 {
 /// an explicit "Event duration" line beats a bare range found anywhere in the
 /// prose, and a form carrying a year beats one that must assume the current year.
 pub(crate) fn parse_date_range(input: &str, current_year: i32) -> Option<WindowRun> {
+    parse_date_range_meta(input, current_year).map(|(r, _)| r)
+}
+
+fn parse_date_range_meta(input: &str, current_year: i32) -> Option<(WindowRun, bool)> {
     let text = decode_html_entities(input);
     let text = text.as_str();
 
@@ -314,7 +319,7 @@ pub(crate) fn parse_date_range(input: &str, current_year: i32) -> Option<WindowR
             let start = local_ms(num(&c[3]) as i32, sm, num(&c[2]), 0, 0, 0);
             let end = local_ms(num(&c[6]) as i32, em, num(&c[5]), 23, 59, 59);
             if let (Some(s), Some(e)) = (start, end) {
-                return Some(run(s, e));
+                return Some((run(s, e), true));
             }
         }
     }
@@ -327,7 +332,7 @@ pub(crate) fn parse_date_range(input: &str, current_year: i32) -> Option<WindowR
             let start = local_ms(current_year, sm, num(&c[2]), 0, 0, 0);
             let end = local_ms(end_year, em, num(&c[4]), 23, 59, 59);
             if let (Some(s), Some(e)) = (start, end) {
-                return Some(run(s, e));
+                return Some((run(s, e), false));
             }
         }
     }
@@ -338,7 +343,7 @@ pub(crate) fn parse_date_range(input: &str, current_year: i32) -> Option<WindowR
             let start = local_ms(current_year, m, num(&c[2]), 0, 0, 0);
             let end = local_ms(current_year, m, num(&c[3]), 23, 59, 59);
             if let (Some(s), Some(e)) = (start, end) {
-                return Some(run(s, e));
+                return Some((run(s, e), false));
             }
         }
     }
@@ -352,7 +357,7 @@ pub(crate) fn parse_date_range(input: &str, current_year: i32) -> Option<WindowR
                 None => end_of_local_day(start, 999),
             };
             if let Some(e) = end {
-                return Some(run(start, e));
+                return Some((run(start, e), true));
             }
         }
     }
@@ -360,7 +365,7 @@ pub(crate) fn parse_date_range(input: &str, current_year: i32) -> Option<WindowR
     // "2025-12-04T15:00:00Z – 2025-12-04T23:59:00Z"
     if let Some(c) = ISO_RANGE.captures(text) {
         if let (Some(s), Some(e)) = (parse_js_date(&c[1]), parse_js_date(&c[2])) {
-            return Some(run(s, e));
+            return Some((run(s, e), true));
         }
     }
 
@@ -369,7 +374,7 @@ pub(crate) fn parse_date_range(input: &str, current_year: i32) -> Option<WindowR
         let start = named_date_time(&c[1], &c[2], &c[3], &c[4], &c[5], &c[6]);
         let end = named_date_time(&c[7], &c[8], &c[9], &c[10], &c[11], &c[12]);
         if let (Some(s), Some(e)) = (start, end) {
-            return Some(run(s, e));
+            return Some((run(s, e), true));
         }
     }
 
@@ -382,7 +387,7 @@ pub(crate) fn parse_date_range(input: &str, current_year: i32) -> Option<WindowR
                 None => end_of_local_day(start, 0),
             };
             if let Some(e) = end {
-                return Some(run(start, e));
+                return Some((run(start, e), true));
             }
         }
     }
@@ -396,25 +401,31 @@ pub(crate) fn parse_date_range(input: &str, current_year: i32) -> Option<WindowR
         let (Some(sm), Some(em)) = (month_num(&c[1]), month_num(&c[3])) else {
             continue;
         };
+        let explicit = c.get(5).is_some();
         let y = c.get(5).map(|m| num(m.as_str()) as i32).unwrap_or(current_year);
         let start = local_ms(y, sm, num(&c[2]), 0, 0, 0);
         // Dec to Jan means the end lands in the following year.
         let end = local_ms(if sm > em { y + 1 } else { y }, em, num(&c[4]), 23, 59, 59);
         if let (Some(s), Some(e)) = (start, end) {
-            return Some(run(s, e));
+            return Some((run(s, e), explicit));
         }
     }
 
     // Same-month range: "Dec 1-12", "December 3-15", "April 1-4, 2025",
     // "June 28-29".
-    same_month_range(text, current_year)
+    same_month_range_meta(text, current_year)
+}
+
+#[cfg(test)]
+fn same_month_range(text: &str, current_year: i32) -> Option<WindowRun> {
+    same_month_range_meta(text, current_year).map(|(r, _)| r)
 }
 
 /// `MONTH DAY JOIN DAY` not followed by another `MONTH DAY`, with an optional
 /// trailing year. The follow-up check is what stops this eating the first half
 /// of a cross-month range the branch above declined. The second day is tried
 /// longest first and then shorter, the order a backtracking engine would try.
-fn same_month_range(text: &str, current_year: i32) -> Option<WindowRun> {
+fn same_month_range_meta(text: &str, current_year: i32) -> Option<(WindowRun, bool)> {
     let mut from = 0;
     while from <= text.len() {
         let c = SAME_MONTH_HEAD.captures_at(text, from)?;
@@ -442,6 +453,7 @@ fn same_month_range(text: &str, current_year: i32) -> Option<WindowRun> {
             let after = &rest[consumed..];
             let year = TRAILING_YEAR.captures(after);
             if let Some(m) = month_num(&c[1]) {
+                let explicit = year.as_ref().and_then(|y| y.get(1)).is_some();
                 let y = year
                     .as_ref()
                     .and_then(|y| y.get(1))
@@ -450,7 +462,7 @@ fn same_month_range(text: &str, current_year: i32) -> Option<WindowRun> {
                 let start = local_ms(y, m, num(&c[2]), 0, 0, 0);
                 let end = local_ms(y, m, end_day, 23, 59, 59);
                 if let (Some(s), Some(e)) = (start, end) {
-                    return Some(run(s, e));
+                    return Some((run(s, e), explicit));
                 }
             }
             // A match that was not a month: keep scanning after the whole of it,
@@ -546,7 +558,7 @@ pub fn resolve_added(
         return resolve(more_info, enrichment);
     };
     let year = added.year();
-    let window = resolve_with_year(more_info, enrichment, year)?;
+    let mut window = resolve_with_year(more_info, enrichment, year)?;
     if window.source != WindowSource::Prose {
         return Some(window);
     }
@@ -557,8 +569,11 @@ pub fn resolve_added(
         .iter()
         .all(|r| r.end_ms.is_some_and(|e| e < added_ms - month_ms));
     if ended_before_added {
-        resolve_with_year(more_info, enrichment, year + 1)
+        let mut next = resolve_with_year(more_info, enrichment, year + 1)?;
+        next.year_inferred = false;
+        Some(next)
     } else {
+        window.year_inferred = false;
         Some(window)
     }
 }
@@ -574,7 +589,11 @@ pub(crate) fn resolve_with_year(
     current_year: i32,
 ) -> Option<ResolvedWindow> {
     if let Some(window) = enrichment_window(enrichment) {
-        return Some(ResolvedWindow { runs: vec![window], source: WindowSource::Campaign });
+        return Some(ResolvedWindow {
+            runs: vec![window],
+            source: WindowSource::Campaign,
+            year_inferred: false,
+        });
     }
 
     let copy = more_info.filter(|s| !s.is_empty())?;
@@ -589,7 +608,11 @@ pub(crate) fn resolve_with_year(
                 None => end_of_local_day(start, 0),
             };
             if let Some(e) = end {
-                return Some(ResolvedWindow { runs: vec![run(start, e)], source: WindowSource::CopyIso });
+                return Some(ResolvedWindow {
+                    runs: vec![run(start, e)],
+                    source: WindowSource::CopyIso,
+                    year_inferred: false,
+                });
             }
         }
     } else if stamps.len() >= 2 {
@@ -606,13 +629,21 @@ pub(crate) fn resolve_with_year(
             } else {
                 vec![run(*ms.iter().min()?, *ms.iter().max()?)]
             };
-            return Some(ResolvedWindow { runs, source: WindowSource::CopyIso });
+            return Some(ResolvedWindow {
+                runs,
+                source: WindowSource::CopyIso,
+                year_inferred: false,
+            });
         }
     }
 
     // Prose formats. Year-less ones assume the current year.
-    if let Some(w) = parse_date_range(copy, current_year) {
-        return Some(ResolvedWindow { runs: vec![w], source: WindowSource::Prose });
+    if let Some((w, explicit_year)) = parse_date_range_meta(copy, current_year) {
+        return Some(ResolvedWindow {
+            runs: vec![w],
+            source: WindowSource::Prose,
+            year_inferred: !explicit_year,
+        });
     }
     if let Some(w) = available_until(copy) {
         return Some(w);
@@ -631,6 +662,7 @@ fn available_until(copy: &str) -> Option<ResolvedWindow> {
     Some(ResolvedWindow {
         runs: vec![WindowRun { start_ms: None, end_ms: Some(end) }],
         source: WindowSource::Prose,
+        year_inferred: false,
     })
 }
 
@@ -656,6 +688,7 @@ fn ongoing_window(copy: &str) -> Option<ResolvedWindow> {
     Some(ResolvedWindow {
         runs: vec![WindowRun { start_ms: None, end_ms: Some(end) }],
         source: WindowSource::Ongoing,
+        year_inferred: false,
     })
 }
 
@@ -700,6 +733,13 @@ pub fn run_containing(runs: &[WindowRun], now_ms: i64) -> Option<WindowRun> {
             now_ms >= r.start_ms.unwrap_or(i64::MIN) && now_ms <= r.end_ms.unwrap_or(i64::MAX)
         })
         .copied()
+}
+
+pub fn earliest_upcoming_run(runs: &[WindowRun], now_ms: i64) -> Option<WindowRun> {
+    runs.iter()
+        .copied()
+        .filter(|r| r.start_ms.is_some_and(|s| s > now_ms))
+        .min_by_key(|r| r.start_ms.unwrap_or(i64::MAX))
 }
 
 /// The next instant after `now_ms` at which `status_at` can change: the soonest

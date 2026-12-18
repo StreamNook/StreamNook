@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use serde::Serialize;
 use serde_json::{json, Value};
+use sn_i18n::FluentValue;
 use tauri::Manager;
 
 use crate::commands::emotes::EmoteServiceState;
@@ -14,6 +15,7 @@ use crate::models::settings::AppState;
 use crate::rt::AppHandle;
 use crate::services::chat_history::{ChatHistory, SweepEntry};
 use crate::services::chat_send_limiter::Role;
+use crate::services::i18n::{t, t_args};
 use crate::services::moderation::{ModAction, ModRequest};
 use crate::services::slash_commands as sc;
 use crate::services::slash_dispatch::{self, Backend, BoxFut, Me};
@@ -87,7 +89,7 @@ impl TauriBackend {
             Some(acc) => acc.user_id,
             None => TwitchService::get_user_info()
                 .await
-                .map_err(|_| "Sign in to Twitch to send messages".to_string())?
+                .map_err(|_| t("rs-slash-backend-sign-in-to-send"))?
                 .id,
         };
         let broadcaster = match os(a, "channelId").filter(|id| !id.is_empty()) {
@@ -95,7 +97,12 @@ impl TauriBackend {
             None => sc::user_by_login(&login)
                 .await?
                 .and_then(|u| u["id"].as_str().map(str::to_string))
-                .ok_or_else(|| format!("There is no Twitch channel named {login}"))?,
+                .ok_or_else(|| {
+                    t_args(
+                        "rs-slash-backend-no-channel",
+                        &[("channel", FluentValue::from(login.as_str()))],
+                    )
+                })?,
         };
         crate::services::chat_send_limiter::acquire(&login, &text).await.map_err(|r| r.text())?;
         let sent = crate::services::chat_service::ChatService::send_message(
@@ -118,7 +125,10 @@ impl TauriBackend {
     }
 
     async fn emote_set(&self, channel: &str, id: Option<String>, fresh: bool) -> Result<crate::services::emote_service::EmoteSet, String> {
-        let state = self.app.try_state::<EmoteServiceState>().ok_or("emotes are not ready")?;
+        let state = self
+            .app
+            .try_state::<EmoteServiceState>()
+            .ok_or_else(|| t("rs-slash-backend-emotes-not-ready"))?;
         let token = TwitchService::get_token().await.ok();
         let service = state.0.read().await;
         if fresh {
@@ -134,6 +144,13 @@ impl TauriBackend {
         let app = self.app.clone();
         match cmd {
             "get_user_by_login" => to(tw::get_user_by_login(s(&a, "login")).await),
+            "get_user_chat_colors" => {
+                let ids: Vec<String> = a["userIds"]
+                    .as_array()
+                    .map(|arr| arr.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+                    .unwrap_or_default();
+                to(tw::get_user_chat_colors(ids).await)
+            }
             // Bans, timeouts, unbans and deletes go through the one moderation
             // door every surface uses (`services::moderation`).
             "ban_user" => {
@@ -152,7 +169,10 @@ impl TauriBackend {
             }
             "send_shoutout" => unit(tw::send_shoutout(s(&a, "broadcasterId"), s(&a, "targetUserId")).await),
             "start_commercial" => {
-                let length = a["length"].as_i64().and_then(|n| u32::try_from(n).ok()).ok_or("Commercial length must be 30 to 180 seconds")?;
+                let length = a["length"]
+                    .as_i64()
+                    .and_then(|n| u32::try_from(n).ok())
+                    .ok_or_else(|| t("rs-slash-backend-commercial-length"))?;
                 unit(tw::start_commercial(s(&a, "broadcasterId"), length).await)
             }
             "add_channel_moderator" => unit(tw::add_channel_moderator(s(&a, "broadcasterId"), s(&a, "targetUserId")).await),
@@ -328,7 +348,7 @@ impl TauriBackend {
                     .settings
                     .lock()
                     .map(|st| (st.chat_burst.delay_ms, st.chat_burst.vary_repeats))
-                    .map_err(|_| "settings unavailable".to_string())?;
+                    .map_err(|_| t("rs-slash-backend-settings-unavailable"))?;
                 to(crate::commands::chat_burst::start_burst(
                     &s(&a, "kind"),
                     &s(&a, "args"),
@@ -388,7 +408,10 @@ impl TauriBackend {
             "slash_run_program" => to(sl::slash_run_program(app, s(&a, "commandLine")).await),
             "slash_export_text" => to(sl::slash_export_text(s(&a, "file"), s(&a, "text")).await),
             "slash_open_export" => to(sl::slash_open_export(os(&a, "file")).await),
-            other => Err(format!("unknown command {other}")),
+            other => Err(t_args(
+                "rs-slash-backend-unknown-command",
+                &[("command", FluentValue::from(other))],
+            )),
         }
     }
 }

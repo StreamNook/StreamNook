@@ -23,6 +23,7 @@ import { CardChip } from '../ui/CardChip';
 import { ProviderMark } from '../ProviderLogo';
 import StreamTitleWithEmojis from '../StreamTitleWithEmojis';
 import { CollabAvatarStack } from '../SharedViewers';
+import { useT } from '../../i18n';
 
 export interface TabHoverEntry {
   channel: string;
@@ -62,6 +63,7 @@ export function TabHoverBody({
   isVisible,
   thumbStamp,
 }: TabHoverBodyProps) {
+  const t = useT();
   const provider: ProviderId = entry.provider ?? 'twitch';
   const key = makeKey(provider, entry.channel);
 
@@ -115,7 +117,7 @@ export function TabHoverBody({
   const isKnown = Boolean(tabLiveRow) || Boolean(live?.known) || details !== null;
   const isLive = details !== null ? details.live : tabLiveRow ? tabLiveRow.live : Boolean(live?.isLive);
   const showUnread = unread > 0 && !isVisible;
-  const unreadText = `${unread} unread ${unread === 1 ? 'mention' : 'mentions'}`;
+  const unreadText = t('multi-chat-tab-hover-card-unread', { count: unread });
 
   if (isLive) {
     const effectiveThumbStamp = Math.max(thumbStamp, mountStamp);
@@ -144,11 +146,11 @@ export function TabHoverBody({
       channelState?.started_at?.trim() ||
       details?.startedAt ||
       undefined;
-    const uptime = formatStreamUptime(startedAt);
+    const uptime = formatStreamUptime(startedAt, t);
     const viewerText =
       viewers !== null && viewers !== undefined
         ? formatShortCount(viewers)
-        : 'Live';
+        : t('multi-chat-tab-hover-card-live');
     const channelGroup = channelState?.collab ?? channelState?.shared_chat ?? undefined;
     const isPillar = thumbFitFor(provider, false) === 'pillar';
     const hasMetaRow = provider !== 'twitch' || Boolean(category) || Boolean(channelGroup);
@@ -253,7 +255,7 @@ export function TabHoverBody({
   if (isKnown) {
     const vod = details?.recentVod;
     const showVodThumb = Boolean(vod?.thumbnailUrl) && failedVodThumbUrl !== vod?.thumbnailUrl;
-    const vodAgo = vod ? agoLabel(vod.createdAt) : null;
+    const vodAgo = vod ? agoLabel(vod.createdAt, t) : null;
     const vodMatchesTitle = Boolean(
       vod?.title &&
         details?.title &&
@@ -265,7 +267,7 @@ export function TabHoverBody({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-[12px] font-semibold text-textSecondary">
             <span className="h-2 w-2 shrink-0 rounded-full bg-textMuted/60" aria-hidden />
-            <span>Offline</span>
+            <span>{t('multi-chat-tab-hover-card-offline')}</span>
             {provider !== 'twitch' && <ProviderMark provider={provider} size={12} onDark />}
           </div>
           {showUnread && (
@@ -299,7 +301,7 @@ export function TabHoverBody({
             )}
             <div className="min-w-0 flex-1">
               <div className="text-[10px] font-semibold uppercase tracking-wide text-textMuted">
-                Latest VOD
+                {t('multi-chat-tab-hover-card-latest-vod')}
               </div>
               {!vodMatchesTitle && (
                 <div className="line-clamp-1 text-[11.5px] font-medium text-textSecondary">
@@ -327,7 +329,7 @@ export function TabHoverBody({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[11.5px] text-textSecondary">
           {provider !== 'twitch' && <ProviderMark provider={provider} size={12} onDark />}
-          <span>{hoverStatus === 'error' ? "Couldn't check if they're live" : 'Checking stream status...'}</span>
+          <span>{hoverStatus === 'error' ? t('multi-chat-tab-hover-card-check-failed') : t('multi-chat-tab-hover-card-checking')}</span>
         </div>
         {showUnread && (
           <span className="inline-flex shrink-0 items-center rounded-full bg-[var(--color-unread,#ef4444)] px-2 py-0.5 text-[10.5px] font-semibold text-white">

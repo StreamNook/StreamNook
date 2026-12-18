@@ -12,18 +12,19 @@ import { useSettingReset } from './settingReset';
 import { ScrollbarMarksPreview, type PreviewDesign } from './ChatPreview';
 import { normalizePaddingStyle } from '../../utils/chatLayoutUtils';
 import { FALLBACK_MARK_KINDS, MARK_KIND_OPTIONS } from '../chat/scrollbarMarkLayout';
+import { useT } from '../../i18n';
 
-const STYLE_HINTS: Record<HighlightDisplayStyle, string> = {
-  standard: 'Tinted row background plus colored left border.',
-  solid: 'Full dimmed row background plus colored left border.',
-  minimal: 'Colored left border only, no row tint.',
-  none: 'Nothing drawn. The sound and title flash still play.',
+const STYLE_HINT_KEYS: Record<HighlightDisplayStyle, string> = {
+  standard: 'highlight-appearance-settings-hint-standard',
+  solid: 'highlight-appearance-settings-hint-solid',
+  minimal: 'highlight-appearance-settings-hint-minimal',
+  none: 'highlight-appearance-settings-hint-none',
 };
 
 // A phone has no window title to flash, so its None says only what the row shows.
-const PHONE_STYLE_HINTS: Record<HighlightDisplayStyle, string> = {
-  ...STYLE_HINTS,
-  none: 'Nothing drawn on the row.',
+const PHONE_STYLE_HINT_KEYS: Record<HighlightDisplayStyle, string> = {
+  ...STYLE_HINT_KEYS,
+  none: 'highlight-appearance-settings-hint-none-phone',
 };
 
 const Toggle = ({ enabled, onChange }: { enabled: boolean; onChange: () => void }) => (
@@ -44,6 +45,7 @@ const Toggle = ({ enabled, onChange }: { enabled: boolean; onChange: () => void 
 /** `livePreview`: Settings > Chat's pinned chat preview is beside the page and
  *  draws the scrollbar marks, so the drawn sample is left out. */
 const HighlightAppearanceSettings = ({ livePreview = false }: { livePreview?: boolean } = {}) => {
+  const t = useT();
   const settings = useAppStore((s) => s.settings);
   const { updateSettings } = useAppStore.getState();
   const caps = useClientCapabilities();
@@ -100,7 +102,7 @@ const HighlightAppearanceSettings = ({ livePreview = false }: { livePreview?: bo
       <SettingsRow
         title="Style"
         onReset={resetFor(['chat_highlights.appearance.display_style', 'standard'])}
-        description={(IS_MOBILE ? PHONE_STYLE_HINTS : STYLE_HINTS)[displayStyle]}
+        description={t((IS_MOBILE ? PHONE_STYLE_HINT_KEYS : STYLE_HINT_KEYS)[displayStyle])}
         help="Opacity is how bright the row tint appears, in Standard and Full fill styles. 20% matches the original look."
       >
         <SegmentedSelect<HighlightDisplayStyle>
@@ -125,7 +127,7 @@ const HighlightAppearanceSettings = ({ livePreview = false }: { livePreview?: bo
                   min={0}
                   max={100}
                   step={5}
-                  label="Highlight tint opacity"
+                  label={t('highlight-appearance-settings-tint-opacity')}
                   format={(v) => `${v}%`}
                   onChange={(v) => writeAppearance({ opacity: v })}
                 />

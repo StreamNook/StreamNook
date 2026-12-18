@@ -17,8 +17,10 @@ export function fitHeaderDensity(row: HTMLElement, max: number, lossless: number
       (el) => el.scrollWidth > el.clientWidth + 1,
     );
   let frame = 0;
+  let alive = true;
   const fit = () => {
     frame = 0;
+    if (!alive) return;
     let level = 0;
     row.dataset.density = '0';
     while (level < max && (overflows() || (level < lossless && labelCut()))) {
@@ -28,7 +30,7 @@ export function fitHeaderDensity(row: HTMLElement, max: number, lossless: number
   };
   // Batched to the next frame: fitting changes the very sizes being watched.
   const schedule = () => {
-    if (!frame) frame = requestAnimationFrame(fit);
+    if (alive && !frame) frame = requestAnimationFrame(fit);
   };
   fit();
   const ro = new ResizeObserver(schedule);
@@ -36,9 +38,15 @@ export function fitHeaderDensity(row: HTMLElement, max: number, lossless: number
   // Content changes too: a pin arriving, an unread chip, a linked platform.
   const mo = new MutationObserver(schedule);
   mo.observe(row, { childList: true, subtree: true, characterData: true });
+  // Webfonts widening numbers/labels after first paint do not fire ResizeObserver.
+  const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+  void fonts?.ready?.then(schedule);
+  fonts?.addEventListener?.('loadingdone', schedule);
   return () => {
+    alive = false;
     ro.disconnect();
     mo.disconnect();
+    fonts?.removeEventListener?.('loadingdone', schedule);
     if (frame) cancelAnimationFrame(frame);
   };
 }

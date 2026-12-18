@@ -1,3 +1,4 @@
+import type { TranslateFn } from '../i18n';
 import type {
   ChatDesignSettings,
   ChatEventSettings,
@@ -79,6 +80,25 @@ export const DEFAULT_CHAT_PROFILES: readonly ChatProfile[] = [
     },
   },
 ];
+
+export const BUILTIN_CHAT_PROFILE_NAME_KEYS: Readonly<Record<string, string>> = {
+  watching: 'chat-profiles-builtin-watching',
+  streaming: 'chat-profiles-builtin-streaming',
+  modding: 'chat-profiles-builtin-modding',
+  fast: 'chat-profiles-builtin-fast',
+};
+
+/** Display name for a chat profile: translates an untouched built-in name into the active
+ *  language, while keeping any custom name the user typed. */
+export function chatProfileDisplayName(
+  profile: Pick<ChatProfile, 'id' | 'name' | 'builtin'>,
+  t: TranslateFn,
+): string {
+  const key = profile.builtin ? BUILTIN_CHAT_PROFILE_NAME_KEYS[profile.id] : undefined;
+  if (!key) return profile.name;
+  const canonical = DEFAULT_CHAT_PROFILES.find((p) => p.id === profile.id)?.name;
+  return !profile.name || profile.name === canonical ? t(key) : profile.name;
+}
 
 export interface ChatSettingsSlices {
   chat_design?: ChatDesignSettings;
@@ -307,37 +327,70 @@ export function passesProfileFilters(
   return true;
 }
 
+const DELETED_STYLE_KEYS: Readonly<Record<string, string>> = {
+  hidden: 'chat-profiles-summary-hide-deleted',
+  strikethrough: 'chat-profiles-summary-strikethrough-deleted',
+  dimmed: 'chat-profiles-summary-deleted-dimmed',
+  italic: 'chat-profiles-summary-deleted-italic',
+  keep: 'chat-profiles-summary-deleted-keep',
+};
+
+const HIGHLIGHT_STYLE_KEYS: Readonly<Record<string, string>> = {
+  standard: 'chat-profiles-summary-highlights-standard',
+  solid: 'chat-profiles-summary-highlights-solid',
+  minimal: 'chat-profiles-summary-highlights-minimal',
+  none: 'chat-profiles-summary-highlights-none',
+};
+
+const FILTER_PRESET_KEYS: Readonly<Record<string, string>> = {
+  mod: 'chat-profiles-summary-filter-mod',
+  sub: 'chat-profiles-summary-filter-sub',
+  ascii: 'chat-profiles-summary-filter-ascii',
+};
+
 export function summarizeChatProfile(
   profile: ChatProfile,
+  t: TranslateFn,
   opts?: { hideDesktopOnly?: boolean },
 ): string {
   const ov = profile.overrides ?? {};
   const parts: string[] = [];
-  if (ov.font_size !== undefined) parts.push(`${Math.round(ov.font_size)}px text`);
-  if (ov.message_spacing !== undefined) parts.push(`${Math.round(ov.message_spacing)}px spacing`);
-  if (ov.show_timestamps === true) parts.push('Timestamps');
-  else if (ov.show_timestamps === false) parts.push('No timestamps');
-  if (ov.show_badges === false) parts.push('Hide badges');
-  else if (ov.show_badges === true) parts.push('Show badges');
-  if (ov.hide_bots === true) parts.push('Hide bots');
-  if (ov.hide_commands === true) parts.push('Hide commands');
-  if (ov.repeat_mode === 'collapse') parts.push('Collapse repeats');
-  else if (ov.repeat_mode === 'label') parts.push('Label repeats');
-  else if (ov.repeat_mode === 'off') parts.push('No repeat collapse');
-  if (ov.deleted_message_style === 'hidden') parts.push('Hide deleted');
-  else if (ov.deleted_message_style === 'strikethrough') parts.push('Strikethrough deleted');
-  else if (ov.deleted_message_style) parts.push(`Deleted: ${ov.deleted_message_style}`);
-  if (ov.animate_emotes === 'never') parts.push('Still emotes');
-  else if (ov.animate_emotes === 'hover') parts.push('Hover emotes');
-  if (ov.show_hype_train === false) parts.push('No Hype Train');
-  if (ov.show_mod_messages === true) parts.push('Mod notices');
-  else if (ov.show_mod_messages === false) parts.push('Hide mod notices');
-  if (!opts?.hideDesktopOnly && ov.mod_line_buttons === true) parts.push('Mod buttons');
-  if (!opts?.hideDesktopOnly && ov.mute_highlight_sounds === true) parts.push('Mute pings');
-  if (ov.hide_shared_chat === true) parts.push('Hide shared chat');
-  if (ov.highlight_display_style) parts.push(`Highlights: ${ov.highlight_display_style}`);
-  if (ov.filter_preset) parts.push(`Filter: ${ov.filter_preset}`);
-  if (parts.length === 0) return 'Same as your normal settings';
+  if (ov.font_size !== undefined) {
+    parts.push(t('chat-profiles-summary-font-size', { size: Math.round(ov.font_size) }));
+  }
+  if (ov.message_spacing !== undefined) {
+    parts.push(t('chat-profiles-summary-spacing', { size: Math.round(ov.message_spacing) }));
+  }
+  if (ov.show_timestamps === true) parts.push(t('chat-profiles-summary-timestamps'));
+  else if (ov.show_timestamps === false) parts.push(t('chat-profiles-summary-no-timestamps'));
+  if (ov.show_badges === false) parts.push(t('chat-profiles-summary-hide-badges'));
+  else if (ov.show_badges === true) parts.push(t('chat-profiles-summary-show-badges'));
+  if (ov.hide_bots === true) parts.push(t('chat-profiles-summary-hide-bots'));
+  if (ov.hide_commands === true) parts.push(t('chat-profiles-summary-hide-commands'));
+  if (ov.repeat_mode === 'collapse') parts.push(t('chat-profiles-summary-collapse-repeats'));
+  else if (ov.repeat_mode === 'label') parts.push(t('chat-profiles-summary-label-repeats'));
+  else if (ov.repeat_mode === 'off') parts.push(t('chat-profiles-summary-no-repeat-collapse'));
+  if (ov.deleted_message_style) {
+    const key = DELETED_STYLE_KEYS[ov.deleted_message_style];
+    parts.push(key ? t(key) : t('chat-profiles-summary-deleted-style', { style: ov.deleted_message_style }));
+  }
+  if (ov.animate_emotes === 'never') parts.push(t('chat-profiles-summary-still-emotes'));
+  else if (ov.animate_emotes === 'hover') parts.push(t('chat-profiles-summary-hover-emotes'));
+  if (ov.show_hype_train === false) parts.push(t('chat-profiles-summary-no-hype-train'));
+  if (ov.show_mod_messages === true) parts.push(t('chat-profiles-summary-mod-notices'));
+  else if (ov.show_mod_messages === false) parts.push(t('chat-profiles-summary-hide-mod-notices'));
+  if (!opts?.hideDesktopOnly && ov.mod_line_buttons === true) parts.push(t('chat-profiles-summary-mod-buttons'));
+  if (!opts?.hideDesktopOnly && ov.mute_highlight_sounds === true) parts.push(t('chat-profiles-summary-mute-pings'));
+  if (ov.hide_shared_chat === true) parts.push(t('chat-profiles-summary-hide-shared-chat'));
+  if (ov.highlight_display_style) {
+    const key = HIGHLIGHT_STYLE_KEYS[ov.highlight_display_style];
+    parts.push(key ? t(key) : t('chat-profiles-summary-highlights', { style: ov.highlight_display_style }));
+  }
+  if (ov.filter_preset) {
+    const key = FILTER_PRESET_KEYS[ov.filter_preset];
+    parts.push(key ? t(key) : t('chat-profiles-summary-filter', { filter: ov.filter_preset }));
+  }
+  if (parts.length === 0) return t('chat-profiles-summary-default');
   return parts.slice(0, 4).join(' · ') + (parts.length > 4 ? ` +${parts.length - 4}` : '');
 }
 

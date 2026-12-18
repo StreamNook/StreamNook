@@ -20,8 +20,10 @@
 //! no channel on the account, chat off), which turns a raw error into a reason.
 
 use super::youtube::{decode_json_escapes, extract_json, json_str_after, YouTubeChannelMeta};
+use crate::services::i18n::{t, t_args};
 use crate::services::youtube_auth_service;
 use serde_json::{json, Value};
+use sn_i18n::FluentValue;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -41,8 +43,9 @@ const FALLBACK_CLIENT_VERSION: &str = "2.20240101.00.00";
 const CONTEXT_TTL: Duration = Duration::from_secs(10 * 60);
 const MAX_CACHED: usize = 16;
 
-pub(crate) const SIGNED_OUT_MESSAGE: &str =
-    "You need to be signed in to YouTube to chat here. Reconnect YouTube and try again.";
+pub(crate) fn signed_out_message() -> String {
+    t("rs-youtube-send-signed-out")
+}
 
 /// Everything one send needs that is not the text itself.
 #[derive(Clone, Debug, PartialEq)]
@@ -165,34 +168,38 @@ pub(crate) fn should_retry(failure: &SendFailure, params_fresh: bool) -> bool {
     !params_fresh && failure.status == Some(400)
 }
 
+pub(crate) fn is_auth_failure(failure: &SendFailure) -> bool {
+    failure.status == Some(401) || failure.body.contains("UNAUTHENTICATED")
+}
+
 /// A short, readable reason for a failed send. The raw body goes to the log.
 pub(crate) fn friendly_error(failure: &SendFailure) -> String {
     let body = failure.body.as_str();
     if failure.status == Some(401) || body.contains("UNAUTHENTICATED") {
-        return SIGNED_OUT_MESSAGE.to_string();
+        return signed_out_message();
     }
     if failure.status == Some(403) || body.contains("PERMISSION_DENIED") {
-        return "YouTube won't let this account chat in this stream.".to_string();
+        return t("rs-youtube-send-permission-denied");
     }
     match failure.status {
-        None => "Couldn't reach YouTube. Check your connection and try again.".to_string(),
-        Some(429) => "You're sending messages too fast. Wait a moment and try again.".to_string(),
-        Some(s) if s >= 500 => "YouTube is having trouble right now. Try again in a moment.".to_string(),
+        None => t("rs-youtube-send-unreachable"),
+        Some(429) => t("rs-youtube-send-rate-limited"),
+        Some(s) if s >= 500 => t("rs-youtube-send-server-error"),
         // The send context is dropped on a 400, so the next try reads a fresh one.
-        Some(400) => "YouTube didn't accept the message. Try sending it again.".to_string(),
-        _ => "YouTube didn't accept the message.".to_string(),
+        Some(400) => t("rs-youtube-send-retry"),
+        _ => t("rs-youtube-send-rejected"),
     }
 }
 
 /// Refuse what YouTube would refuse anyway, before a round trip.
 pub(crate) fn precheck_text(text: &str) -> Option<String> {
     if text.trim().is_empty() {
-        return Some("Type a message first".to_string());
+        return Some(t("rs-youtube-send-empty"));
     }
     if text.chars().count() > MAX_MESSAGE_CHARS {
-        return Some(format!(
-            "YouTube messages can be up to {} characters",
-            MAX_MESSAGE_CHARS
+        return Some(t_args(
+            "rs-youtube-send-too-long",
+            &[("max", FluentValue::from(MAX_MESSAGE_CHARS as i64))],
         ));
     }
     None
@@ -261,9 +268,9 @@ pub(crate) fn classify_send_response(v: &Value) -> SendResponse<'_> {
     // A cooldown longer than the ordinary pacing, with nothing posted, is
     // YouTube holding the viewer back.
     if cooldown_secs > 1 {
-        return SendResponse::Refused(format!(
-            "YouTube asked you to wait {}s before sending again",
-            cooldown_secs
+        return SendResponse::Refused(t_args(
+            "rs-youtube-send-cooldown",
+            &[("seconds", FluentValue::from(cooldown_secs as i64))],
         ));
     }
     // Nothing posted and nothing refused. Reading this as a failure is what put
@@ -604,7 +611,7 @@ pub(crate) async fn send_text(
                 (c, true)
             }
             SendPage::Blocked(reason) => return Err(reason),
-            SendPage::SignedOut => return Err(SIGNED_OUT_MESSAGE.to_string()),
+            SendPage::SignedOut => return Err(signed_out_message()),
             SendPage::Unreadable => (built_context(meta, channel_id, video_id), false),
         },
     };
@@ -614,6 +621,33 @@ pub(crate) async fn send_text(
         Err(f) => f,
     };
     log_failure(&first, &ctx, 1);
+    if is_auth_failure(&first) {
+        forget_context(video_id);
+        if youtube_auth_service::recover_stale_session().await {
+            log::info!("[YouTube] send: re-harvested stale session; retrying once");
+            let refreshed_identity = youtube_auth_service::identity_key();
+            let retry_ctx = match load_send_page(video_id).await {
+                SendPage::Ready(c) => {
+                    remember_context(video_id, &refreshed_identity, &c);
+                    c
+                }
+                SendPage::Blocked(reason) => return Err(reason),
+                SendPage::SignedOut => return Err(signed_out_message()),
+                SendPage::Unreadable => built_context(meta, channel_id, video_id),
+            };
+            return match post_send(&retry_ctx, text).await {
+                Ok(v) => Ok(v),
+                Err(second) => {
+                    log_failure(&second, &retry_ctx, 2);
+                    if second.status == Some(400) || is_auth_failure(&second) {
+                        forget_context(video_id);
+                    }
+                    Err(friendly_error(&second))
+                }
+            };
+        }
+        return Err(friendly_error(&first));
+    }
     if !should_retry(&first, fresh) {
         // A rejected request leaves nothing worth reusing: the viewer's next
         // try reads the chat page afresh.
@@ -640,7 +674,7 @@ pub(crate) async fn send_text(
             }
         }
         SendPage::Blocked(reason) => Err(reason),
-        SendPage::SignedOut => Err(SIGNED_OUT_MESSAGE.to_string()),
+        SendPage::SignedOut => Err(signed_out_message()),
         SendPage::Unreadable => Err(friendly_error(&first)),
     }
 }
@@ -801,6 +835,12 @@ mod tests {
             let f = SendFailure { status, body: String::new() };
             assert!(!should_retry(&f, false), "{:?} is not a params problem", status);
         }
+        assert!(is_auth_failure(&SendFailure { status: Some(401), body: String::new() }));
+        assert!(is_auth_failure(&SendFailure {
+            status: Some(200),
+            body: r#"{"error":{"status":"UNAUTHENTICATED"}}"#.to_string(),
+        }));
+        assert!(!is_auth_failure(&SendFailure { status: Some(403), body: "PERMISSION_DENIED".into() }));
     }
 
     #[test]
@@ -818,7 +858,7 @@ mod tests {
             status: Some(401),
             body: r#"{"error":{"code":401,"status":"UNAUTHENTICATED"}}"#.to_string(),
         };
-        assert_eq!(friendly_error(&unauth), SIGNED_OUT_MESSAGE);
+        assert_eq!(friendly_error(&unauth), signed_out_message());
 
         let denied = SendFailure {
             status: Some(403),

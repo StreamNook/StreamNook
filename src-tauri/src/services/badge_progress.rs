@@ -84,9 +84,21 @@ pub struct BadgeProgress {
 fn hours(minutes: u32) -> String {
     let (h, m) = (minutes / 60, minutes % 60);
     match (h, m) {
-        (0, m) => format!("{m} m"),
-        (h, 0) => format!("{h} h"),
-        (h, m) => format!("{h} h {m} m"),
+        (0, m) => crate::services::i18n::t_args(
+            "rs-badge-progress-duration-minutes",
+            &[("minutes", sn_i18n::FluentValue::from(i64::from(m)))],
+        ),
+        (h, 0) => crate::services::i18n::t_args(
+            "rs-badge-progress-duration-hours",
+            &[("hours", sn_i18n::FluentValue::from(i64::from(h)))],
+        ),
+        (h, m) => crate::services::i18n::t_args(
+            "rs-badge-progress-duration-hours-minutes",
+            &[
+                ("hours", sn_i18n::FluentValue::from(i64::from(h))),
+                ("minutes", sn_i18n::FluentValue::from(i64::from(m))),
+            ],
+        ),
     }
 }
 
@@ -95,22 +107,28 @@ fn time_left(ends_at: DateTime<Utc>, now: DateTime<Utc>) -> String {
     let days = left / (24 * 60);
     let hrs = left / 60;
     if days >= 2 {
-        format!("{days} days left")
-    } else if hrs >= 2 {
-        format!("{hrs} hours left")
-    } else if hrs == 1 {
-        "1 hour left".to_string()
+        crate::services::i18n::t_args(
+            "rs-badge-progress-days-left",
+            &[("count", sn_i18n::FluentValue::from(days))],
+        )
+    } else if hrs >= 1 {
+        crate::services::i18n::t_args(
+            "rs-badge-progress-hours-left",
+            &[("count", sn_i18n::FluentValue::from(hrs))],
+        )
     } else {
-        "Ends within the hour".to_string()
+        crate::services::i18n::t("rs-badge-progress-ends-within-hour")
     }
 }
 
 fn months_detail(months: u32, goal: u32) -> String {
     let remaining = goal.saturating_sub(months);
     match remaining {
-        0 => "Unlock ready".to_string(),
-        1 => "1 more month to unlock".to_string(),
-        n => format!("{n} more months to unlock"),
+        0 => crate::services::i18n::t("rs-badge-progress-unlock-ready"),
+        n => crate::services::i18n::t_args(
+            "rs-badge-progress-more-months",
+            &[("count", sn_i18n::FluentValue::from(i64::from(n)))],
+        ),
     }
 }
 
@@ -130,14 +148,25 @@ pub fn shape(raw: &serde_json::Value, now: DateTime<Utc>) -> Vec<BadgeProgress> 
             let minutes = r.minutes.min(r.goal);
             let needed = i64::from(r.goal - minutes);
             let reachable = needed <= (r.ends_at - now).num_minutes();
+            let have = hours(minutes);
+            let target = hours(r.goal);
             BadgeProgress {
                 kind: ProgressKind::Watch,
                 fraction: f64::from(minutes) / f64::from(r.goal),
-                label: format!("{} of {}", hours(minutes), hours(r.goal)),
+                label: crate::services::i18n::t_args(
+                    "rs-badge-progress-of",
+                    &[
+                        ("have", sn_i18n::FluentValue::from(have.as_str())),
+                        ("goal", sn_i18n::FluentValue::from(target.as_str())),
+                    ],
+                ),
                 detail: if reachable {
                     time_left(r.ends_at, now)
                 } else {
-                    format!("Not enough time left to reach {}", hours(r.goal))
+                    crate::services::i18n::t_args(
+                        "rs-badge-progress-not-enough-time",
+                        &[("goal", sn_i18n::FluentValue::from(target.as_str()))],
+                    )
                 },
                 badge: r.badge,
                 name: r.name,
@@ -170,7 +199,13 @@ pub fn shape(raw: &serde_json::Value, now: DateTime<Utc>) -> Vec<BadgeProgress> 
             BadgeProgress {
                 kind: ProgressKind::Tenure,
                 fraction: f64::from(months) / f64::from(r.goal),
-                label: format!("{months} of {} months", r.goal),
+                label: crate::services::i18n::t_args(
+                    "rs-badge-progress-months-of",
+                    &[
+                        ("months", sn_i18n::FluentValue::from(i64::from(months))),
+                        ("goal", sn_i18n::FluentValue::from(i64::from(r.goal))),
+                    ],
+                ),
                 detail: months_detail(months, r.goal),
                 badge: r.badge,
                 name: r.name,
@@ -188,7 +223,7 @@ pub fn shape(raw: &serde_json::Value, now: DateTime<Utc>) -> Vec<BadgeProgress> 
     out
 }
 
-static KEPT: Mutex<Option<HashMap<String, (Instant, Vec<BadgeProgress>)>>> = Mutex::new(None);
+static KEPT: Mutex<Option<HashMap<String, (sn_i18n::LocaleId, Instant, Vec<BadgeProgress>)>>> = Mutex::new(None);
 
 /// The signed-in account's badges still to earn by watching. Empty when signed
 /// out or when the server cannot be reached (there is nothing to show then, and
@@ -197,9 +232,13 @@ pub async fn for_signed_in(fresh: bool) -> Vec<BadgeProgress> {
     let Some(member) = crate::services::account_roster::twitch_user_id() else {
         return Vec::new();
     };
+    let active_locale = crate::services::i18n::locale();
     if !fresh {
         let kept = KEPT.lock().ok().and_then(|k| {
-            k.as_ref()?.get(&member).filter(|(at, _)| at.elapsed() < KEEP).map(|(_, v)| v.clone())
+            k.as_ref()?
+                .get(&member)
+                .filter(|(loc, at, _)| *loc == active_locale && at.elapsed() < KEEP)
+                .map(|(_, _, v)| v.clone())
         });
         if let Some(v) = kept {
             return v;
@@ -225,7 +264,7 @@ pub async fn for_signed_in(fresh: bool) -> Vec<BadgeProgress> {
     };
     let shaped = shape(&body, Utc::now());
     if let Ok(mut k) = KEPT.lock() {
-        k.get_or_insert_with(HashMap::new).insert(member, (Instant::now(), shaped.clone()));
+        k.get_or_insert_with(HashMap::new).insert(member, (active_locale, Instant::now(), shaped.clone()));
     }
     shaped
 }

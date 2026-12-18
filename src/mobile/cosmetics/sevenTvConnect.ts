@@ -10,6 +10,7 @@
 // the token as-is, and equipping goes through the same `set_seventv_paint` /
 // `set_seventv_badge` commands the desktop editor calls.
 import { invoke } from '@tauri-apps/api/core';
+import { t as translate } from '../../i18n';
 import { Logger } from '../../utils/logger';
 
 /** The key 7TV's own frontend writes its session token under. */
@@ -88,7 +89,7 @@ export async function connectSevenTv(twitchUserId: string): Promise<boolean> {
   await invoke('open_mobile_login', {
     url,
     watchStorageKey: TOKEN_KEY,
-    title: 'Sign in to 7TV',
+    title: translate('m-seven-tv-connect-title'),
   });
 
   const token = await pending;

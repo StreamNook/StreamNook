@@ -40,6 +40,8 @@ import { CharityMark } from '../../components/charity/DonateButton';
 import { useUnbanRequests } from '../../components/chat/unbanRequests';
 import { useChatProfileControl } from '../../components/chat/chatProfileContextStore';
 import { ChatProfileIconGlyph } from '../../components/chat/ChatProfileIconGlyph';
+import { chatProfileDisplayName } from '../../utils/chatProfiles';
+import { useT } from '../../i18n';
 
 // The same glyph per mode as the composer's room-mode icon, so the icon you
 // tapped is the one you find named here.
@@ -115,9 +117,10 @@ export const ComposerMenuSheet: React.FC<Props> = ({
 }) => {
   // The stream's own chat closes with the player unless you keep it; every
   // other open chat is already one of yours.
+  const t = useT();
   const streamTab = useChatTabsStore((s) => {
-    const t = s.tabs.find((tab) => tab.channel === s.activeChannel);
-    return t?.pinnedToStream ? t : null;
+    const row = s.tabs.find((tab) => tab.channel === s.activeChannel);
+    return row?.pinnedToStream ? row : null;
   });
   const keep = useChatTabsStore((s) => s.keep);
   const [chatFromOpen, setChatFromOpen] = useState(false);
@@ -175,7 +178,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
     userName: activeLabel,
     enabled: open && !!activeChannel,
   });
-  const terms = platformTerms(provider);
+  const terms = platformTerms(provider, t);
   // The Moderation row counts who is asking to be unbanned; the sheet it
   // opens lists them. Read only while this menu is open.
   const { rows: unbanRows } = useUnbanRequests(
@@ -188,7 +191,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
   // Favorite, for the room you are in: a Twitch room by its id when known (by
   // its login until then; Rust resolves it), a Kick room by its slug. The
   // row is there for every Twitch and Kick room when the menu opens.
-  const roomAvatar = useChatTabsStore((s) => s.tabs.find((t) => t.channel === s.activeChannel)?.avatar ?? null);
+  const roomAvatar = useChatTabsStore((s) => s.tabs.find((tab) => tab.channel === s.activeChannel)?.avatar ?? null);
   const favoriteRef = useMemo<FavoriteRef | null>(
     () =>
       activeChannel && (provider === 'twitch' || provider === 'kick')
@@ -238,8 +241,17 @@ export const ComposerMenuSheet: React.FC<Props> = ({
       >
         {/* A second tap unfollows (SN-264): the sheet stays open, so the
             row says what the next tap will do. */}
-        {unfollowArmed ? 'Tap again to unfollow' : isFollowing ? 'Unfollow' : 'Follow'}
-        {activeLabel ? ` ${activeLabel}` : ''}
+        {activeLabel
+          ? unfollowArmed
+            ? t('m-composer-menu-sheet-unfollow-again-named', { name: activeLabel })
+            : isFollowing
+              ? t('m-composer-menu-sheet-unfollow-named', { name: activeLabel })
+              : t('m-composer-menu-sheet-follow-named', { name: activeLabel })
+          : unfollowArmed
+            ? t('m-composer-menu-sheet-unfollow-again')
+            : isFollowing
+              ? t('m-composer-menu-sheet-unfollow')
+              : t('m-composer-menu-sheet-follow')}
       </GroupRow>
     ) : null;
 
@@ -256,7 +268,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
         else if (next === 'profiles') onOpenProfiles?.();
         else if (next === 'identity') setIdentityOpen(true);
       }}
-      title={activeLabel ?? 'Chat'}
+      title={activeLabel ?? t('m-composer-menu-sheet-chat')}
       maxHeightFraction={0.5}
     >
       {/* The same grouped pieces as the settings pages, as the iPhone menu
@@ -270,7 +282,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
             mode spares you. */}
         {roomModes && roomModes.modes.length > 0 && (
           <div className="px-4 pb-3">
-            <GroupLabel className="mb-2">This chat is in</GroupLabel>
+            <GroupLabel className="mb-2">{t('m-composer-menu-sheet-modes')}</GroupLabel>
             <div className="flex flex-col gap-2">
               {roomModes.modes.map((mode) => {
                 const Icon = MODE_ICONS[mode.kind];
@@ -307,10 +319,18 @@ export const ComposerMenuSheet: React.FC<Props> = ({
               void handleSubscribeClick();
             }}
             icon={<SubscribeBadge url={subscriberBadgeUrl ?? null} size={ICON} />}
-            value={isSubscribed ? 'Subscribed' : undefined}
+            value={isSubscribed ? t('m-composer-menu-sheet-subscribed') : undefined}
           >
-            {isSubscribed ? terms.paidGift : hasSubHistory ? terms.paidAgain : terms.paid}
-            {!isSubscribed && activeLabel ? ` to ${activeLabel}` : ''}
+            {!isSubscribed && activeLabel
+              ? t('m-composer-menu-sheet-paid-to', {
+                  action: hasSubHistory ? terms.paidAgain : terms.paid,
+                  name: activeLabel,
+                })
+              : isSubscribed
+                ? terms.paidGift
+                : hasSubHistory
+                  ? terms.paidAgain
+                  : terms.paid}
           </GroupRow>
         )}
 
@@ -327,7 +347,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
             icon={<CharityMark campaign={charity} size={ICON} />}
             detail={charity.progress_text}
           >
-            Donate to {charity.charity_name}
+            {t('m-composer-menu-sheet-donate', { name: charity.charity_name })}
           </GroupRow>
         )}
 
@@ -345,9 +365,9 @@ export const ComposerMenuSheet: React.FC<Props> = ({
                 <BellSlash size={ICON} className="text-textSecondary" />
               )
             }
-            value={alertsOn ? 'On' : 'Off'}
+            value={alertsOn ? t('common-on') : t('common-off')}
           >
-            Live alerts
+            {t('m-composer-menu-sheet-live-alerts')}
           </GroupRow>
         )}
 
@@ -362,7 +382,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
             aria-disabled={followingApplied ? undefined : true}
             icon={<GlassHeart on={isFavorite} size={ICON} />}
           >
-            {favoriteLabel(isFavorite)}
+            {favoriteLabel(isFavorite, t)}
           </GroupRow>
         )}
 
@@ -373,7 +393,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
           }}
           icon={<ChatsCircle size={ICON} className="text-textSecondary" />}
         >
-          Add a chat
+          {t('m-composer-menu-sheet-add-chat')}
         </GroupRow>
 
         {/* The stream's chat from another of the streamer's platforms; only the
@@ -387,7 +407,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
             icon={<ArrowsLeftRight size={ICON} className="text-textSecondary" />}
             trailing={<ProviderMark provider={streamTab.provider} size={16} />}
           >
-            Chat from
+            {t('m-composer-menu-sheet-chat-from')}
           </GroupRow>
         )}
 
@@ -406,7 +426,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
               ) : undefined
             }
           >
-            Inbox
+            {t('m-composer-menu-sheet-inbox')}
           </GroupRow>
         )}
 
@@ -418,7 +438,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
             }}
             icon={<PushPin size={ICON} className="text-textSecondary" />}
           >
-            Pinned message
+            {t('m-composer-menu-sheet-pinned')}
           </GroupRow>
         )}
 
@@ -430,7 +450,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
           disabled={!activeChannel}
           icon={<ArrowsClockwise size={ICON} className="text-textSecondary" />}
         >
-          Reload this chat
+          {t('m-composer-menu-sheet-reload')}
         </GroupRow>
 
         {streamTab && (
@@ -443,9 +463,9 @@ export const ComposerMenuSheet: React.FC<Props> = ({
                 className={streamTab.kept ? 'text-accent' : 'text-textSecondary'}
               />
             }
-            value={streamTab.kept ? 'On' : 'Off'}
+            value={streamTab.kept ? t('common-on') : t('common-off')}
           >
-            Keep this chat
+            {t('m-composer-menu-sheet-keep')}
           </GroupRow>
         )}
 
@@ -457,7 +477,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
             }}
             icon={<Terminal size={ICON} className="text-textSecondary" />}
           >
-            Chat commands
+            {t('m-composer-menu-sheet-commands')}
           </GroupRow>
         )}
 
@@ -470,7 +490,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
             icon={<Palette size={ICON} className="text-textSecondary" />}
             trailing={<CaretRight size={16} className="text-textMuted" />}
           >
-            Closet and badges
+            {t('m-composer-menu-sheet-closet')}
           </GroupRow>
         )}
 
@@ -493,10 +513,10 @@ export const ComposerMenuSheet: React.FC<Props> = ({
                 <SlidersHorizontal size={ICON} className="text-textSecondary" />
               )
             }
-            value={activeProfile ? activeProfile.name : 'Default'}
+            value={activeProfile ? chatProfileDisplayName(activeProfile, t) : t('common-default')}
             trailing={<CaretRight size={16} className="text-textMuted" />}
           >
-            Chat profile
+            {t('m-composer-menu-sheet-profile')}
           </GroupRow>
         )}
 
@@ -513,9 +533,15 @@ export const ComposerMenuSheet: React.FC<Props> = ({
               className={autoTranslateActive ? 'text-accent' : 'text-textSecondary'}
             />
           }
-          value={globalAutoTranslate ? 'On for every chat' : channelAutoTranslate ? 'On' : 'Off'}
+          value={
+            globalAutoTranslate
+              ? t('m-composer-menu-sheet-translate-all')
+              : channelAutoTranslate
+                ? t('common-on')
+                : t('common-off')
+          }
         >
-          Translate this chat
+          {t('m-composer-menu-sheet-translate')}
         </GroupRow>
 
         <GroupRow
@@ -542,7 +568,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
             </span>
           }
         >
-          Chat filters
+          {t('m-composer-menu-sheet-filters')}
         </GroupRow>
 
         <GroupRow
@@ -553,7 +579,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
           icon={<MagnifyingGlass size={ICON} className="text-textSecondary" />}
           trailing={<CaretRight size={16} className="text-textMuted" />}
         >
-          Search chat
+          {t('m-composer-menu-sheet-search')}
         </GroupRow>
 
         {/* The Chat settings page over the stream, Landscape Chat first, so the
@@ -566,7 +592,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
           icon={<GearSix size={ICON} className="text-textSecondary" />}
           trailing={<CaretRight size={16} className="text-textMuted" />}
         >
-          Chat settings
+          {t('m-chat-settings-sheet-title')}
         </GroupRow>
 
         {onModeration && (
@@ -579,7 +605,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
             value={unbanRows.length > 0 ? fitCount(unbanRows.length) : undefined}
             trailing={<CaretRight size={16} className="text-textMuted" />}
           >
-            Moderation
+            {t('m-composer-menu-sheet-moderation')}
           </GroupRow>
         )}
 
@@ -592,7 +618,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
             icon={<PencilSimpleLine size={ICON} className="text-textSecondary" />}
             trailing={<CaretRight size={16} className="text-textMuted" />}
           >
-            Manage channel
+            {t('m-composer-menu-sheet-manage')}
           </GroupRow>
         )}
 
@@ -603,9 +629,9 @@ export const ComposerMenuSheet: React.FC<Props> = ({
           <GroupRow
             onClick={onToggleModTools}
             icon={<ShieldCheck size={ICON} className={modToolsOn ? 'text-accent' : 'text-textSecondary'} />}
-            value={modToolsOn ? 'On' : 'Off'}
+            value={modToolsOn ? t('common-on') : t('common-off')}
           >
-            Moderator tools
+            {t('m-composer-menu-sheet-mod-tools')}
           </GroupRow>
         )}
 
@@ -618,14 +644,14 @@ export const ComposerMenuSheet: React.FC<Props> = ({
             className="!text-error"
             icon={<X size={ICON} />}
           >
-            Close this chat
+            {t('m-composer-menu-sheet-close')}
           </GroupRow>
         )}
 
         {followRow && followSlot === 'bottom' && followRow}
       </GroupCard>
       {isModerator && modToolsOn && (
-        <GroupFooter className="px-4 pt-2">Long-press any message for delete, timeout and ban.</GroupFooter>
+        <GroupFooter className="px-4 pt-2">{t('m-composer-menu-sheet-mod-hint')}</GroupFooter>
       )}
     </MobileSheet>
     <ChatSettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />

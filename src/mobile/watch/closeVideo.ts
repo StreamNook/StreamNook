@@ -1,6 +1,7 @@
 // Close video (SN-37) wired to the app: the rule and the order are in
 // closeVideoRule.ts.
 import { useAppStore } from '../../stores/AppStore';
+import { t as translate } from '../../i18n';
 import { makeKey } from '../../utils/providerKey';
 import { streamProvider } from '../../utils/streamProvider';
 import { useChatTabsStore } from '../chat/chatTabsStore';
@@ -26,7 +27,7 @@ function liveDeps(): CloseVideoDeps {
     forget: (channel) => useChatTabsStore.getState().removeTab(channel),
     toChats: () => useMobileNavStore.getState().setTab('chats'),
     close: () => useAppStore.getState().exitStream(),
-    failed: () => useAppStore.getState().addToast('Could not open this chat in Chats.', 'error'),
+    failed: () => useAppStore.getState().addToast(translate('close-video-failed'), 'error'),
   };
 }
 

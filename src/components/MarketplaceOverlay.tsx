@@ -3,9 +3,11 @@ import { useAppStore } from '../stores/AppStore';
 import PluginsSettings from './settings/PluginsSettings';
 import { OverlayPage } from './ui/OverlayPage';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useT } from '../i18n';
 
 /** The plugin Marketplace, opened from the title bar; hosts the full plugin manager. */
 export default function MarketplaceOverlay() {
+  const t = useT();
   // Action without a subscription; only the visibility flag drives re-renders.
   const { setShowMarketplaceOverlay } = useAppStore.getState();
   const showMarketplaceOverlay = useAppStore((s) => s.showMarketplaceOverlay);
@@ -26,15 +28,15 @@ export default function MarketplaceOverlay() {
           />
 
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 15 }}
+            initial={{ opacity: 0, scale: 0.98, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 15 }}
-            transition={{ type: 'spring', stiffness: 350, damping: 25 }}
+            exit={{ opacity: 0, scale: 0.98, y: 8 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             className="w-[95vw] max-w-[1100px] h-[90vh] liquid-glass-panel flex flex-col overflow-hidden relative z-10"
           >
             <OverlayPage
               icon={<PuzzlePiece size={18} weight="bold" className="text-accent" aria-hidden />}
-              title="Marketplace"
+              title={t('marketplace-overlay-title')}
               onClose={() => setShowMarketplaceOverlay(false)}
             >
               <div className="scrollbar-thin flex-1 overflow-y-auto px-5 py-5">

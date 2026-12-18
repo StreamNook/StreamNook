@@ -413,7 +413,7 @@ pub async fn get_user_profile_complete(
     }
 
     let ladder = ladder.await.unwrap_or_default();
-    Ok(with_sub_standing(profile, &username, &channel_name, &worn, &ladder))
+    Ok(with_sub_standing(profile, &lookup_login, &channel_name, &worn, &ladder))
 }
 
 /// Stamps the sub standing for this room onto a profile, from its IVR answer

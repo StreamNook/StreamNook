@@ -4,6 +4,7 @@
 // sheet open it is the X that closes it.
 import React from 'react';
 import { ChevronDown, Inbox, X } from 'lucide-react';
+import { useT } from '../../i18n';
 import { fitCount } from '../../utils/fitNumber';
 import { toggleInboxSheet, useMentionsStore, type InboxSurface } from './mentionInbox';
 
@@ -14,6 +15,7 @@ export const InboxTray: React.FC<{
   /** The bar's end it sits at: the count rides the corner beside the field. */
   side?: 'left' | 'right';
 }> = ({ surface, plain = false, side = 'left' }) => {
+  const t = useT();
   const unread = useMentionsStore((s) => s.unreadTotal);
   const open = useMentionsStore((s) => s.sheetIn === surface);
   return (
@@ -21,7 +23,7 @@ export const InboxTray: React.FC<{
       type="button"
       data-inbox-tray=""
       onClick={() => toggleInboxSheet(surface)}
-      aria-label={open ? 'Close the inbox' : unread > 0 ? `Inbox, ${unread} new` : 'Inbox'}
+      aria-label={open ? t('m-inbox-tray-close') : unread > 0 ? t('m-inbox-tray-unread', { count: unread }) : t('m-inbox-tray-label')}
       aria-expanded={open}
       className={
         plain

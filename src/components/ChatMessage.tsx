@@ -1,15 +1,16 @@
-import React, { useMemo, useState, useEffect, memo, useSyncExternalStore, useContext, type JSX } from 'react';
+import React, { useMemo, useState, useEffect, useRef, memo, useSyncExternalStore, useContext, type JSX } from 'react';
 import { PreviewChattersContext } from './chat/previewChatters';
 import { Gift } from 'lucide-react';
 import { parseBadges } from '../services/twitchBadges';
 import { Tooltip, type TooltipChildProps } from './ui/Tooltip';
+import { useTooltipStore } from '../stores/TooltipStore';
 import { parseMessage, type LinkCardShape } from '../services/twitchChat';
 import { queueEmoteForDisplayCaching, getCachedEmoteUrl, getEmoteLookup, inlineEmoteTier, sevenTvTierUrl, EmoteSet } from '../services/emoteService';
 import { isDiskCopyUrl } from '../utils/cacheFileUrl';
 import { IMG_DECODING, IS_MOBILE } from '../utils/platform';
 import { getCachedEmojiUrl } from '../services/emojiService';
 import { calculateChatRowPadding } from '../utils/chatLayoutUtils';
-import { cheerBody, cheerTier, cheerUnit, leadCheerIndex } from '../utils/cheerRow';
+import { cheerBody, cheerTier, leadCheerIndex } from '../utils/cheerRow';
 import { mentionHoldBackground } from './chat/mentionHold';
 import {
   streamnookTierColor,
@@ -80,9 +81,24 @@ import { ProviderLogo } from './ProviderLogo';
 import { getDisplayedName, getColorOverride } from '../utils/userChatOverrides';
 import { overrideKey, rowOverrideKey, rowSenderNames, rowShownName, stripLeadingName, withShownSender } from '../utils/chatterName';
 import { NameColorToneContext, useNameColorAdjust } from '../hooks/useNameColor';
+import {
+  clearAnsweredRow,
+  isFreshArrival,
+  lightAnsweredRow,
+  quoteInk,
+  sameThreadLook,
+  themeBackground,
+  type ThreadLook,
+} from './chat/replyThread';
+import { tsOf } from '../hooks/useBlendedChatSource';
+import { useT } from '../i18n';
+import { useFormat } from '../i18n/format';
+import { Rich } from '../i18n/Rich';
 import { vendorEmojiUrl } from '../services/emojiService';
 import { categoryOf, chatEventTemplateContext } from '../utils/chatEvents';
 import { renderEventTemplate } from './overlay/overlayConfig';
+import { LegendaryPullRow, LegendaryShareGlyph, LegendaryShareLine } from './chat/LegendaryPulls';
+import { rarestFirst, type LegendaryPull } from '../utils/legendaryName';
 import { convert as convertMoney, formatMoney, preloadRates, symbolToCode } from '../services/currencyService';
 import { LinkPreviewCard } from './chat/LinkPreviewCard';
 import { SongCard } from './chat/SongCard';
@@ -151,16 +167,32 @@ import { noteTranslatedByHand } from '../utils/translateWholeChat';
 // `pullBack` applies BetterTTV's zero-space modifier (z!), which eats the
 // space before the target rather than overlaying it. It is suppressed for the
 // first element of a message so the emote does not hang off the left edge.
+const bttvSrcSet = (id: string) =>
+  `https://cdn.betterttv.net/emote/${id}/2x 1x, https://cdn.betterttv.net/emote/${id}/3x 2x`;
+
 const wrapWithEmoteEffects = (
   node: React.ReactNode,
   flags: number,
   key: string,
   pullBack: boolean,
+  orderedTransformFlags?: readonly number[],
 ): React.ReactElement => {
   let out = node;
   const transforms: string[] = [];
-  for (const [bit, value] of MODIFIER_TRANSFORMS) {
-    if (flags & bit) transforms.push(value);
+  if (orderedTransformFlags && orderedTransformFlags.length > 0) {
+    const seen = new Set<number>();
+    for (const memberFlags of orderedTransformFlags) {
+      for (const [bit, value] of MODIFIER_TRANSFORMS) {
+        if ((memberFlags & bit) !== 0 && !seen.has(bit)) {
+          seen.add(bit);
+          transforms.push(value);
+        }
+      }
+    }
+  } else {
+    for (const [bit, value] of MODIFIER_TRANSFORMS) {
+      if (flags & bit) transforms.push(value);
+    }
   }
   if (transforms.length) {
     out = (
@@ -216,11 +248,15 @@ const SubGiftIcon = () => {
 };
 
 /** The hover bar's Reply tooltip, which also teaches the right click. */
-const REPLY_TIP = (
-  <span>
-    Reply<span className="text-textSecondary"> · or right-click the message</span>
-  </span>
-);
+function ReplyTip() {
+  const t = useT();
+  return (
+    <span>
+      {t('chat-dock-reply')}
+      <span className="text-textSecondary"> · {t('chat-dock-reply-hint')}</span>
+    </span>
+  );
+}
 
 /** A YouTube channel owner's name: dark text in YouTube's gold pill (the values
  *  the overlay reads off YouTube's own chat, `OverlayChat.tsx`). */
@@ -448,7 +484,7 @@ import { isThemeDark } from '../themes';
 
 import { Logger } from '../utils/logger';
 import { moderateWithToast, type ModRequest } from '../services/moderation';
-import { ArrowBendUpLeft, ChatTeardropText, Copy, PushPin, PushPinSlash, Translate } from 'phosphor-react';
+import { ArrowBendUpLeft, ChatTeardropText, ChatsCircle, Copy, PushPin, PushPinSlash, Translate } from 'phosphor-react';
 import type { ReplyClickContext } from '../utils/chatTriageHelpers';
 import { ModSlider } from './chat/ModSlider';
 import { HoverModButtons } from './chat/HoverModButtons';
@@ -518,6 +554,8 @@ interface ChatMessageProps {
    *  row, so it only changes when the setting does. */
   modLine?: LineButton[] | null;
   repeat?: RepeatEntry;
+  /** How the list drew this row's reply thread (chat/replyThread). */
+  thread?: ThreadLook;
 }
 
 // Resolution cache for @mentions of users NOT in the chat store. Without it,
@@ -565,7 +603,8 @@ const MentionSpan: React.FC<{
   label?: string;
   onUsernameClick?: ChatMessageProps['onUsernameClick'];
 }> = ({ username, provider, label, onUsernameClick }) => {
-  const shown = label ?? `@${username}`;
+  const t = useT();
+  const shown = label ?? `@${username.replace(/^@+/, '')}`;
   // Battery Saver or Freeze emotes draws the paint's first frame (utils/lowPower).
   const stillPaints = useStillChat();
   const cachedUser = useChatUserStore((state) => state.getUserByUsername(username, provider));
@@ -671,7 +710,7 @@ const MentionSpan: React.FC<{
   // are the viewer's choice (chat/mentionStyle). The pill tint sits on the
   // outer box because a paint draws the text through background-clip.
   return (
-    <Tooltip content={`View ${shown.slice(1)}'s profile`} side="top">
+    <Tooltip content={t('chat-message-view-profile', { name: shown.slice(1) })} side="top">
       <span
         className={`${mentionBoxClass(look)} cursor-pointer transition-colors`}
         style={mentionBoxStyle(look, userColor)}
@@ -723,6 +762,7 @@ const chatMessageAreEqual = (prevProps: ChatMessageProps, nextProps: ChatMessage
   // the set is genuinely replaced (first load, /refresh, 7TV EventAPI update).
   if (prevProps.emotes !== nextProps.emotes) return false;
   if (!sameRepeatEntry(prevProps.repeat, nextProps.repeat)) return false;
+  if (!sameThreadLook(prevProps.thread, nextProps.thread)) return false;
 
   // All other props (callbacks) can be ignored for re-render decisions
   // since they don't affect the visual output of the message
@@ -786,6 +826,7 @@ function UsernameWithCosmetics({
   /** The row's badge order, from the ChatMessage that draws this name. */
   rank: BadgeOrderRank;
 }) {
+  const t = useT();
   // Battery Saver or Freeze emotes draws the paint's first frame (utils/lowPower).
   const stillPaints = useStillChat();
   const [userCosmetics, setUserCosmetics] = useState<{ badges: any[]; paints: any[] } | null>(null);
@@ -840,7 +881,7 @@ function UsernameWithCosmetics({
           />
         </span>
       )}
-      <Tooltip content="Click to view profile" side="top">
+      <Tooltip content={t('chat-message-click-profile')} side="top">
         <span
           className="font-bold cursor-pointer hover:underline"
           style={userStyle}
@@ -864,7 +905,9 @@ function UsernameWithCosmetics({
   );
 }
 
-const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsernameClick, onReplyClick, isHighlighted = false, moderationContext = null, onEmoteRightClick, onEmoteOpen, onMessageCopy, onUsernameRightClick, onBadgeClick, emotes, isModerator = false, broadcasterId, homeProvider = 'twitch', sourceMark, modLine = null, repeat }: ChatMessageProps) {
+const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsernameClick, onReplyClick, isHighlighted = false, moderationContext = null, onEmoteRightClick, onEmoteOpen, onMessageCopy, onUsernameRightClick, onBadgeClick, emotes, isModerator = false, broadcasterId, homeProvider = 'twitch', sourceMark, modLine = null, repeat, thread }: ChatMessageProps) {
+  const t = useT();
+  const fmt = useFormat();
   // Field selectors, NOT a whole-store subscription. This component is mounted
   // once per chat row, so subscribing to the entire store made every row
   // re-render on every unrelated store tick (hours-watched, viewer count, etc.).
@@ -966,11 +1009,13 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   const repeatTooltip = useMemo(() => {
     if (!showRepeatCount || !repeatParticipants) return '';
     const names = repeatParticipants.map((p) => p.displayName).filter(Boolean);
-    if (names.length === 0) return `Sent ${repeatCount} times`;
+    if (names.length === 0) return t('chat-message-repeat-times', { count: repeatCount });
     const shown = names.slice(0, 10).join(', ');
     const hidden = repeatCount - 1 - Math.min(names.length, 10);
-    return hidden > 0 ? `Also sent by ${shown} and ${hidden} more` : `Also sent by ${shown}`;
-  }, [showRepeatCount, repeatCount, repeatParticipants]);
+    return hidden > 0
+      ? t('chat-message-repeat-also-more', { names: shown, count: hidden })
+      : t('chat-message-repeat-also', { names: shown });
+  }, [showRepeatCount, repeatCount, repeatParticipants, t]);
 
   // Timestamps come pre-formatted from Rust: no Date parsing on the main thread.
   const timestampOwnLine = timestampOnOwnLine(chatDesign?.timestamp_position);
@@ -1219,12 +1264,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   // How a reply names its parent: the context line above the body (default),
   // an @name at the start of the body, or nothing at all.
   const replyStyle = chatDesign?.reply_style ?? 'full';
-  const replyMentionNode =
-    replyStyle === 'mention' && parsed.replyInfo ? (
-      <span className="font-semibold opacity-85">
-        @<bdi>{getDisplayedName(overrideKey(parsed.replyInfo.parentUserId, parsed.provider ?? 'twitch'), parsed.replyInfo.parentShownName || parsed.replyInfo.parentDisplayName, userOverrides)}</bdi>{' '}
-      </span>
-    ) : null;
   const giantJustify =
     chatDesign?.giant_emote_align === 'left'
       ? 'justify-start'
@@ -1387,6 +1426,117 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       isReplyToMe: parsed.replyInfo?.parentUserId === currentUser.user_id,
     };
   }, [stamped, parsed.metadata, parsed.content, parsed.replyInfo, currentUser]);
+
+  // Thread line (chat/replyThread, styles/replyThread.css): the answered
+  // author by name, "You" when it is you, in their color.
+  const replyInfo = parsed.replyInfo;
+  const threadJoined = !!thread?.joinsAbove && replyStyle === 'full' && !pinned;
+  const threadDown = !!thread?.down && replyStyle === 'full' && !pinned;
+  const replyParentKey = replyInfo ? overrideKey(replyInfo.parentUserId, parsed.provider ?? 'twitch') : '';
+  const quotedName = replyInfo
+    ? isReplyToMe
+      ? t('chat-reply-you')
+      : getDisplayedName(replyParentKey, replyInfo.parentShownName || replyInfo.parentDisplayName, userOverrides).replace(/^@+/, '')
+    : '';
+  const quotedBaseColor = replyInfo ? getColorOverride(replyParentKey, userOverrides) ?? replyInfo.parentColor : undefined;
+  const quotedInk = useMemo(() => {
+    if (!replyInfo || replyStyle === 'off') return undefined;
+    if (isReplyToMe) return 'var(--color-accent)';
+    const color = adjustNameColor(quotedBaseColor);
+    return color ? quoteInk(color, themeBackground()) : undefined;
+  }, [replyInfo, replyStyle, isReplyToMe, quotedBaseColor, adjustNameColor]);
+  const [replyArrives] = useState(
+    () =>
+      !!replyInfo &&
+      replyStyle !== 'off' &&
+      !pinned &&
+      isFreshArrival(parsed.tags.get('id') ?? '', tsOf(message), typeof message !== 'string' && !!message.metadata?.from_backfill),
+  );
+  const lightsParent = !!replyInfo?.parentMsgId && replyStyle !== 'off' && !pinned;
+  const parentLitRef = useRef(false);
+  const openRepliedMessage = () => {
+    if (!replyInfo) return;
+    useTooltipStore.getState().hideTooltip();
+    onReplyClick?.(replyInfo.parentMsgId, {
+      threadParentMsgId: parsed.tags.get('reply-thread-parent-msg-id') || undefined,
+      threadParentUserLogin: parsed.tags.get('reply-thread-parent-user-login') || undefined,
+      threadParentDisplayName: parsed.tags.get('reply-thread-parent-display-name') || undefined,
+      parentDisplayName: replyInfo.parentShownName || replyInfo.parentDisplayName,
+      parentUserLogin: replyInfo.parentUserLogin || undefined,
+      parentMsgBody: replyInfo.parentMsgBody,
+      parentUserId: replyInfo.parentUserId || undefined,
+      clickedMsgId: parsed.tags.get('id') || undefined,
+    });
+  };
+  useEffect(() => () => {
+    if (parentLitRef.current) clearAnsweredRow();
+  }, []);
+  // The answered words, small: for the @username chip's hover card. Emotes
+  // as pictures, a hidden unlisted 7TV emote by its name.
+  const quotePreview = (segments: EmoteSegment[] | null, body: string) =>
+    segments
+      ? segments.map((seg, i) =>
+          (seg.type === 'emote' || seg.type === 'emoji') && (seg.emoteUrl || seg.emojiUrl) && !(blurUnlisted7tv && seg.isUnlisted) ? (
+            <img key={i} src={seg.emoteUrl || seg.emojiUrl} alt={seg.content} className="mx-px inline-block align-middle" style={{ height: '1.35em' }} />
+          ) : (
+            <span key={i}>{seg.content}</span>
+          ),
+        )
+      : body;
+  const parentGoneNote = <span className="italic text-textMuted">{t('chat-reply-removed')}</span>;
+  const replyTooltipAuthorInk = quotedBaseColor
+    ? quoteInk(quotedBaseColor, '#141416')
+    : 'var(--color-text-secondary)';
+  const replyHoverContent = replyInfo ? (
+    <span className="block max-w-[300px] whitespace-normal break-words px-0.5 py-0.5 text-left text-[12.5px] leading-[1.45]">
+      <span className="block text-[11.5px] font-semibold" style={{ color: replyTooltipAuthorInk }}>
+        <bdi>{quotedName}</bdi>
+      </span>
+      <span
+        className={`mt-0.5 block ${
+          thread?.parentGone && isModerator
+            ? 'text-textSecondary line-through decoration-textMuted/70'
+            : 'text-textPrimary'
+        }`}
+      >
+        {thread?.parentGone && !isModerator ? parentGoneNote : quotePreview(replyPreviewSegments, replyInfo.parentMsgBody)}
+      </span>
+    </span>
+  ) : null;
+  const replyMentionNode =
+    replyStyle === 'mention' && replyInfo ? (
+      <>
+        <Tooltip
+          side="top"
+          slot="card"
+          requirePointerMove
+          suppressPointerFocus
+          describe
+          content={replyHoverContent}
+        >
+          <button
+            type="button"
+            data-no-drag="true"
+            aria-label={t('chat-reply-open', { name: quotedName })}
+            onClick={(e) => {
+              e.stopPropagation();
+              openRepliedMessage();
+            }}
+            className="sn-reply-chip mr-[3px] inline-flex max-w-[14ch] items-center gap-[3px] rounded-full px-[7px] align-middle font-semibold"
+            style={{
+              fontSize: '0.8em',
+              height: '1.55em',
+              marginTop: '-0.2em',
+              color: isReplyToMe ? 'var(--color-text-primary)' : quotedInk ?? 'var(--color-text-secondary)',
+              background: `color-mix(in srgb, ${isReplyToMe ? 'var(--color-accent)' : quotedBaseColor || 'var(--color-text-secondary)'} ${isReplyToMe ? 16 : 17}%, transparent)`,
+            }}
+          >
+            <ArrowBendUpLeft size="1.05em" weight="bold" aria-hidden className="shrink-0" />
+            <bdi className="min-w-0 truncate">{quotedName}</bdi>
+          </button>
+        </Tooltip>{' '}
+      </>
+    ) : null;
 
   // First matching phrase / user / badge rule, as stamped by Rust. Mentions
   // and replies suppress it there, so sound and animation never double-fire.
@@ -1563,6 +1713,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       // One rule with Rust's native rows (utils/emoteClick.ts `emoteRef`).
       const source = emoteRef(emoteUrl, segment.emoteId);
       const is7TVEmote = source === '7tv';
+      const isBTTVEmote = source === 'bttv';
       const emoteTier = giant ? ('4x' as const) : inlineEmoteTier();
 
       // Resolve the real provider so the cache key matches the provider-
@@ -1596,7 +1747,10 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         hasNoStillFrame(emoteProvider, segment.emoteId);
       const wantStatic =
         !knownStill &&
-        (stillEmotes || (!giant && (animateEmotes === 'never' || (animateEmotes === 'hover' && !rowHovering))));
+        (stillEmotes ||
+          (!giant &&
+            (animateEmotes === 'never' ||
+              (!IS_MOBILE && animateEmotes === 'hover' && !rowHovering))));
       const cachedEmoteUrl = !wantStatic && segment.emoteId && (!giant || emoteProvider === '7tv')
         ? getCachedEmoteUrl(segment.emoteId, emoteProvider, emoteTier)
         : undefined;
@@ -1610,8 +1764,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       // NOT serving a fixed-size disk file (a local file is one resolution, so
       // srcSet would be meaningless and could re-pull from the network).
       let srcSet: string | undefined = undefined;
-      if (!giant && !cachedEmoteUrl && is7TVEmote && segment.emoteId) {
-        srcSet = sevenTvSrcSet(segment.emoteId);
+      if (!giant && !cachedEmoteUrl && segment.emoteId) {
+        if (is7TVEmote) srcSet = sevenTvSrcSet(segment.emoteId);
+        else if (isBTTVEmote) srcSet = bttvSrcSet(segment.emoteId);
       }
 
       const displaySrc = wantStatic ? staticEmoteUrl(displayUrl) : cachedEmoteUrl || displayUrl;
@@ -1801,7 +1956,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           role="button"
           tabIndex={0}
           data-unlisted-blurred="true"
-          aria-label={`Reveal unlisted 7TV emote ${segment.content}`}
+          aria-label={t('chat-message-reveal-unlisted', { name: segment.content })}
           className={`inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15 cursor-pointer ${inGrid ? '' : 'align-middle'} ${isOverlay ? 'z-10' : ''}`}
           style={{ ...gridStyle, ...(inGrid ? {} : EMOTE_SIDE_MARGINS) }}
           onClick={(e) => {
@@ -1834,7 +1989,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               role="button"
               tabIndex={0}
               data-unlisted-blurred="true"
-              aria-label={`Reveal unlisted 7TV emote ${segment.content}`}
+              aria-label={t('chat-message-reveal-unlisted', { name: segment.content })}
               className={`inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15 cursor-pointer ${isOverlay ? 'z-10' : ''}`}
               style={gridStyle}
               onClick={(e) => {
@@ -1886,13 +2041,15 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         : undefined;
       const previewUrl = cachedPreviewUrl ?? (is7TVEmote && segment.emoteId
         ? sevenTvEmoteUrl(segment.emoteId, '4x')
-        : emoteUrl);
+        : isBTTVEmote && segment.emoteId
+          ? `https://cdn.betterttv.net/emote/${segment.emoteId}/3x`
+          : emoteUrl);
       // User-configurable hover-preview height. Defaults to 96px (one step up
       // from the original fixed 64px preview). maxWidth scales with it so wide
       // 7TV emotes aren't clipped in the card.
       const hoverPreviewSize = chatDesign?.emote_hover_size ?? 96;
       const tooltipContent: React.ReactNode | string = isSegBlurred
-        ? 'Unlisted 7TV emote · Click to reveal'
+        ? t('chat-message-unlisted-tip')
         : isCompactTooltip
         ? segment.content
         : (
@@ -1928,23 +2085,23 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               }}
             />
             <div className="text-center flex flex-col items-center gap-0.5">
-              <span className="font-bold text-[13px] leading-tight">{segment.content}</span>
               {/* Who made it: looked up when this card opens, never per message. */}
               <EmoteCreditLine
                 provider={emoteProvider ?? ''}
                 id={segment.emoteId}
                 name={segment.content ?? ''}
+                nameClassName="font-bold text-[13px] leading-tight"
                 channelLogin={creditRoom?.login}
                 channelId={creditRoom?.id}
               />
               {segment.modifierFlags != null ? (
                 <span className="text-[9px] font-bold tracking-wider uppercase text-warning mt-0.5 mix-blend-screen drop-shadow-sm">
-                  Modifier
+                  {t('chat-message-modifier')}
                 </span>
               ) : (
                 segment.isZeroWidth && (
                   <span className="text-[9px] font-bold tracking-wider uppercase text-warning mt-0.5 mix-blend-screen drop-shadow-sm">
-                    Zero-Width
+                    {t('chat-message-zero-width')}
                   </span>
                 )
               )}
@@ -1961,7 +2118,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                 </span>
               )}
               <span className="text-[10px] text-white/50 mt-0.5">
-                {canCredit(is7TVEmote ? '7tv' : (emoteProvider ?? '')) ? 'Click for details · Right-click to copy' : 'Right-click to copy'}
+                {canCredit(is7TVEmote ? '7tv' : (emoteProvider ?? '')) ? t('chat-message-details-copy-hint') : t('chat-message-copy-hint')}
               </span>
             </div>
           </div>
@@ -2035,7 +2192,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     if (segment.type === 'cheermote') {
       const bits = segment.bits ?? 0;
       return (
-        <Tooltip key={key} content={`${bits.toLocaleString()} bits`} side="top">
+        <Tooltip key={key} content={t('chat-message-bits', { count: bits, shown: fmt.number(bits) })} side="top">
           <span className={`inline-flex items-center gap-0.5 ${inGrid ? '' : 'align-middle'} ${marginClass}`} style={gridStyle}>
             <img
               src={segment.cheermoteUrl}
@@ -2070,7 +2227,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       const reveal =
         showChatGifs &&
         (revealedGifs.has(gifKey) ||
-          (!stillEmotes && (animateEmotes === 'always' || (animateEmotes === 'hover' && rowHovering))));
+          (!stillEmotes &&
+            (animateEmotes === 'always' ||
+              (animateEmotes === 'hover' && (IS_MOBILE || rowHovering)))));
       if (!reveal) {
         return (
           <Tooltip key={key} content={label} describe requirePointerMove>
@@ -2162,9 +2321,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     // BetterTTV modifiers attach across exactly one space; zero-width overlays
     // (below) attach across any run, as Chatterino and 7TV stack them.
     const isSingleSpace = (s: EmoteSegment) => s.type === 'text' && s.content === ' ';
-    // A modifier can never be another modifier's target.
+    // A modifier or zero-width overlay can never be another modifier's target.
     const isTarget = (s: EmoteSegment) =>
-      (s.type === 'emote' || s.type === 'emoji') && s.modifierFlags == null;
+      ((s.type === 'emote' && !s.isZeroWidth) || s.type === 'emoji') && s.modifierFlags == null;
 
     // Holds spacers as well as modifiers, so an unmatched run can be flushed
     // back verbatim and "w! hello" keeps its space.
@@ -2276,9 +2435,20 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     giant: boolean = false,
   ): React.ReactNode => {
     if (Array.isArray(group)) {
-      const aggFlags = group
-        .slice(1)
-        .reduce((acc, seg) => (memberContributes(seg) ? acc | (seg.modifierFlags ?? 0) : acc), 0);
+      const contributingMembers = group.slice(1).filter(memberContributes);
+      const aggFlags = contributingMembers.reduce((acc, seg) => acc | (seg.modifierFlags ?? 0), 0);
+      // Preserve typed orientation for CSS transforms (which evaluate right-to-left):
+      // prefix modifiers apply inner-to-outer (so outermost stays left), while suffix
+      // modifiers apply left-to-right (so the last typed sits outermost on the left).
+      const orderedTransformFlags = [
+        ...contributingMembers
+          .filter((s) => ((s.modifierFlags ?? 0) & MOD_PREFIX) !== 0)
+          .map((s) => s.modifierFlags ?? 0),
+        ...contributingMembers
+          .filter((s) => ((s.modifierFlags ?? 0) & MOD_PREFIX) === 0)
+          .reverse()
+          .map((s) => s.modifierFlags ?? 0),
+      ];
       // Effect bits only. Hidden alone (legacy overlay modifiers) needs no
       // wrapper, and MOD_PREFIX is a routing marker rather than an effect,
       // so neither may force the wrapper path.
@@ -2339,7 +2509,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           })}
         </span>
       );
-      const baseDrawn = effectBits ? wrapWithEmoteEffects(gridSpan, effectBits, hasComboTooltip ? `group-fx-${index}` : `group-${index}`, index > 0) : gridSpan;
+      const baseDrawn = effectBits ? wrapWithEmoteEffects(gridSpan, effectBits, hasComboTooltip ? `group-fx-${index}` : `group-${index}`, index > 0, orderedTransformFlags) : gridSpan;
       let drawn: React.ReactNode = baseDrawn;
       if (hasComboTooltip) {
         const isCompactTooltip = !!chatDesign?.compact_emote_tooltips;
@@ -2350,7 +2520,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         );
         const comboTooltipContent: React.ReactNode | string = isCompactTooltip
           ? anyStackBlurred
-            ? 'Unlisted 7TV emote · Click to reveal'
+            ? t('chat-message-unlisted-tip')
             : stackMembers.map((s) => s.content).join(' + ')
           : (() => {
               const memberMeta = stackMembersWithKeys.map(({ seg }) => {
@@ -2369,8 +2539,13 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                   (seg.emoteId ? `https://static-cdn.jtvnw.net/emoticons/v2/${seg.emoteId}/default/dark/2.0` : '');
                 const source = emoteRef(emoteUrl, seg.emoteId);
                 const is7TV = source === '7tv';
+                const isBTTV = source === 'bttv';
                 const cachedPreviewUrl = is7TV && seg.emoteId ? getCachedEmoteUrl(seg.emoteId, '7tv', '4x') : undefined;
-                const previewUrl = cachedPreviewUrl ?? (is7TV && seg.emoteId ? sevenTvEmoteUrl(seg.emoteId, '4x') : emoteUrl);
+                const previewUrl = cachedPreviewUrl ?? (is7TV && seg.emoteId
+                  ? sevenTvEmoteUrl(seg.emoteId, '4x')
+                  : isBTTV && seg.emoteId
+                    ? `https://cdn.betterttv.net/emote/${seg.emoteId}/3x`
+                    : emoteUrl);
                 return { seg, isBlurred: memberBlurred, is7TV, provider: source ?? undefined, cachedPreviewUrl, previewUrl, inlineUrl: emoteUrl };
               });
               const anyCreditable = memberMeta.some((m) => m.seg.type === 'emote' && canCredit(m.is7TV ? '7tv' : (m.provider ?? '')));
@@ -2420,7 +2595,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               ) : null;
               return (
                 <div className="flex flex-col items-center gap-1.5 py-0.5 max-w-[260px]">
-                  {previewStack && (effectBits ? wrapWithEmoteEffects(previewStack, effectBits, `combo-preview-${index}`, false) : previewStack)}
+                  {previewStack && (effectBits ? wrapWithEmoteEffects(previewStack, effectBits, `combo-preview-${index}`, false, orderedTransformFlags) : previewStack)}
                   <div className="text-center flex flex-col items-center gap-0.5">
                     <span className="font-bold text-[13px] leading-tight flex flex-wrap items-center justify-center gap-x-1">
                       {stackMembers.map((s, si) => (
@@ -2454,16 +2629,16 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                             <span>{m.seg.content}</span>
                             {m.isBlurred && (
                               <span className="text-[9px] font-bold tracking-wider uppercase text-textMuted">
-                                Unlisted
+                                {t('chat-message-unlisted')}
                               </span>
                             )}
                             {m.seg.modifierFlags != null ? (
                               <span className="text-[9px] font-bold tracking-wider uppercase text-warning mix-blend-screen">
-                                Modifier
+                                {t('chat-message-modifier')}
                               </span>
                             ) : m.seg.isZeroWidth ? (
                               <span className="text-[9px] font-bold tracking-wider uppercase text-warning mix-blend-screen">
-                                Zero-Width
+                                {t('chat-message-zero-width')}
                               </span>
                             ) : null}
                           </span>
@@ -2484,10 +2659,10 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                     )}
                     <span className="text-[10px] text-white/50 mt-0.5">
                       {anyStackBlurred
-                        ? 'Click to reveal · Right-click to copy'
+                        ? t('chat-message-reveal-copy-hint')
                         : anyCreditable
-                          ? 'Click for details · Right-click to copy'
-                          : 'Right-click to copy'}
+                          ? t('chat-message-details-copy-hint')
+                          : t('chat-message-copy-hint')}
                     </span>
                   </div>
                 </div>
@@ -2649,6 +2824,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   const isViewerMilestone = msgId === 'viewermilestone' || sourceMsgId === 'viewermilestone';
   const milestoneCategory = parsed.tags.get('msg-param-category');
   const isWatchStreak = isViewerMilestone && milestoneCategory === 'watch-streak';
+  const isLegendaryShare = msgId === 'emotelevelingchestshare' || sourceMsgId === 'emotelevelingchestshare';
 
   const isHighlightedMessage = msgId === 'highlighted-message' || sourceMsgId === 'highlighted-message';
 
@@ -2677,15 +2853,15 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   const isSubModeBypass =
     msgId === 'skip-subs-mode-message' || sourceMsgId === 'skip-subs-mode-message';
   const redemptionLabel: string | null = isHighlightedMessage
-    ? 'Redeemed Highlight My Message'
+    ? t('chat-message-redeemed-highlight')
     : isGigantifiedEmote
-      ? 'Sent a Gigantified Emote'
+      ? t('chat-message-sent-gigantified')
       : isAnimatedMessage
-        ? 'Sent an Animated Message'
+        ? t('chat-message-sent-animated')
         : isSubModeBypass
-          ? 'Sent a Message in Sub-Only Mode'
+          ? t('chat-message-sent-sub-only')
           : hasCustomReward
-            ? (redeemedTitle ? `Redeemed ${redeemedTitle}` : 'Redeemed a channel points reward')
+            ? (redeemedTitle ? t('chat-message-redeemed-title', { title: redeemedTitle }) : t('chat-message-redeemed-reward'))
             : null;
   const isRedemption = redemptionLabel !== null;
 
@@ -2701,7 +2877,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   // `{username}` is the name the card shows (nickname first), and `{default}`,
   // Twitch's own sentence, has its leading author name swapped for it: that
   // sentence names the chatter by raw login on some notices (watch streaks).
-  const eventTemplateFor = (category: 'subscription' | 'gift' | 'cheer' | 'milestone' | 'raid'): string | null => {
+  const eventTemplateFor = (category: 'subscription' | 'gift' | 'cheer' | 'milestone' | 'raid' | 'legendary'): string | null => {
     const template = chatEvents?.event_templates?.[category];
     if (!template) return null;
     const platformText = parsed.tags.get('system-msg')?.replace(/\\s/g, ' ');
@@ -2763,19 +2939,19 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     }
   } else if (isRaidNotice && (builtInHighlights?.raider?.enabled ?? false)) {
     builtInEventColor = builtInHighlights?.raider?.color ?? '#ef4444';
-    builtInEventLabel = 'Raid';
+    builtInEventLabel = t('chat-message-event-raid');
   } else if (isReturningChatter && (builtInHighlights?.returning_chatter?.enabled ?? false)) {
     builtInEventColor = builtInHighlights?.returning_chatter?.color ?? '#22d3ee';
-    builtInEventLabel = 'Returning chatter';
+    builtInEventLabel = t('chat-message-event-returning');
   } else if (isFirstMessage && (builtInHighlights?.first_time_chatter?.enabled ?? true)) {
     // Default ON; a color the user sets in the settings panel flows through
     // builtInEventColor.
     builtInEventColor = builtInHighlights?.first_time_chatter?.color ?? '#a855f7';
-    builtInEventLabel = 'First message in chat';
+    builtInEventLabel = t('chat-message-event-first');
     builtInKind = 'first_time';
   } else if (isOwnMessage && (builtInHighlights?.self_message?.enabled ?? false)) {
     builtInEventColor = builtInHighlights?.self_message?.color ?? '#facc15';
-    builtInEventLabel = 'You';
+    builtInEventLabel = t('chat-message-event-you');
   }
   // Highlight messages from channels/users the viewer follows (SN-764).
   // Evaluated after Rust-stamped built-ins so raid/first-time/returning still win
@@ -2784,7 +2960,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     const senderLogin = parsed.username?.toLowerCase();
     if (senderLogin && getFollowedLoginSet().has(senderLogin)) {
       builtInEventColor = builtInHighlights?.followed_users?.color ?? '#34d399';
-      builtInEventLabel = 'Followed';
+      builtInEventLabel = t('chat-message-event-followed');
     }
   }
   // /announce rows: Twitch sends msg-id=announcement with a colour name. Tint
@@ -2797,13 +2973,13 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       : paramColor === 'ORANGE' ? '#f97316'
       : paramColor === 'PURPLE' ? '#a855f7'
       : (chatDesign?.mention_color ?? '#9147ff');
-    builtInEventLabel = 'Announcement';
+    builtInEventLabel = t('chat-message-event-announcement');
   }
   // Low-trust chatter (EventSub suspicious_user, moderators only): the tint
   // marks it even when no other built-in applies.
   if (!builtInEventColor && suspiciousStatus) {
     builtInEventColor = suspiciousStatus === 'restricted' ? '#ef4444' : '#f59e0b';
-    builtInEventLabel = suspiciousStatus === 'restricted' ? 'Restricted user' : 'Monitored user';
+    builtInEventLabel = suspiciousStatus === 'restricted' ? t('chat-message-event-restricted') : t('chat-message-event-monitored');
   }
 
   const sourceRoomId = parsed.tags.get('source-room-id');
@@ -2838,16 +3014,19 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   // event cards alike: its face leads the row (round, ringed in its color;
   // click to watch that channel), and the row carries its color on the left
   // edge (sn-shared-row).
-  const sharedFromName = sharedSource?.display_name || fetchedChannelName || 'a shared chat';
+  const sharedFromName = sharedSource?.display_name || fetchedChannelName;
+  const sharedFromLabel = sharedFromName
+    ? t('chat-message-from', { name: sharedFromName })
+    : t('chat-message-from-shared-chat');
   const sharedFaceEl =
     isFromSharedChat && channelProfileImage ? (
-      <Tooltip content={`From ${sharedFromName}`} side="top">
+      <Tooltip content={sharedFromLabel} side="top">
         <SevenTvAvatar
           cosmeticsId={sourceRoomId}
           animation={stillEmotes ? 'never' : undefined}
           px={Math.round((chatDesign?.font_size ?? 14) * 1.3)}
           src={channelProfileImage}
-          alt={`From ${sharedFromName}`}
+          alt={sharedFromLabel}
           className="sn-chat-badge sn-shared-face block cursor-pointer hover:scale-110 transition-transform object-cover"
           onClick={async () => {
             if (!fetchedChannelName) return;
@@ -2855,7 +3034,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               await useAppStore.getState().startStream(fetchedChannelName);
             } catch (err) {
               Logger.error('[ChatMessage] Failed to switch to shared channel:', err);
-              useAppStore.getState().addToast(`Failed to switch to ${fetchedChannelName}'s stream`, 'error');
+              useAppStore.getState().addToast(t('chat-message-switch-failed', { name: fetchedChannelName }), 'error');
             }
           }}
           onError={(e) => {
@@ -2878,7 +3057,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     const messageId = parsed.tags.get('id') || `bits-${parsed.username}-${parsed.tags.get('tmi-sent-ts') ?? ''}`;
     const bitsCount = parseInt(bitsAmount!, 10);
 
-    const formattedBits = bitsCount.toLocaleString();
+    const formattedBits = fmt.number(bitsCount);
 
     // The row leads with the cheermote actually used (the one carrying the
     // most bits), so it comes out of the message below; any others stay
@@ -2907,7 +3086,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     const renderClickableUsername = (username: string, displayName?: string) => {
       const userIdForClick = clickUserId;
       return (
-        <Tooltip content="Click to view profile" side="top">
+        <Tooltip content={t('chat-message-click-profile')} side="top">
           <span
             className="font-bold cursor-pointer hover:underline"
             style={usernameStyle}
@@ -3016,13 +3195,23 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                 <span style={{ color: bitsTierColor }} className="font-bold">{cheerTemplate}</span>
               ) : (
                 <>
-                  {renderClickableUsername(parsed.username, parsed.displayName || parsed.tags.get('display-name') || parsed.username)}
-                  <span className="font-normal text-textSecondary"> cheered </span>
-                  <span
-                    className="inline-flex items-center rounded-full px-1.5 align-[1px] text-[0.86em] font-bold leading-[1.45] tabular-nums"
-                    style={{ color: bitsTierColor, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${bitsTierColor} 45%, transparent)` }}
-                  >
-                    {formattedBits} {cheerUnit(bitsCount)}
+                  <span className="font-normal text-textSecondary">
+                    <Rich
+                      id="chat-message-cheered"
+                      args={{ shown: formattedBits, count: bitsCount }}
+                      tags={{
+                        name: () =>
+                          renderClickableUsername(parsed.username, parsed.displayName || parsed.tags.get('display-name') || parsed.username),
+                        bits: (content) => (
+                          <span
+                            className="inline-flex items-center rounded-full px-1.5 align-[1px] text-[0.86em] font-bold leading-[1.45] tabular-nums"
+                            style={{ color: bitsTierColor, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${bitsTierColor} 45%, transparent)` }}
+                          >
+                            {content}
+                          </span>
+                        ),
+                      }}
+                    />
                   </span>
                 </>
               )}
@@ -3052,10 +3241,10 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     // Calculate the actual donation amount (amount is in smallest currency unit)
     const actualAmount = donationAmount ? (parseInt(donationAmount, 10) / Math.pow(10, exponent)) : 0;
 
-    const twitchAmount = new Intl.NumberFormat('en-US', {
+    const twitchAmount = fmt.number(actualAmount, {
       style: 'currency',
       currency: donationCurrency,
-    }).format(actualAmount);
+    });
     // YouTube carries its own amount tags (`sc-currency` is already a symbol, so it
     // is prepended rather than run through Intl, which would need an ISO code).
     // Falling back to the stamped system message keeps the card correct even if a
@@ -3093,7 +3282,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     const renderClickableUsername = (username: string, displayName?: string) => {
       const userIdForClick = clickUserId;
       return (
-        <Tooltip content="Click to view profile" side="top">
+        <Tooltip content={t('chat-message-click-profile')} side="top">
           <span
             className="font-bold cursor-pointer hover:underline"
             style={usernameStyle}
@@ -3176,19 +3365,28 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               {sourceMarkEl}
               {sharedCardFaceEl}
               {renderBadges()}
-              {renderClickableUsername(parsed.username, parsed.displayName || parsed.tags.get('display-name') || parsed.username)}
-              {isSuperChat ? (
-                <span className="text-success font-bold">
-                  {formattedAmount
-                    ? ` sent a ${formattedAmount} ${isSuperSticker ? 'Super Sticker' : 'Super Chat'}`
-                    : ` sent a ${isSuperSticker ? 'Super Sticker' : 'Super Chat'}`}
-                </span>
-              ) : (
-                <>
-                  <span className="text-success font-bold"> donated {formattedAmount}</span>
-                  {charityName && <span className="text-textSecondary"> to support {charityName}</span>}
-                </>
-              )}
+              <Rich
+                id={
+                  isSuperChat
+                    ? formattedAmount
+                      ? 'chat-message-sent-super-amount'
+                      : 'chat-message-sent-super'
+                    : charityName
+                      ? 'chat-message-donated-charity'
+                      : 'chat-message-donated'
+                }
+                args={{
+                  amount: formattedAmount,
+                  kind: isSuperSticker ? 'sticker' : 'chat',
+                  charity: charityName ?? '',
+                }}
+                tags={{
+                  name: () =>
+                    renderClickableUsername(parsed.username, parsed.displayName || parsed.tags.get('display-name') || parsed.username),
+                  amt: (content) => <span className="text-success font-bold">{content}</span>,
+                  note: (content) => <span className="text-textSecondary">{content}</span>,
+                }}
+              />
             </p>
             {isSuperChat
               ? superChatComment && (
@@ -3207,6 +3405,108 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     );
   }
 
+  if (isLegendaryShare) {
+    const messageId = parsed.tags.get('id') || `legendary-${parsed.username}-${parsed.tags.get('tmi-sent-ts') ?? ''}`;
+    const displayName = parsed.displayName || parsed.tags.get('display-name') || parsed.username;
+    const pulls = rarestFirst(parsed.metadata?.legendary_pulls);
+    const customLine = eventTemplateFor('legendary');
+    const pullsStill =
+      stillEmotes || animateEmotes === 'never' || (!IS_MOBILE && animateEmotes === 'hover' && !rowHovering);
+    const fontPx = chatDesign?.font_size ?? 14;
+    const eventPad = calculateChatRowPadding(chatDesign?.message_spacing ?? 8, chatDesign?.padding_style);
+
+    const openPull = (pull: LegendaryPull, url: string) => {
+      const target: EmoteCardTarget = {
+        provider: 'twitch',
+        id: pull.id,
+        name: pull.token,
+        url,
+        channelLogin: creditRoom?.login,
+        channelId: creditRoom?.id,
+      };
+      if (onEmoteOpen) onEmoteOpen(target, [target]);
+      else openEmoteCard(target);
+    };
+
+    const badgesEl =
+      visibleBadges.length === 0 && !seventvBadge && thirdPartyBadges.length === 0 && !isSNSender ? null : (
+        <span className="sn-badge-strip mr-0.5">
+          <ChatBadgeIcons
+            twitchBadges={visibleBadges}
+            seventvBadge={seventvBadge}
+            thirdPartyBadges={thirdPartyBadges}
+            streamNookMemberId={isSNSender && snBadgeShown ? senderMemberId : null}
+            onBadgeClick={onBadgeClick}
+            foldLimit={foldLimit}
+            keyPrefix="ev-legendary"
+            rank={badgeRank}
+          />
+        </span>
+      );
+
+    const nameEl = (
+      <Tooltip content={t('chat-message-click-profile')} side="top">
+        <span
+          className="font-bold cursor-pointer hover:underline"
+          style={usernameStyle}
+          onClick={(e) => {
+            if (clickUserId && onUsernameClick) {
+              onUsernameClick(clickUserId, parsed.username, displayName, parsed.color, parsed.badges, e, clickProvider);
+            }
+          }}
+        >
+          <bdi>{effectiveDisplayName || displayName}</bdi>
+        </span>
+      </Tooltip>
+    );
+
+    return (
+      <div
+        key={messageId}
+        className={`border-t border-borderSubtle ${eventCardClass('legendary-gradient')}${sharedCardClass}`}
+        style={{
+          ...eventCardStyle,
+          ...sharedCardVars,
+          paddingLeft: `${eventPad.padX}px`,
+          paddingRight: `${eventPad.padX}px`,
+          paddingTop: `${eventPad.padY}px`,
+          paddingBottom: `${eventPad.padY}px`,
+        }}
+        onPointerEnter={
+          animateEmotes === 'hover'
+            ? (e) => {
+                if (e.pointerType !== 'touch') setRowHovering(true);
+              }
+            : undefined
+        }
+        onPointerLeave={animateEmotes === 'hover' ? () => setRowHovering(false) : undefined}
+      >
+        <div className="flex items-start gap-2.5">
+          <div className="flex flex-shrink-0 items-center" style={{ height: `${fontPx * 1.625}px` }}>
+            <LegendaryShareGlyph tier={pulls[0]?.tier} />
+          </div>
+          <div className="flex-1 min-w-0 flex flex-col" style={{ fontSize: `${fontPx}px` }}>
+            <p className="text-textPrimary font-semibold leading-relaxed flex items-center flex-wrap gap-1">
+              {sourceMarkEl}
+              {sharedCardFaceEl}
+              {badgesEl}
+              {customLine ? nameEl : <LegendaryShareLine name={nameEl} />}
+            </p>
+            {customLine && (
+              <p className="text-textSecondary mt-0.5 leading-relaxed break-words">
+                {stripLeadingName(customLine, [effectiveDisplayName, ...rowSenderNames(parsed)])}
+              </p>
+            )}
+            {pulls.length > 0 && <LegendaryPullRow pulls={pulls} still={pullsStill} onOpen={openPull} />}
+            {parsed.content && (
+              <p className="text-textPrimary mt-1 leading-relaxed break-words">{renderContent(contentWithEmotes)}</p>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (isWatchStreak) {
     const messageId = parsed.tags.get('id') || `watchstreak-${parsed.username}-${parsed.tags.get('tmi-sent-ts') ?? ''}`;
 
@@ -3217,7 +3517,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     const renderClickableUsername = (username: string, displayNameProp?: string) => {
       const userIdForClick = clickUserId;
       return (
-        <Tooltip content="Click to view profile" side="top">
+        <Tooltip content={t('chat-message-click-profile')} side="top">
           <span
             className="font-bold cursor-pointer hover:underline"
             style={usernameStyle}
@@ -3297,7 +3597,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                     <path d="M12 5v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7Z"></path>
                     <path fillRule="evenodd" d="M1 12C1 5.925 5.925 1 12 1s11 4.925 11 11-4.925 11-11 11S1 18.075 1 12Zm11 9a9 9 0 1 1 0-18 9 9 0 0 1 0 18Z" clipRule="evenodd"></path>
                   </svg>
-                  <span className="text-highlight-orange font-bold">+{parseInt(channelPointsReward, 10).toLocaleString()}</span>
+                  <span className="text-highlight-orange font-bold">+{fmt.number(parseInt(channelPointsReward, 10))}</span>
                 </>
               )}
             </p>
@@ -3308,7 +3608,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                 const custom = eventTemplateFor('milestone');
                 return custom
                   ? stripLeadingName(custom, [effectiveDisplayName, ...rowSenderNames(parsed)])
-                  : `Watched ${streakValue} consecutive streams and sparked a watch streak!`;
+                  : t('chat-message-watch-streak', { count: Number(streakValue) || 0, shown: streakValue ?? '' });
               })()}
             </p>
             {parsed.content && (
@@ -3325,7 +3625,8 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   if (isSubscription) {
     const messageId = parsed.tags.get('id') || `sub-${parsed.username}-${parsed.tags.get('tmi-sent-ts') ?? ''}`;
 
-    const subMsgId = parsed.tags.get('msg-id');
+    const rawSubMsgId = parsed.tags.get('msg-id');
+    const subMsgId = (rawSubMsgId === 'sharedchatnotice' ? sourceMsgId : undefined) || rawSubMsgId;
     const msgParamRecipientDisplayName = parsed.tags.get('msg-param-recipient-display-name');
     const msgParamSubPlan = parsed.tags.get('msg-param-sub-plan');
     const msgParamMonths = parsed.tags.get('msg-param-cumulative-months') || parsed.tags.get('msg-param-months');
@@ -3394,13 +3695,13 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           parts.push(
             <span
               key={`username-${keyIndex++}`}
-              className="inline-flex items-center align-middle"
+              className="inline-flex flex-wrap items-center align-middle"
               style={{ fontSize: `${chatDesign?.font_size ?? 14}px` }}
             >
               {renderBadges()}
-              <Tooltip content="Click to view profile" side="top">
+              <Tooltip content={t('chat-message-click-profile')} side="top" requirePointerMove disabled={!onUsernameClick}>
                 <span
-                  className="font-bold cursor-pointer hover:underline"
+                  className={onUsernameClick ? 'font-bold cursor-pointer hover:underline' : 'font-bold'}
                   style={usernameStyle}
                   onClick={(e) => {
                     if (userId && onUsernameClick) {
@@ -3452,24 +3753,38 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
 
     if (!displayMessage) {
       // Fallback messages if system-msg is not available
-      if (msgId === 'sub') {
-        displayMessage = `${parsed.username} subscribed!`;
-      } else if (msgId === 'resub') {
-        displayMessage = `${parsed.username} subscribed for ${msgParamMonths} months!`;
-      } else if (msgId === 'subgift') {
-        displayMessage = `${parsed.username} gifted a subscription to ${msgParamRecipientDisplayName}!`;
-      } else if (msgId === 'submysterygift') {
-        displayMessage = `${parsed.username} is gifting ${msgParamMassGiftCount} subscriptions to the community!`;
-      } else if (msgId === 'anonsubmysterygift') {
-        displayMessage = `An anonymous user is gifting ${msgParamMassGiftCount} subscriptions to the community!`;
-      } else if (msgId === 'anonsubgift') {
-        displayMessage = `An anonymous user gifted a subscription to ${msgParamRecipientDisplayName}!`;
+      if (subMsgId === 'sub') {
+        displayMessage = t('chat-message-sub-subscribed', { name: parsed.username });
+      } else if (subMsgId === 'resub') {
+        displayMessage = t('chat-message-sub-resub', {
+          name: parsed.username,
+          count: Number(msgParamMonths) || 0,
+          shown: msgParamMonths ?? '',
+        });
+      } else if (subMsgId === 'subgift') {
+        displayMessage = t('chat-message-sub-subgift', {
+          name: parsed.username,
+          recipient: msgParamRecipientDisplayName ?? '',
+        });
+      } else if (subMsgId === 'submysterygift') {
+        displayMessage = t('chat-message-sub-mystery', {
+          name: parsed.username,
+          count: Number(msgParamMassGiftCount) || 0,
+          shown: msgParamMassGiftCount ?? '',
+        });
+      } else if (subMsgId === 'anonsubmysterygift') {
+        displayMessage = t('chat-message-sub-anon-mystery', {
+          count: Number(msgParamMassGiftCount) || 0,
+          shown: msgParamMassGiftCount ?? '',
+        });
+      } else if (subMsgId === 'anonsubgift') {
+        displayMessage = t('chat-message-sub-anon-subgift', { recipient: msgParamRecipientDisplayName ?? '' });
       } else {
-        displayMessage = `${parsed.username} subscribed!`;
+        displayMessage = t('chat-message-sub-subscribed', { name: parsed.username });
       }
     }
     // The viewer's own wording wins when every token it names is present.
-    const subTemplate = eventTemplateFor(categoryOf(msgId) === 'gift' ? 'gift' : 'subscription');
+    const subTemplate = eventTemplateFor(categoryOf(subMsgId) === 'gift' ? 'gift' : 'subscription');
     if (subTemplate) displayMessage = subTemplate;
 
     const eventPad = calculateChatRowPadding(chatDesign?.message_spacing ?? 8, chatDesign?.padding_style);
@@ -3551,8 +3866,8 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                 <div className="text-textSecondary text-xs mt-1 leading-relaxed break-words">
                   <span className="mr-1">
                     {giftExpected
-                      ? `${giftRecipients.length} of ${giftExpected} gifted to`
-                      : `Gifted to`}
+                      ? t('chat-message-gifted-of', { shown: giftRecipients.length, expected: giftExpected })
+                      : t('chat-message-gifted-to')}
                   </span>
                   {visible.map((r, i, arr) => {
                     const isSelf = isSelfGiftRecipient(r, currentUser);
@@ -3564,7 +3879,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                             className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded-md bg-accent/20 ring-1 ring-inset ring-accent/55 font-semibold align-baseline"
                           >
                             <UsernameWithCosmetics username={r.userName} userIdProp={r.userId} displayName={r.displayName} userOverrides={userOverrides} paintShadowMode={paintShadowMode} onUsernameClick={onUsernameClick} rank={badgeRank} />
-                            <span className="text-[10px] font-bold uppercase tracking-wide text-accent-on-surface">You</span>
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-accent-on-surface">{t('chat-message-you')}</span>
                           </span>
                         ) : (
                           <UsernameWithCosmetics username={r.userName} userIdProp={r.userId} displayName={r.displayName} userOverrides={userOverrides} paintShadowMode={paintShadowMode} onUsernameClick={onUsernameClick} rank={badgeRank} />
@@ -3579,7 +3894,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                       onClick={() => setGiftRecipientsExpanded(true)}
                       className="ml-1 text-accent-on-surface hover:underline cursor-pointer"
                     >
-                      +{hiddenCount} more
+                      {t('chat-message-gifted-more', { count: hiddenCount })}
                     </button>
                   )}
                   {!expandGiftSubRecipients && giftRecipientsExpanded && giftRecipients.length > DEFAULT_GIFT_RECIPIENT_CAP && (
@@ -3588,7 +3903,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                       onClick={() => setGiftRecipientsExpanded(false)}
                       className="ml-1.5 text-textMuted hover:text-textPrimary hover:underline cursor-pointer"
                     >
-                      Show less
+                      {t('chat-message-show-less')}
                     </button>
                   )}
                 </div>
@@ -3668,24 +3983,31 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               ) : (
                 <>
                   {renderBadges()}
-                  <Tooltip content="Click to view profile" side="top">
-                    <span
-                      className="font-bold cursor-pointer hover:underline"
-                      style={usernameStyle}
-                      onClick={(e) => {
-                        if (clickUserId && onUsernameClick) {
-                          onUsernameClick(clickUserId, parsed.username, displayName, parsed.color, parsed.badges, e, clickProvider);
-                        }
-                      }}
-                    >
-                      <bdi>{effectiveDisplayName || displayName}</bdi>
-                    </span>
-                  </Tooltip>
-                  <span className="text-highlight-red font-bold">
-                    {Number.isFinite(raidViewers)
-                      ? ` is raiding with ${raidViewers.toLocaleString()} ${raidViewers === 1 ? 'viewer' : 'viewers'}!`
-                      : ' is raiding!'}
-                  </span>
+                  <Rich
+                    id={Number.isFinite(raidViewers) ? 'chat-message-raiding-with' : 'chat-message-raiding'}
+                    args={{
+                      count: Number.isFinite(raidViewers) ? raidViewers : 0,
+                      shown: Number.isFinite(raidViewers) ? fmt.number(raidViewers) : '',
+                    }}
+                    tags={{
+                      name: () => (
+                        <Tooltip content={t('chat-message-click-profile')} side="top">
+                          <span
+                            className="font-bold cursor-pointer hover:underline"
+                            style={usernameStyle}
+                            onClick={(e) => {
+                              if (clickUserId && onUsernameClick) {
+                                onUsernameClick(clickUserId, parsed.username, displayName, parsed.color, parsed.badges, e, clickProvider);
+                              }
+                            }}
+                          >
+                            <bdi>{effectiveDisplayName || displayName}</bdi>
+                          </span>
+                        </Tooltip>
+                      ),
+                      raid: (content) => <span className="text-highlight-red font-bold">{content}</span>,
+                    }}
+                  />
                 </>
               )}
             </p>
@@ -3748,6 +4070,10 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     paddingTop: `${rowPad.padY}px`,
     paddingBottom: `${rowPad.padY}px`,
   };
+  // The thread rail sits in the row's left gutter and hooks into the name.
+  const railLeft = Math.max(2, rowPad.padX - 8) - rowPad.padX;
+  const railWidth = Math.max(3, -railLeft - 3);
+  const threadLineMid = Math.round(((chatDesign?.font_size ?? 14) * 1.625) / 2);
 
   // Giant emote pluck for the main render path (the cheer branch above
   // computes its own).
@@ -3759,6 +4085,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   const canTranslate =
     !IS_MOBILE &&
     !pinned &&
+    Boolean(onMessageCopy || onUsernameRightClick) &&
     showTranslateButton &&
     hasTranslatableText &&
     !!translationKey;
@@ -3768,9 +4095,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     translation.requestedTarget === translationTargetLang;
   const translateActionLabel = isTranslatedForTarget
     ? translation.showOriginal
-      ? 'Show translation'
-      : 'Show original'
-    : 'Translate message';
+      ? t('chat-dock-show-translation')
+      : t('chat-dock-show-original')
+    : t('chat-dock-translate');
   const askForTranslation = () => {
     if (!translationKey) return;
     const line = {
@@ -4018,6 +4345,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         ...(cologne?.frame
           ? { paddingLeft: 18, paddingRight: 18, paddingTop: 7, paddingBottom: 7, minHeight: 36 }
           : {}),
+        ...(lightsParent && quotedInk ? ({ '--sn-lit': quotedInk } as React.CSSProperties) : {}),
       }}
       onContextMenu={handleRowContextMenu}
       onPointerEnter={
@@ -4030,14 +4358,29 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       // The hover dock and the slider mount on a real move over the row or a
       // touch on it. A row that slides under a still pointer gets a
       // pointerenter with neither, and mounted them for good on every row
-      // that passed under a resting mouse.
-      onPointerMove={hoverArmed ? undefined : () => setHoverArmed(true)}
+      // that passed under a resting mouse. A reply lights the message it
+      // answers on that same real move, never on a row sliding by.
+      onPointerMove={
+        hoverArmed && !lightsParent
+          ? undefined
+          : (e) => {
+              if (!hoverArmed) setHoverArmed(true);
+              if (lightsParent && !parentLitRef.current && e.pointerType !== 'touch' && replyInfo) {
+                parentLitRef.current = true;
+                lightAnsweredRow(e.currentTarget, replyInfo.parentMsgId, quotedInk);
+              }
+            }
+      }
       onPointerDown={hoverArmed ? undefined : () => setHoverArmed(true)}
       onPointerLeave={
-        animateEmotes === 'hover' || timeoutLengthsOpen
+        animateEmotes === 'hover' || timeoutLengthsOpen || lightsParent
           ? () => {
               setRowHovering(false);
               setTimeoutLengthsOpen(false);
+              if (parentLitRef.current) {
+                parentLitRef.current = false;
+                clearAnsweredRow();
+              }
             }
           : undefined
       }
@@ -4091,40 +4434,54 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               ) : (
                 <ChannelPointsIcon size={12} />
               )}
-              {Number(redeemedCost).toLocaleString()}
+              {fmt.number(Number(redeemedCost))}
             </span>
           )}
         </RedemptionLabel>
       )}
-      {parsed.replyInfo && replyStyle === 'full' && (
-        <Tooltip content="Click to view parent message" side="top">
+      {parsed.replyInfo && replyStyle === 'full' && !threadJoined && (
+          <Tooltip
+            side="top"
+            slot="card"
+            requirePointerMove
+            suppressPointerFocus
+            describe
+            content={replyHoverContent}
+          >
           <div
-            className="mb-1 pl-2 border-l-2 border-textSecondary/40 cursor-pointer hover:border-textSecondary/60 transition-colors"
+            role="button"
+            tabIndex={0}
+            aria-label={t('chat-reply-open', { name: quotedName })}
+            className={`sn-reply-quote relative cursor-pointer${replyArrives ? ' sn-arrive' : ''}`}
             // This line owns its own tap: `data-no-drag` marks it as a control the
             // phone's row gestures leave alone (the repo's convention, see the
             // mod-drag handles below and StyledChatName); inert on desktop.
             data-no-drag="true"
-            onClick={() =>
-              onReplyClick?.(parsed.replyInfo!.parentMsgId, {
-                threadParentMsgId: parsed.tags.get('reply-thread-parent-msg-id') || undefined,
-                parentDisplayName:
-                  parsed.replyInfo!.parentShownName || parsed.replyInfo!.parentDisplayName,
-                parentUserLogin: parsed.replyInfo!.parentUserLogin || undefined,
-                parentMsgBody: parsed.replyInfo!.parentMsgBody,
-                parentUserId: parsed.replyInfo!.parentUserId || undefined,
-                clickedMsgId: parsed.tags.get('id') || undefined,
-              })
-            }
+            onClick={openRepliedMessage}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                openRepliedMessage();
+              }
+            }}
+            style={{
+              paddingLeft: 27,
+              // Scaled with the chat font (~85% of it) instead of a fixed size.
+              fontSize: `${Math.round((chatDesign?.font_size ?? 14) * 0.85)}px`,
+              lineHeight: 1.45,
+              marginBottom: 1,
+            }}
           >
-            <div
-              className="flex items-center gap-1.5 text-textSecondary"
-              // Scale the reply preview with the chat font (~85% of it, matching the
-              // old text-xs at the default 14px) instead of a fixed size.
-              style={{ fontSize: `${Math.round((chatDesign?.font_size ?? 14) * 0.85)}px` }}
-            >
-              <ArrowBendUpLeft size="1.1em" weight="bold" aria-hidden className="flex-shrink-0" />
-              <span className="font-semibold"><bdi>{getDisplayedName(overrideKey(parsed.replyInfo.parentUserId, parsed.provider ?? 'twitch'), parsed.replyInfo.parentShownName || parsed.replyInfo.parentDisplayName, userOverrides)}</bdi></span>
-              <span className="truncate flex-1">
+            <span aria-hidden className="sn-elbow" />
+            <div className="sn-reply-quote-text flex min-w-0 items-baseline gap-[5px] overflow-hidden whitespace-nowrap">
+              <span
+                className={`shrink-0 font-semibold${isReplyToMe ? ' sn-you' : ''}`}
+                style={{ color: quotedInk ?? 'var(--color-text-secondary)' }}
+              >
+                <bdi>{quotedName}</bdi>
+              </span>
+              <span className={`sn-reply-body min-w-0 text-textSecondary transition-colors${thread?.parentGone && isModerator ? ' line-through decoration-textMuted/70' : ''}`}>
+                {thread?.parentGone && !isModerator ? parentGoneNote : (
                 <bdi>{replyPreviewSegments
                   ? groupSegments(replyPreviewSegments).map((item, i) => {
                       if (Array.isArray(item)) {
@@ -4181,7 +4538,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                                       role="button"
                                       tabIndex={0}
                                       data-unlisted-blurred="true"
-                                      aria-label={`Reveal unlisted 7TV emote ${seg.content}`}
+                                      aria-label={t('chat-message-reveal-unlisted', { name: seg.content })}
                                       className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15 cursor-pointer"
                                       style={{ gridArea: '1/1' }}
                                       onClick={(e) => {
@@ -4241,7 +4598,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                               role="button"
                               tabIndex={0}
                               data-unlisted-blurred="true"
-                              aria-label={`Reveal unlisted 7TV emote ${item.content}`}
+                              aria-label={t('chat-message-reveal-unlisted', { name: item.content })}
                               className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15 cursor-pointer align-middle mx-px"
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -4277,13 +4634,28 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                       return item.content;
                     })
                   : parsed.replyInfo.parentMsgBody}</bdi>
+                )}
               </span>
             </div>
           </div>
-        </Tooltip>
+          </Tooltip>
       )}
 
-      <div>
+      <div className={threadJoined || threadDown ? 'relative' : undefined}>
+        {threadDown && (
+          <span
+            aria-hidden
+            className="sn-thread-rail sn-thread-down"
+            style={{ left: railLeft, width: railWidth, top: threadLineMid, bottom: -rowPad.padY }}
+          />
+        )}
+        {threadJoined && (
+          <span
+            aria-hidden
+            className={`sn-thread-rail sn-thread-up${replyArrives ? ' sn-arrive' : ''}`}
+            style={{ left: railLeft, width: railWidth, top: -rowPad.padY, height: rowPad.padY + threadLineMid + 1 }}
+          />
+        )}
         {/* Badges and Message content - inline flow so wrapped text starts at left edge.
             When the atmosphere asks for frost (chatFrost) this is one frosted
             block hugging the timestamp + badges + name + message, so the
@@ -4454,7 +4826,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                   nameStyle={nameStyle}
                   separator={isRewardEventRow ? 'none' : nameSeparator}
                   accentColor={prefixAccentColor}
-                  interactive
+                  interactive={Boolean(onUsernameClick)}
                   onClick={(e) => {
                     const userId = clickUserId;
                     const displayName = parsed.displayName || parsed.tags.get('display-name') || parsed.username;
@@ -4506,7 +4878,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                 <span style={{ fontWeight: chatBodyWeight(chatDesign?.font_weight) }} className="text-textPrimary break-words">
                   {/* data-mod-body: the text the slider's Preview style strikes through. */}
                   <span data-mod-body className={translatingClass} style={moderationContext ? deletedBodyStyle(deletedStyle) : undefined}>
-                    {' '}{isRewardEventRow && <span className="text-textSecondary">redeemed </span>}{replyMentionNode}{giantPluck ? giantPluck.inline : renderContent(displaySegments)}
+                    {' '}{isRewardEventRow && <span className="text-textSecondary">{t('chat-message-redeemed')}{' '}</span>}{replyMentionNode}{giantPluck ? giantPluck.inline : renderContent(displaySegments)}
                   </span>
                   {redemptionCost && (
                     <span className="inline-flex items-center gap-0.5 ml-1 align-middle text-highlight-cyan/90 font-medium">
@@ -4520,7 +4892,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                       ) : (
                         <ChannelPointsIcon size={14} className="text-highlight-cyan/90" />
                       )}
-                      {Number(redemptionCost).toLocaleString()}
+                      {fmt.number(Number(redemptionCost))}
                     </span>
                   )}
                   {moderationContext && <ModerationTag context={moderationContext} style={deletedStyle} />}
@@ -4587,7 +4959,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         <div
           data-no-drag="true"
           data-row-dock="true"
-          className="absolute top-px right-2 z-[50] max-w-[calc(100%-16px)] opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5 p-0.5 rounded-lg backdrop-blur-md border border-white/10 shadow-[0_4px_12px_rgba(0,0,0,0.4)]"
+          className="absolute top-px right-2 z-[50] max-w-[calc(100%-16px)] opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-opacity flex items-center gap-0.5 p-0.5 rounded-lg backdrop-blur-md border border-white/10 shadow-[0_4px_12px_rgba(0,0,0,0.4)]"
           // It sits over the message's end, so the text under it must not
           // show through; fully opaque at 0% glassiness.
           style={{ backgroundColor: 'color-mix(in srgb, var(--color-background-tertiary) calc(95% + (1 - var(--glass-strength, 1)) * 5%), transparent)' }}
@@ -4615,7 +4987,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           )}
           {dockOffered && hasVisibleNonModDockButtons && <div className="mx-0.5 h-4 w-px bg-textPrimary/15" />}
           {showNonModDockButtons && showInlinePin && broadcasterId && thisMessageId && parsed.provider === 'twitch' && (
-            <Tooltip content={isThisPinned ? 'Unpin message' : 'Pin message'} side="top" requirePointerMove>
+            <Tooltip content={t(isThisPinned ? 'chat-dock-unpin' : 'chat-dock-pin')} side="top" requirePointerMove>
               <button
                 onClick={async (e) => {
                   e.preventDefault();
@@ -4624,15 +4996,15 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                     const invoke = await loadInvoke();
                     if (isThisPinned) {
                       await invoke('unpin_chat_message', { broadcasterId, messageId: thisMessageId });
-                      useAppStore.getState().addToast('Unpinned message', 'success');
+                      useAppStore.getState().addToast(t('chat-dock-unpinned'), 'success');
                     } else {
                       await invoke('pin_chat_message', { broadcasterId, messageId: thisMessageId, durationSeconds: null });
-                      useAppStore.getState().addToast('Pinned message', 'success');
+                      useAppStore.getState().addToast(t('chat-dock-pinned'), 'success');
                     }
                     usePinStore.getState().requestRefresh();
                   }, (err) => {
                     Logger.error('[ChatMessage] Pin/unpin failed:', err);
-                    useAppStore.getState().addToast(isThisPinned ? "Couldn't unpin that message" : "Couldn't pin that message", 'error');
+                    useAppStore.getState().addToast(t(isThisPinned ? 'chat-dock-unpin-failed' : 'chat-dock-pin-failed'), 'error');
                   });
                 }}
                 className={`p-1 rounded-md transition-colors ${isThisPinned ? 'text-accent hover:text-error hover:bg-error/15' : 'text-textSecondary hover:text-accent hover:bg-accent/15'}`}
@@ -4665,9 +5037,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
             </Tooltip>
           )}
           {showNonModDockButtons && onMessageCopy && (
-            <Tooltip content="Copy to chatbox (keeps clipboard)" side="top" requirePointerMove>
+            <Tooltip content={t('chat-dock-copy-to-box-tip')} side="top" requirePointerMove>
               <button
-                aria-label="Copy to chatbox"
+                aria-label={t('chat-dock-copy-to-box')}
                 onClick={(e) => { e.preventDefault(); onMessageCopy(parsed.content); }}
                 className="p-1 rounded-md text-textSecondary hover:text-textPrimary hover:bg-surface-hover transition-colors"
               >
@@ -4676,14 +5048,14 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
             </Tooltip>
           )}
           {showNonModDockButtons && onMessageCopy && (
-            <Tooltip content="Copy to clipboard" side="top" requirePointerMove>
+            <Tooltip content={t('chat-dock-copy')} side="top" requirePointerMove>
               <button
-                aria-label="Copy to clipboard"
+                aria-label={t('chat-dock-copy')}
                 onClick={(e) => {
                   e.preventDefault();
                   void navigator.clipboard?.writeText(parsed.content).then(
-                    () => useAppStore.getState().addToast('Copied message to clipboard', 'info'),
-                    () => useAppStore.getState().addToast('Could not access clipboard', 'error'),
+                    () => useAppStore.getState().addToast(t('chat-dock-copied'), 'info'),
+                    () => useAppStore.getState().addToast(t('chat-dock-copy-failed'), 'error'),
                   );
                 }}
                 className="p-1 rounded-md text-textSecondary hover:text-textPrimary hover:bg-surface-hover transition-colors"
@@ -4695,10 +5067,25 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           {/* The same reply a right click anywhere on the message starts, for
               those who would rather click. Its tooltip is where the shortcut is
               taught, in place of a tooltip over every name (SN-264). */}
-          {showNonModDockButtons && canReply && (
-            <Tooltip content={REPLY_TIP} side="top" requirePointerMove>
+          {showNonModDockButtons && replyInfo && (threadJoined || replyStyle !== 'full') && (
+            <Tooltip content={t('chat-reply-view-conversation')} side="top" requirePointerMove>
               <button
-                aria-label="Reply"
+                type="button"
+                aria-label={t('chat-reply-view-conversation')}
+                onClick={(e) => {
+                  e.preventDefault();
+                  openRepliedMessage();
+                }}
+                className="p-1 rounded-md text-textSecondary hover:text-textPrimary hover:bg-surface-hover transition-colors"
+              >
+                <ChatsCircle size={14} weight="bold" />
+              </button>
+            </Tooltip>
+          )}
+          {showNonModDockButtons && canReply && (
+            <Tooltip content={<ReplyTip />} side="top" requirePointerMove>
+              <button
+                aria-label={t('chat-dock-reply')}
                 onClick={(e) => {
                   e.preventDefault();
                   const messageId = parsed.tags.get('id');

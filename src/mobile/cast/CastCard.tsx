@@ -8,26 +8,32 @@ import type { TwitchStream } from '../../types';
 import { CastSheet } from './CastSheet';
 import { castControl, isCastable, type CastState } from './castState';
 import { setTvScreenEnabled, tvControl, type TvScreenState } from './tvScreenState';
+import { useT, type TranslateFn } from '../../i18n';
 
-function statusLine(cast: CastState): string {
+function statusLine(cast: CastState, t: TranslateFn): string {
   if (cast.error) return cast.error;
-  if (!cast.target) return 'Pick a stream to play it on the TV.';
+  if (!cast.target) return t('m-cast-card-pick');
   switch (cast.player) {
     case 'loading':
-      return 'Starting the stream…';
+      return t('m-cast-card-starting');
     case 'buffering':
-      return 'Buffering…';
+      return t('m-cast-card-buffering');
     case 'paused':
-      return 'Paused';
+      return t('m-cast-card-paused');
     case 'playing':
       return cast.target.title ? `${cast.target.name}: ${cast.target.title}` : cast.target.name;
     default:
-      return 'Waiting for the TV…';
+      return t('m-cast-card-waiting');
   }
 }
 
 export const CastCard: React.FC<{ cast: CastState; compact?: boolean }> = ({ cast, compact = false }) => {
-  const device = cast.device ?? (cast.audioOnly ? 'the speaker' : 'the TV');
+  const t = useT();
+  const castingTo = cast.device
+    ? t('m-cast-card-casting-to', { device: cast.device })
+    : cast.audioOnly
+      ? t('m-cast-card-casting-to-speaker')
+      : t('m-cast-card-casting-to-tv');
   const canToggle = cast.player === 'playing' || cast.player === 'paused';
   const paused = cast.player === 'paused';
   const Icon = cast.audioOnly ? SpeakerSimpleHigh : Television;
@@ -50,10 +56,10 @@ export const CastCard: React.FC<{ cast: CastState; compact?: boolean }> = ({ cas
       </span>
       <div className="min-w-0 max-w-full">
         <div className="text-[15px] font-semibold text-white truncate">
-          Casting to {device}
+          {castingTo}
         </div>
         <div className={`text-[12.5px] leading-snug truncate ${cast.error ? 'text-error' : 'text-white/70'}`}>
-          {statusLine(cast)}
+          {statusLine(cast, t)}
         </div>
       </div>
       <div className="flex items-center gap-2">
@@ -61,7 +67,7 @@ export const CastCard: React.FC<{ cast: CastState; compact?: boolean }> = ({ cas
           <button
             onClick={() => void send(paused ? 'play' : 'pause')}
             className="chrome-glaze chrome-glaze--control chrome-glaze--frosted w-11 h-11 flex items-center justify-center text-white"
-            aria-label={paused ? 'Play on the TV' : 'Pause on the TV'}
+            aria-label={paused ? t('m-cast-card-play-tv') : t('m-cast-card-pause-tv')}
           >
             {paused ? <Play size={20} weight="fill" /> : <Pause size={20} weight="fill" />}
           </button>
@@ -71,7 +77,7 @@ export const CastCard: React.FC<{ cast: CastState; compact?: boolean }> = ({ cas
           className="chrome-glaze chrome-glaze--control chrome-glaze--frosted h-11 px-4 flex items-center gap-2 text-sm font-semibold text-white"
         >
           <Stop size={16} weight="fill" />
-          Stop casting
+          {t('m-cast-card-stop')}
         </button>
       </div>
     </div>
@@ -86,21 +92,24 @@ export const CastCard: React.FC<{ cast: CastState; compact?: boolean }> = ({ cas
 export const CastEndedCard: React.FC<{ onWatchHere: () => void; compact?: boolean }> = ({
   onWatchHere,
   compact = false,
-}) => (
-  <div className="w-full h-full bg-black flex flex-col items-center justify-center gap-3 px-6 text-center">
-    {!compact && <div className="text-[13.5px] text-white/75">Casting ended</div>}
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        onWatchHere();
-      }}
-      className="chrome-glaze chrome-glaze--control chrome-glaze--frosted h-11 px-5 flex items-center gap-2 text-sm font-semibold text-white"
-    >
-      <Play size={16} weight="fill" />
-      Watch on this phone
-    </button>
-  </div>
-);
+}) => {
+  const t = useT();
+  return (
+    <div className="w-full h-full bg-black flex flex-col items-center justify-center gap-3 px-6 text-center">
+      {!compact && <div className="text-[13.5px] text-white/75">{t('m-cast-card-ended')}</div>}
+      <button
+        onClick={(e) => {
+          e.stopPropagation();
+          onWatchHere();
+        }}
+        className="chrome-glaze chrome-glaze--control chrome-glaze--frosted h-11 px-5 flex items-center gap-2 text-sm font-semibold text-white"
+      >
+        <Play size={16} weight="fill" />
+        {t('m-cast-card-watch-here')}
+      </button>
+    </div>
+  );
+};
 
 /**
  * TV screen mode: the stream is playing full-frame on the mirrored TV, so the
@@ -112,22 +121,27 @@ export const TvCard: React.FC<{ tv: TvScreenState; compact?: boolean; stream?: T
   compact = false,
   stream = null,
 }) => {
+  const t = useT();
   const second = !!tv.display?.companion;
   // This card stands where the player and its multi-view button were, so on a
   // dual-screen handheld it has to offer the way to that menu itself.
   const [sheetOpen, setSheetOpen] = useState(false);
-  const name = second ? 'your other screen' : tv.display?.name || 'the TV';
+  const playingOn = second
+    ? 'Playing on your other screen'
+    : tv.display?.name
+      ? t('m-cast-card-playing-on', { name: tv.display.name })
+      : t('m-cast-card-playing-on-tv');
   const paused = tv.player === 'paused';
   const canToggle = tv.player === 'playing' || tv.player === 'paused';
   const status = tv.error
     ? tv.error
     : tv.player === 'loading' || tv.player === 'buffering'
-      ? 'Starting the stream…'
+      ? t('m-cast-card-starting')
       : paused
-        ? 'Paused'
+        ? t('m-cast-card-paused')
         : second
           ? 'Filling the other screen. This screen keeps chat'
-          : 'Filling the TV while you mirror';
+          : t('m-cast-card-filling');
 
   if (compact) {
     return (
@@ -143,7 +157,7 @@ export const TvCard: React.FC<{ tv: TvScreenState; compact?: boolean; stream?: T
         <Screencast size={24} weight="fill" />
       </span>
       <div className="min-w-0 max-w-full">
-        <div className="text-[15px] font-semibold text-white truncate">Playing on {name}</div>
+        <div className="text-[15px] font-semibold text-white truncate">{playingOn}</div>
         <div className={`text-[12.5px] leading-snug truncate ${tv.error ? 'text-error' : 'text-white/70'}`}>
           {status}
         </div>
@@ -153,7 +167,7 @@ export const TvCard: React.FC<{ tv: TvScreenState; compact?: boolean; stream?: T
           <button
             onClick={() => void tvControl(paused ? 'play' : 'pause').catch((e) => Logger.warn('[TvScreen] control:', e))}
             className="chrome-glaze chrome-glaze--control chrome-glaze--frosted w-11 h-11 flex items-center justify-center text-white"
-            aria-label={paused ? 'Play on the TV' : 'Pause on the TV'}
+            aria-label={paused ? t('m-cast-card-play-tv') : t('m-cast-card-pause-tv')}
           >
             {paused ? <Play size={20} weight="fill" /> : <Pause size={20} weight="fill" />}
           </button>
@@ -163,7 +177,7 @@ export const TvCard: React.FC<{ tv: TvScreenState; compact?: boolean; stream?: T
           className="chrome-glaze chrome-glaze--control chrome-glaze--frosted h-11 px-4 flex items-center gap-2 text-sm font-semibold text-white"
         >
           <DeviceMobile size={16} weight="fill" />
-          {second ? 'Show it here' : 'Show my phone'}
+          {second ? 'Show it here' : t('m-cast-card-show-phone')}
         </button>
         {second && (
           <button

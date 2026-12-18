@@ -196,7 +196,7 @@ describe('the entry lines (source pins)', () => {
 
   it('every start that hands over to another keeps the automatic flag', () => {
     expect(text).toContain('return keepAutomatic(automatic, () => startProviderStream(');
-    expect(text).toContain('await keepAutomatic(automatic, () => get().startOfflineChat(');
+    expect(text).toMatch(/await keepAutomatic\(automatic,\s*\(\) =>\s*get\(\)\.startOfflineChat\(/);
     expect(text).toContain('await keepAutomatic(automatic, () => get().startStream(login, opened.live));');
     expect(text).toContain('await keepAutomatic(automatic, () => get().playOfflineRoomVod());');
   });

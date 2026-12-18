@@ -33,6 +33,10 @@ describe('where unban requests live on desktop', () => {
   const widget = readFileSync(resolve(__dirname, '..', 'ChatWidget.tsx'), 'utf8');
   const menu = readFileSync(resolve(__dirname, 'ChannelToolsMenu.tsx'), 'utf8');
   const moderation = readFileSync(resolve(__dirname, 'ModerationGroup.tsx'), 'utf8');
+  const catalog = readFileSync(
+    resolve(__dirname, '..', '..', '..', 'src-tauri', 'crates', 'sn-i18n', 'locales', 'en-US.ftl'),
+    'utf8',
+  ).replace(/\r\n/g, '\n');
 
   it('nothing above the message box', () => {
     expect(widget).not.toContain('UnbanRequests');
@@ -43,12 +47,14 @@ describe('where unban requests live on desktop', () => {
     expect(menu).toContain('unbanCount={unbanRows.length}');
     expect(menu).toContain('onOpen={setPage}');
     expect(menu).toContain('<UnbanRequestsPage');
-    expect(moderation).toMatch(/unbanCount > 0 && \([\s\S]{0,200}label="Unban requests"[\s\S]{0,200}onOpen\('unban'\)/);
+    expect(moderation).toMatch(/unbanCount > 0 && \([\s\S]{0,200}label=\{t\('moderation-group-unban-requests'\)\}[\s\S]{0,200}onOpen\('unban'\)/);
+    expect(catalog).toMatch(/^moderation-group-unban-requests = Unban requests$/m);
   });
 
   it('the phone composer menu counts them on its Moderation row', () => {
     const phone = readFileSync(resolve(__dirname, '..', '..', 'mobile', 'chat', 'ComposerMenuSheet.tsx'), 'utf8');
     expect(phone).toMatch(/useUnbanRequests\([\s\S]{0,120}open && !!onModeration/);
-    expect(phone).toMatch(/value=\{unbanRows\.length > 0 [\s\S]{0,160}Moderation/);
+    expect(phone).toMatch(/value=\{unbanRows\.length > 0 [\s\S]{0,160}t\('m-composer-menu-sheet-moderation'\)/);
+    expect(catalog).toMatch(/^m-composer-menu-sheet-moderation = Moderation$/m);
   });
 });

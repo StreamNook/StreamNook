@@ -13,7 +13,7 @@ import { useGroupRowFrame } from '../ui/groupSurface';
 import EmoteProviderLogo, { type EmoteProviderId } from '../../components/chat/EmoteProviderLogo';
 import { MOBILE_SETTINGS_I18N_KEY, SETTINGS_ROWS } from './SettingsScreen';
 import { settingIcon } from './settingsIcons';
-import { catalogRowKey, knownRows, openCatalogRow, rowPlace, type CatalogRow } from './settingsCatalog';
+import { catalogRowKey, knownRows, openCatalogRow, pageViewOf, rowPlace, type CatalogRow } from './settingsCatalog';
 import { Logger } from '../../utils/logger';
 import { useT } from '../../i18n';
 
@@ -242,7 +242,12 @@ export const SettingsDirectory: React.FC = () => {
 };
 
 const SearchHit: React.FC<{ row: CatalogRow; onOpen: (row: CatalogRow) => void }> = ({ row, onOpen }) => {
+  const t = useT();
   const frame = useGroupRowFrame();
+  const pageView = pageViewOf(row.page);
+  const pageKey = pageView ? MOBILE_SETTINGS_I18N_KEY[pageView] : undefined;
+  const pageLabel = pageView ? (pageKey ? t.or(`settings-page-${pageKey}`, pageView) : pageView) : row.page;
+  const detailText = row.detail_text ?? row.detail;
   return (
     <button
       type="button"
@@ -258,10 +263,10 @@ const SearchHit: React.FC<{ row: CatalogRow; onOpen: (row: CatalogRow) => void }
       <span className="flex-1 min-w-0">
         <span className="block truncate text-[15px] leading-6 text-textPrimary">
           <CatalogLogo logo={row.logo} />
-          {row.title}
+          {row.title_text ?? row.title}
         </span>
-        <FittedLine text={rowPlace(row)} className="text-[13px] leading-[18px] font-medium text-textMuted" />
-        {row.detail && <FittedLine text={row.detail} className="text-[13px] leading-[18px] text-textMuted" />}
+        <FittedLine text={rowPlace(row, pageLabel)} className="text-[13px] leading-[18px] font-medium text-textMuted" />
+        {detailText && <FittedLine text={detailText} className="text-[13px] leading-[18px] text-textMuted" />}
       </span>
       <span className="flex h-6 shrink-0 items-center">
         <ChevronRight size={16} className="text-textMuted" />

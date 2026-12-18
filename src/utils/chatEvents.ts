@@ -23,6 +23,7 @@ const CATEGORY_OF: Record<string, EventCategory> = {
   viewermilestone: 'milestone', watchstreak: 'milestone', bitsbadgetier: 'milestone',
   charitydonation: 'cheer', cheer: 'cheer', bits: 'cheer', superchat: 'cheer', superticker: 'cheer', supersticker: 'cheer',
   tiktok_follow: 'follow', tiktok_share: 'follow', follow: 'follow', kick_follow: 'follow',
+  emotelevelingchestshare: 'legendary',
 };
 
 export function categoryOf(msgType: string | undefined | null): EventCategory | null {
@@ -84,6 +85,27 @@ const count = (v: string | undefined): number | undefined => {
 };
 const text = (v: string | undefined): string | undefined => (v && v.trim() ? v.trim() : undefined);
 
+const TIER_WORD_RANK: Record<string, number> = { uncommon: 2, rare: 3, epic: 4, divine: 5 };
+
+const chestTierRank = (raw: string | undefined): number => {
+  const v = (raw ?? '').trim().toLowerCase();
+  if (/^[2-5]$/.test(v)) return Number(v);
+  const chest = /^chest_tier_([2-5])$/.exec(v);
+  if (chest) return Number(chest[1]);
+  return TIER_WORD_RANK[v] ?? 0;
+};
+
+/** The emote tokens an Emote Chest share notice names, rarest first like the card, space-joined. */
+const chestEmotes = (tags: Map<string, string>): string | undefined => {
+  const pulls: { token: string; rank: number }[] = [];
+  for (let n = 0; n < 10 && tags.get(`msg-param-emote-id-${n}`); n++) {
+    const token = text(tags.get(`msg-param-emote-token-${n}`));
+    if (token) pulls.push({ token, rank: chestTierRank(tags.get(`msg-param-emote-rarity-${n}`)) });
+  }
+  pulls.sort((a, b) => b.rank - a.rank);
+  return pulls.length > 0 ? pulls.map((p) => p.token).join(' ') : undefined;
+};
+
 /**
  * The values a wording template can use, read off a notice's IRC tags. Mirrors
  * the overlay's context so a template written for one works in the other.
@@ -120,6 +142,7 @@ export function chatEventTemplateContext(
     amount: undefined,
     viewers: count(tags.get('msg-param-viewerCount')),
     points: count(tags.get('msg-param-copoReward')),
+    emotes: category === 'legendary' ? chestEmotes(tags) : undefined,
     channel: extra.channel,
     platform,
     time: extra.time,

@@ -29,10 +29,11 @@ use crate::services::emote_service::{
     seventv_circuit_open, Emote, EmoteProvider, EmoteService, EmoteSet,
 };
 use crate::services::asset_cache_queue::{announce_entries, AssetKind};
+use crate::services::i18n::t;
 use crate::services::twitch_service::TwitchService;
 use crate::services::universal_cache_service::{
-    cached_file_paths, download_file_to_disk, save_cached_items_batch, CacheType,
-    UniversalCacheEntry,
+    cached_file_paths, download_file_to_disk, flush_manifest_now, save_cached_items_batch,
+    CacheType, UniversalCacheEntry,
 };
 
 /// How many channels' emote lists to fetch at once during planning. Each fetch
@@ -40,9 +41,13 @@ use crate::services::universal_cache_service::{
 /// drew 429s from Twitch's user-emotes endpoint. The scan runs while the viewer
 /// is away, so finishing sooner buys nothing.
 const SCAN_CONCURRENCY: usize = 4;
-/// How many emote image downloads to keep in flight. AFK, so aggressive, but
-/// capped to stay a decent citizen to the provider CDNs.
-const DOWNLOAD_CONCURRENCY: usize = 16;
+/// How many emote image downloads to keep in flight. Lower on mobile so Android
+/// cellular/OEM stacks do not time out sockets in bursts (SN-854).
+const DOWNLOAD_CONCURRENCY: usize = if cfg!(target_os = "android") || cfg!(target_os = "ios") {
+    6
+} else {
+    16
+};
 /// Flush the manifest to memory once this many file entries have accumulated.
 const MANIFEST_FLUSH_EVERY: usize = 150;
 /// Emit a progress event at most every this many completed downloads.
@@ -276,7 +281,7 @@ pub(crate) fn emote_cache_key(provider: &EmoteProvider, id: &str, tier: &str) ->
     match provider {
         EmoteProvider::SevenTV => format!("{}@{}", id, tier),
         EmoteProvider::Twitch => format!("twitch-{}", id),
-        EmoteProvider::BTTV => format!("bttv-{}", id),
+        EmoteProvider::BTTV => format!("bttv-{}@2x", id),
         EmoteProvider::FFZ => format!("ffz-{}", id),
         EmoteProvider::Kick => format!("kick-{}", id),
     }
@@ -317,9 +322,7 @@ async fn run_plan(
         {
             let mut p = progress.write().await;
             p.seventv_unavailable = true;
-            p.warning = Some(
-                "7TV's API is unavailable right now, so 7TV emotes can't be scanned. This count will be incomplete — re-scan when 7TV recovers.".to_string(),
-            );
+            p.warning = Some(t("rs-emote-prefetch-7tv-unavailable"));
         }
         emit_progress(&progress, &app_handle).await;
     }
@@ -362,7 +365,8 @@ async fn run_plan(
     let mut previews: HashMap<String, Discovered> = HashMap::new();
 
     let mut iter = channels.into_iter();
-    let mut join_set: JoinSet<(String, String, anyhow::Result<EmoteSet>)> = JoinSet::new();
+    let mut join_set: JoinSet<(String, String, anyhow::Result<(EmoteSet, bool)>)> = JoinSet::new();
+    let mut any_seventv_channel_failed = false;
 
     // Prime the scan pool.
     for _ in 0..SCAN_CONCURRENCY {
@@ -376,14 +380,15 @@ async fn run_plan(
     while let Some(joined) = join_set.join_next().await {
         if let Ok((login, id, result)) = joined {
             match result {
-                Ok(set) => {
-                    // Persist this channel's dictionary disk-first so chat can
-                    // recognize its emotes with no live fetch on join. Skip when
-                    // 7TV's circuit is open (the set is likely globals-only and
-                    // would be a deficient canonical copy); save()'s don't-shrink
-                    // guard is the backstop for everything else.
-                    if !seventv_circuit_open() {
+                Ok((set, seven_tv_ok)) => {
+                    // Persist this channel's dictionary disk-first only when
+                    // 7TV actually answered cleanly; a failed 7TV channel fetch
+                    // produces a globals-only set that would otherwise stick as
+                    // the first-written disk copy (SN-576).
+                    if seven_tv_ok && !seventv_circuit_open() {
                         crate::services::emote_set_cache::save(&id, &set);
+                    } else if !seven_tv_ok {
+                        any_seventv_channel_failed = true;
                     }
                     for emote in set_emotes(&set) {
                         let (key, url) = emote_cache_target(emote, &tier);
@@ -464,9 +469,9 @@ async fn run_plan(
     let to_download_count = to_download.len();
     *plan.write().await = to_download;
 
-    // 7TV counts as failed if the up-front probe failed OR the circuit opened
-    // mid-scan (i.e. it died partway through). Either way the count is incomplete.
-    let seventv_failed = !seventv_ok_at_start || seventv_circuit_open();
+    // 7TV counts as failed if the up-front probe failed, the circuit opened
+    // mid-scan, or any individual channel failed its 7TV fetch.
+    let seventv_failed = !seventv_ok_at_start || seventv_circuit_open() || any_seventv_channel_failed;
     {
         let mut p = progress.write().await;
         p.phase = "planned".to_string();
@@ -477,9 +482,7 @@ async fn run_plan(
         p.estimated_bytes = download_bytes;
         p.seventv_unavailable = seventv_failed;
         if seventv_failed && p.warning.is_none() {
-            p.warning = Some(
-                "7TV's API errored during the scan, so some 7TV emotes may be missing. Re-scan when 7TV is stable.".to_string(),
-            );
+            p.warning = Some(t("rs-emote-prefetch-7tv-errored"));
         }
     }
     debug!(
@@ -492,7 +495,7 @@ async fn run_plan(
 }
 
 fn spawn_scan(
-    join_set: &mut JoinSet<(String, String, anyhow::Result<EmoteSet>)>,
+    join_set: &mut JoinSet<(String, String, anyhow::Result<(EmoteSet, bool)>)>,
     emote_service: &Arc<RwLock<EmoteService>>,
     login: String,
     id: String,
@@ -503,7 +506,7 @@ fn spawn_scan(
         let guard = es.read().await;
         let result = guard
             // Prefetch runs over Twitch logins only.
-            .fetch_channel_emotes(Some(login.clone()), Some(id.clone()), token, None)
+            .fetch_channel_emotes_checked(Some(login.clone()), Some(id.clone()), token, None)
             .await;
         (login, id, result)
     });
@@ -528,6 +531,53 @@ async fn save_then_announce(app_handle: &AppHandle, entries: Vec<UniversalCacheE
     }
 }
 
+async fn download_with_retry(item: PrefetchItem) -> anyhow::Result<UniversalCacheEntry> {
+    match download_file_to_disk(CacheType::Emote, item.key.clone(), item.url.clone(), EXPIRY_DAYS).await {
+        Ok(entry) => Ok(entry),
+        Err(first_err) => {
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            match download_file_to_disk(CacheType::Emote, item.key.clone(), item.url.clone(), EXPIRY_DAYS).await {
+                Ok(entry) => Ok(entry),
+                Err(_) => {
+                    // Some 7TV emotes only exist in .avif on cdn.7tv.app; try
+                    // .avif before giving up on the emote (SN-576).
+                    if let Some(avif_url) = item
+                        .url
+                        .starts_with("https://cdn.7tv.app/")
+                        .then(|| item.url.strip_suffix(".webp"))
+                        .flatten()
+                        .map(|stem| format!("{stem}.avif"))
+                    {
+                        if let Ok(entry) =
+                            download_file_to_disk(CacheType::Emote, item.key, avif_url, EXPIRY_DAYS).await
+                        {
+                            return Ok(entry);
+                        }
+                    }
+                    Err(first_err)
+                }
+            }
+        }
+    }
+}
+
+fn user_friendly_download_warning(err: &anyhow::Error) -> String {
+    let msg = format!("{err:#}").to_ascii_lowercase();
+    if msg.contains("permission")
+        || msg.contains("read-only")
+        || msg.contains("no space")
+        || msg.contains("disk")
+        || msg.contains("lock")
+        || msg.contains("create")
+        || msg.contains("write")
+        || msg.contains("rename")
+    {
+        t("rs-emote-prefetch-storage-error")
+    } else {
+        t("rs-emote-prefetch-network-error")
+    }
+}
+
 async fn run_downloads(
     items: Vec<PrefetchItem>,
     progress: Arc<RwLock<PrefetchProgress>>,
@@ -538,28 +588,53 @@ async fn run_downloads(
     let mut join_set: JoinSet<anyhow::Result<UniversalCacheEntry>> = JoinSet::new();
     let mut buffer: Vec<UniversalCacheEntry> = Vec::new();
     let mut since_emit = 0usize;
+    let mut logged_failures = 0u32;
+    let mut consecutive_failed = 0u32;
 
     // Prime the download pool.
     for _ in 0..DOWNLOAD_CONCURRENCY {
         if let Some(item) = iter.next() {
-            join_set.spawn(download_file_to_disk(
-                CacheType::Emote,
-                item.key,
-                item.url,
-                EXPIRY_DAYS,
-            ));
+            join_set.spawn(download_with_retry(item));
         } else {
             break;
         }
     }
 
     while let Some(joined) = join_set.join_next().await {
+        let mut warning_changed = false;
         match joined {
             Ok(Ok(entry)) => {
                 buffer.push(entry);
-                progress.write().await.downloaded += 1;
+                consecutive_failed = 0;
+                let mut p = progress.write().await;
+                p.downloaded += 1;
+                if p.warning.is_some() {
+                    p.warning = None;
+                    warning_changed = true;
+                }
             }
-            Ok(Err(_)) | Err(_) => {
+            Ok(Err(err)) => {
+                if logged_failures < 5 {
+                    logged_failures += 1;
+                    warn!("[EmotePrefetch] emote download failed: {err:#}");
+                }
+                consecutive_failed += 1;
+                let mut p = progress.write().await;
+                p.failed += 1;
+                if consecutive_failed >= 5 {
+                    let next_warning = user_friendly_download_warning(&err);
+                    if p.warning.as_deref() != Some(next_warning.as_str()) {
+                        p.warning = Some(next_warning);
+                        warning_changed = true;
+                    }
+                }
+            }
+            Err(err) => {
+                if logged_failures < 5 {
+                    logged_failures += 1;
+                    warn!("[EmotePrefetch] download task panicked/cancelled: {err}");
+                }
+                consecutive_failed += 1;
                 progress.write().await.failed += 1;
             }
         }
@@ -567,10 +642,11 @@ async fn run_downloads(
         if buffer.len() >= MANIFEST_FLUSH_EVERY {
             let batch = std::mem::take(&mut buffer);
             save_then_announce(&app_handle, batch).await;
+            let _ = tokio::task::spawn_blocking(flush_manifest_now).await;
         }
 
         since_emit += 1;
-        if since_emit >= PROGRESS_EMIT_EVERY {
+        if warning_changed || since_emit >= PROGRESS_EMIT_EVERY {
             since_emit = 0;
             emit_progress(&progress, &app_handle).await;
         }
@@ -581,22 +657,19 @@ async fn run_downloads(
         }
 
         if let Some(item) = iter.next() {
-            join_set.spawn(download_file_to_disk(
-                CacheType::Emote,
-                item.key,
-                item.url,
-                EXPIRY_DAYS,
-            ));
+            join_set.spawn(download_with_retry(item));
         }
     }
 
     // Nothing more is fetched, so what a cancelled run left of the list goes now.
     drop(iter);
 
-    // Persist whatever is left.
+    // Persist whatever is left and flush the manifest to disk immediately so a
+    // mobile OS kill before the 5-minute debounce cannot discard cached emotes (SN-854).
     if !buffer.is_empty() {
         save_then_announce(&app_handle, buffer).await;
     }
+    let _ = tokio::task::spawn_blocking(flush_manifest_now).await;
 
     let cancelled = *cancel.read().await;
     {

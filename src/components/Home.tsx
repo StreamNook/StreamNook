@@ -5,7 +5,7 @@ import { IS_LINUX, IS_MOBILE } from '../utils/platform';
 import { createPortal } from 'react-dom';
 import { glowThumbProps } from '../utils/mediaGlow';
 import { Search, Heart, X, Pickaxe, LayoutGrid, ArrowUpRight, Undo2, Users, User, Loader2, Clock, Play, Check, Plus, Compass, List, MessageSquare, Tag as TagIcon, Snowflake } from 'lucide-react';
-import { Package, ShareNetwork } from 'phosphor-react';
+import { ArrowLeft, Package, ShareNetwork } from 'phosphor-react';
 import { MediaCard } from './MediaCard';
 import ContinueWatchingRow from './ContinueWatchingRow';
 import { formatCardDate, mediaKindOfVideo, videoDurationLabel, vodThumbUrl, VOD_FALLBACK_THUMB } from '../utils/vodProgress';
@@ -40,6 +40,7 @@ import {
 } from '../utils/streamCategory';
 import { copyCategoryShareLink } from '../utils/shareLink';
 import { useT } from '../i18n';
+import { useFormat } from '../i18n/format';
 import { resolveLinkedCategory, useLinkedCategory } from '../utils/linkedCategory';
 import { lastLiveLabel } from '../utils/lastLive';
 import { streamMiddleClickHandlers } from '../utils/openInMultiNook';
@@ -53,7 +54,7 @@ import { CategorySearchBox } from './ui/CategorySearchBox';
 import { TagSuggestionList } from './ui/TagSuggestionList';
 import { TagPage, type CardTagRow } from './home/TagPage';
 import { useStreamTagSearch } from '../hooks/useStreamTagSearch';
-import { ENTER_HINT, enterPick, stripTagSpace, TAG_COPY, TAG_HINT_MS, tagsOnScreen } from '../utils/streamTags';
+import { ENTER_HINT_KEYS, enterPick, stripTagSpace, TAG_COPY_KEYS, TAG_HINT_MS, tagsOnScreen } from '../utils/streamTags';
 import { applyPage, beginMore, categoryKey, categoryTagsFor, failPage, newTagList, toggleTag, type TagList } from '../utils/tagFilter';
 import {
     loadRecentSearches,
@@ -80,7 +81,7 @@ import { streakWording } from '../utils/streakWording';
 import { HypeTrainChip } from './ui/HypeTrainChip';
 import { AutomationPulse } from './ui/AutomationPulse';
 import { TogetherChip } from './SharedViewers';
-import { groupFor } from '../utils/sharedViewers';
+import { combinedViewerNote, displayedViewerCount, groupFor } from '../utils/sharedViewers';
 import { signInReasonText, useTwitchSignInReason } from '../utils/twitchSignIn';
 import { ARMED_DANGER_CLASS, useConfirmPress } from '../hooks/useConfirmPress';
 import { useFirstScreen } from '../hooks/useFirstScreen';
@@ -111,6 +112,7 @@ const FAVORITES_GRAIN_MASK =
 const FIRST_OFFLINE_CARDS = 12;
 
 const QuickAddButton = ({ stream }: { stream: TwitchStream }) => {
+    const t = useT();
     const rowKey = makeKey(streamProvider(stream), stream.user_login);
     // Subscribe only to whether this tile is already in MultiNook; avoids
     // re-rendering every card on unrelated MultiNook state changes.
@@ -162,7 +164,7 @@ const QuickAddButton = ({ stream }: { stream: TwitchStream }) => {
             className="absolute -top-2.5 -right-2.5 z-20 opacity-0 group-hover:opacity-100 transition-all duration-300 scale-90 group-hover:scale-100 group-hover:-translate-y-1 group-hover:translate-x-1"
             onMouseEnter={computeAngle}    
         >
-            <Tooltip content="Add to MultiNook" side="top">
+            <Tooltip content={t('home-add-to-multinook')} side="top">
                 <button
                     ref={buttonRef}
                     onClick={(e) => {
@@ -191,14 +193,18 @@ const QuickAddButton = ({ stream }: { stream: TwitchStream }) => {
 // streams load and each load-more is told apart from its first page.
 type CategoryLoadKind = 'streams' | 'details' | 'clips' | 'videos' | 'moreStreams' | 'moreClips' | 'moreVideos';
 
-const SEARCH_PILLS: ReadonlyArray<{ mode: SearchMode; label: string }> = [
-    { mode: 'streamers', label: 'Channels' },
-    { mode: 'categories', label: 'Categories' },
-    { mode: 'tags', label: 'Tags' },
+type SearchPillMode = 'all' | SearchMode;
+
+const SEARCH_PILLS: ReadonlyArray<{ mode: SearchPillMode; labelKey: string }> = [
+    { mode: 'all', labelKey: 'common-all' },
+    { mode: 'streamers', labelKey: 'home-tab-channels' },
+    { mode: 'categories', labelKey: 'home-tab-categories' },
+    { mode: 'tags', labelKey: 'home-tab-tags' },
 ];
 
 const Home = () => {
     const t = useT();
+    const fmt = useFormat();
     // Actions without a subscription (stable for the store's lifetime); state
     // through one shallow-compared selector below, so unrelated store writes
     // (toasts, viewer-count updates, hype-train ticks on other surfaces) no
@@ -353,7 +359,7 @@ const Home = () => {
         }
     }, [activeTab, searchReturnTab]);
     const scopeLabel =
-        searchScope === 'following' ? 'Following' : searchScope === 'categories' ? 'Categories' : 'Discover';
+        searchScope === 'following' ? t('home-tab-following') : searchScope === 'categories' ? t('home-tab-categories') : t('home-tab-discover');
     // Reload the visible list when the scope changes (switching tabs) and each
     // time the dropdown opens, so an external clear (e.g. the command palette's
     // "Clear search history") is reflected without needing a tab switch.
@@ -525,19 +531,29 @@ const Home = () => {
     // What Enter searches, as picked in the dropdown's pill row (SN-298); null
     // follows the tab. Forgotten whenever the bar closes (adjusted during
     // render, React's on-change pattern, so the next open starts fresh).
-    const [searchPick, setSearchPick] = useState<SearchMode | null>(null);
+    const [searchPick, setSearchPick] = useState<SearchPillMode | null>(null);
     const [pickBarOpen, setPickBarOpen] = useState(isSearchExpanded);
     if (pickBarOpen !== isSearchExpanded) {
         setPickBarOpen(isSearchExpanded);
         if (!isSearchExpanded) setSearchPick(null);
     }
-    // The mode a plain Enter runs: what the tab implies (the derivation
-    // handleSearch always made) unless a pill was picked. Tags is not offered
-    // on another platform's filter, so a Tags pick falls back there.
-    const derivedSearchMode: SearchMode =
-        activeTab === 'browse' || (activeTab === 'search' && searchMode === 'categories') ? 'categories' : 'streamers';
-    const shownSearchMode: SearchMode =
-        searchPick === 'tags' && isProviderView ? derivedSearchMode : (searchPick ?? derivedSearchMode);
+    const canSearchAll =
+        !isProviderView &&
+        !(selectedCategory && (activeTab === 'category' || (activeTab === 'search' && searchMode === 'streamers')));
+    // The mode a plain Enter runs: what the tab implies unless a pill was
+    // picked. On Following/Discover (unscoped), "All" is the explicit combined
+    // default (Categories + Channels, SN-850), while "Channels" narrows to
+    // channels only.
+    const derivedSearchMode: SearchPillMode =
+        activeTab === 'browse' || (activeTab === 'search' && searchMode === 'categories')
+            ? 'categories'
+            : canSearchAll
+              ? 'all'
+              : 'streamers';
+    const shownSearchMode: SearchPillMode =
+        (searchPick === 'tags' && isProviderView) || (searchPick === 'all' && !canSearchAll)
+            ? derivedSearchMode
+            : (searchPick ?? derivedSearchMode);
     const tagSearchView = useStreamTagSearch({
         query: searchQuery,
         limit: 8,
@@ -677,15 +693,20 @@ const Home = () => {
     useEffect(() => {
         const container = scrollContainerRef.current;
         const sentinel = heroSentinelRef.current;
-        if (!container || !sentinel) return;
+        if (activeTab !== 'category' || !selectedCategory || !container || !sentinel) {
+            return;
+        }
 
         const observer = new IntersectionObserver(
             ([entry]) => setIsScrolledPastHero(!entry.isIntersecting),
-            { root: container, rootMargin: '0px', threshold: 0 }
+            { root: container, rootMargin: '-56px 0px 0px 0px', threshold: 0 }
         );
         observer.observe(sentinel);
-        return () => observer.disconnect();
-    }, []);
+        return () => {
+            observer.disconnect();
+            setIsScrolledPastHero(false);
+        };
+    }, [activeTab, selectedCategory]);
 
     const loadingRef = useRef(false);
 
@@ -748,9 +769,22 @@ const Home = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [followedStreams.length, recommendedStreams.length]);
 
-    // Auto-select the appropriate tab based on auth status on initial mount only
+    // Auto-select the appropriate tab based on auth status on initial boot
+    // until the user picks a tab themselves (e.g. Discover -> stream -> close
+    // returns to Discover, never snaps back to Following) (SN-6).
     useEffect(() => {
-        if (homeActiveTab === 'category' || homeActiveTab === 'search' || homeActiveTab === 'browse' || homeActiveTab === 'tag') {
+        const state = useAppStore.getState();
+        if (state.homeActiveTab === 'following' && !isAuthenticated) {
+            useAppStore.getState().autoSelectHomeTab('recommended');
+            return;
+        }
+        if (state.homeTabUserPicked) return;
+        if (
+            state.homeActiveTab === 'category' ||
+            state.homeActiveTab === 'search' ||
+            state.homeActiveTab === 'browse' ||
+            state.homeActiveTab === 'tag'
+        ) {
             return;
         }
         if (isAuthenticated && followedStreams.length > 0) {
@@ -758,8 +792,6 @@ const Home = () => {
         } else if (!isAuthenticated || followedStreams.length === 0) {
             useAppStore.getState().autoSelectHomeTab('recommended');
         }
-        // homeActiveTab is intentionally not in deps: a tab click must not re-run this.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isAuthenticated, followedStreams.length]);
 
     useEffect(() => {
@@ -965,12 +997,12 @@ const Home = () => {
                 Logger.debug(`[Home] Stopped automation drops for ${campaign.name}`);
                 setActiveAutomationIds(new Set());
                 useAppStore.getState().addToast(
-                    stopToast(useAppStore.getState().settings?.drops, stoppedCollectingToast(campaign.game_name)),
+                    stopToast(useAppStore.getState().settings?.drops, stoppedCollectingToast(campaign.game_name, t), t),
                     'info',
                 );
             } catch (error) {
                 Logger.error('Failed to stop automation:', error);
-                useAppStore.getState().addToast('Failed to stop automation drops', 'error');
+                useAppStore.getState().addToast(t('home-automation-stop-failed'), 'error');
             }
         } else {
             const button = e.currentTarget as HTMLElement;
@@ -988,10 +1020,10 @@ const Home = () => {
 
                 setTimeout(() => setFlyingDroplet(null), 1000);
 
-                useAppStore.getState().addToast(`Started automation drops for ${campaign.game_name}`, 'success');
+                useAppStore.getState().addToast(t('home-automation-started', { game: campaign.game_name }), 'success');
             } catch (error) {
                 Logger.error('Failed to start automation:', error);
-                useAppStore.getState().addToast('Failed to start automation drops', 'error');
+                useAppStore.getState().addToast(t('home-automation-start-failed'), 'error');
             }
         }
     };
@@ -1047,9 +1079,9 @@ const Home = () => {
             })
             .finally(() => { if (isCurrentLoad('streams', key, streamsToken)) setIsLoadingCategoryStreams(false); });
 
-        // The header is looked up by name, so a click with no name waits for one.
+        // The header is looked up by id + name, so a click with no name waits for one.
         if (!category.name) return;
-        invoke('get_category_info', { gameName: category.name })
+        invoke('get_category_info', category.id ? { gameName: category.name, gameId: category.id } : { gameName: category.name })
             .then(details => { if (isCurrentLoad('details', key, detailsToken)) setCategoryDetails(details as CategoryInfo | null); })
             .catch(e => { if (isCurrentLoad('details', key, detailsToken)) Logger.error('Failed to load category details:', e); })
             .finally(() => { if (isCurrentLoad('details', key, detailsToken)) setIsLoadingCategoryDetails(false); });
@@ -1144,7 +1176,7 @@ const Home = () => {
                     // followers, tags) is fetched here too.
                     const detailsToken = startCategoryLoad('details');
                     setIsLoadingCategoryDetails(true);
-                    invoke('get_category_info', { gameName: selectedCategory.name })
+                    invoke('get_category_info', selectedCategory.id ? { gameName: selectedCategory.name, gameId: selectedCategory.id } : { gameName: selectedCategory.name })
                         .then(details => { if (isCurrentLoad('details', key, detailsToken)) setCategoryDetails(details as CategoryInfo | null); })
                         .catch(e => { if (isCurrentLoad('details', key, detailsToken)) Logger.error('Failed to load category details:', e); })
                         .finally(() => { if (isCurrentLoad('details', key, detailsToken)) setIsLoadingCategoryDetails(false); });
@@ -1462,7 +1494,7 @@ const Home = () => {
     const tagEnter = () => {
         const pick = enterPick(tagSearchView, searchQuery);
         if (pick.kind === 'pick') openTagFromSearch(pick.tag);
-        else if (pick.kind === 'none') showSearchHint(ENTER_HINT[pick.why]);
+        else if (pick.kind === 'none') showSearchHint(t(ENTER_HINT_KEYS[pick.why]));
         else pendingTagEnterRef.current = searchQuery;
     };
 
@@ -1480,13 +1512,13 @@ const Home = () => {
         if (pick.kind === 'wait') return;
         pendingTagEnterRef.current = null;
         if (pick.kind === 'pick') openTagFromSearch(pick.tag);
-        else showSearchHint(ENTER_HINT[pick.why]);
+        else showSearchHint(t(ENTER_HINT_KEYS[pick.why]));
     });
 
-    const handleSearch = async (opts?: { query?: string; mode?: SearchMode }) => {
+    const handleSearch = async (opts?: { query?: string; mode?: SearchPillMode }) => {
         const q = (opts?.query ?? searchQuery).trim();
         if (!q) return;
-        const mode: SearchMode = opts?.mode ?? derivedSearchMode;
+        const mode: SearchPillMode = opts?.mode ?? derivedSearchMode;
         // Tags first, before any search state is written.
         if (mode === 'tags') {
             openTagFromSearch(q);
@@ -1557,15 +1589,45 @@ const Home = () => {
                     : ['twitch'];
                 const found = new Map<ProviderId, SearchBatch>();
                 setCategorySearchResults([]);
-                await searchPlatforms(q, platforms, (batch) => {
-                    if (seq !== searchSeqRef.current) return;
-                    if (batch.error) Logger.warn(`${batch.provider} search failed:`, batch.error);
-                    found.set(batch.provider, batch);
-                    // Rust drops the rows that do not name the query and ranks
-                    // the rest on one scale, so the channel itself leads
-                    // whichever platform answers first.
-                    setSearchResults(mergeSearchBatches(platforms, found));
-                });
+                // Search matching Twitch categories alongside channels in the
+                // explicit "All" mode, so typing a game or category like
+                // "just chatting" from Following/Discover surfaces the category
+                // instead of only matching usernames (SN-850), while picking
+                // "Channels" narrows strictly to channels.
+                const includeCategories = mode === 'all' && platforms.includes('twitch');
+                const categoryPromise = includeCategories
+                    ? (invoke('search_categories', { query: q, limit: 12 }) as Promise<TwitchCategory[]>)
+                          .then((cats) => {
+                              if (seq !== searchSeqRef.current) return;
+                              const list = Array.isArray(cats) ? cats : [];
+                              setCategorySearchResults(list);
+                              if (list.length > 0) setIsSearching(false);
+                          })
+                          .catch((catErr) => {
+                              Logger.warn('Category search alongside channels failed:', catErr);
+                          })
+                    : Promise.resolve();
+                await Promise.all([
+                    searchPlatforms(q, platforms, (batch) => {
+                        if (seq !== searchSeqRef.current) return;
+                        if (batch.error) Logger.warn(`${batch.provider} search failed:`, batch.error);
+                        found.set(batch.provider, batch);
+                        // Rust drops the rows that do not name the query and ranks
+                        // the rest on one scale, so the channel itself leads
+                        // whichever platform answers first.
+                        const merged = mergeSearchBatches(platforms, found);
+                        setSearchResults(merged);
+                        // Clear the primary loading spinner as soon as the first
+                        // non-empty batch lands (usually Twitch), while slower
+                        // platforms continue merging in the background (SN-181).
+                        if (merged.length > 0) setIsSearching(false);
+                    }).catch((channelErr) => {
+                        if (seq !== searchSeqRef.current) return;
+                        Logger.error('Channel search failed:', channelErr);
+                        setSearchResults([]);
+                    }),
+                    categoryPromise,
+                ]);
             }
             setRecentSearches(addRecentSearch(searchScope, q, usedMode));
         } catch (e) {
@@ -2069,8 +2131,8 @@ const Home = () => {
                                                             <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 animate-ghost-label">
                                                                 <LayoutGrid size={18} className="text-accent/50" />
                                                                 <span className="text-accent text-xs font-semibold truncate max-w-[80%]">{stream.user_name}</span>
-                                                                <span className="text-textSecondary text-[10px]">Queued in MultiNook</span>
-                                                                <Tooltip content="Recall from MultiNook" side="bottom">
+                                                                <span className="text-textSecondary text-[10px]">{t('home-queued-in-multinook')}</span>
+                                                                <Tooltip content={t('home-recall-from-multinook')} side="bottom">
                                                                     <button
                                                                         onClick={(e) => {
                                                                             e.stopPropagation();
@@ -2132,7 +2194,7 @@ const Home = () => {
                                                                     {hasDrops && (
                                                                         <CardChip kind="drops">
                                                                             <Package size={10} />
-                                                                            <span>DROPS</span>
+                                                                            <span>{t('home-drops-chip')}</span>
                                                                         </CardChip>
                                                                     )}
                                                                     {activeHypeTrainChannels.get(stream.user_id) && (
@@ -2140,18 +2202,25 @@ const Home = () => {
                                                                     )}
                                                                 </div>
                                                                 <div className="absolute bottom-1.5 left-1.5 flex items-center gap-1">
-                                                                    <CardChip
-                                                                        kind="neutral"
-                                                                        className="tabular-nums"
-                                                                        aria-label={`Live, ${stream.viewer_count.toLocaleString()} viewers`}
-                                                                    >
-                                                                        <span className="blend-live-dot" aria-hidden />
-                                                                        {stream.viewer_count.toLocaleString()}
-                                                                    </CardChip>
+                                                                    {(() => {
+                                                                        const rowCollab = groupFor(collaborations, sharedChats, stream);
+                                                                        const shownCount = displayedViewerCount(stream.viewer_count, rowCollab) ?? stream.viewer_count;
+                                                                        const note = combinedViewerNote(stream.viewer_count, rowCollab);
+                                                                        return (
+                                                                            <CardChip
+                                                                                kind="neutral"
+                                                                                className="tabular-nums"
+                                                                                aria-label={note ?? t('viewers-live-aria', { count: shownCount })}
+                                                                            >
+                                                                                <span className="blend-live-dot" aria-hidden />
+                                                                                {fmt.number(shownCount)}
+                                                                            </CardChip>
+                                                                        );
+                                                                    })()}
                                                                 </div>
                                                                 <div className="absolute bottom-1.5 right-1.5 flex items-center gap-1">
                                                                     {watchStreakFor(watchStreaks, stream) > 0 && (
-                                                                        <Tooltip content={streakWording(watchStreakFor(watchStreaks, stream))} side="top">
+                                                                        <Tooltip content={streakWording(watchStreakFor(watchStreaks, stream), t)} side="top">
                                                                         <CardChip kind="streak">
                                                                             <StreakMark count={watchStreakFor(watchStreaks, stream)} ground="dark" />
                                                                         </CardChip>
@@ -2282,7 +2351,7 @@ const Home = () => {
                                                                                 nothing. Plus (not a heart) so it never reads as the
                                                                                 favourite control. */}
                                                                             {isProviderView && activeTab !== 'following' && (
-                                                                                <Tooltip content={unfollowArmedFor(stream) ? `Press again to unfollow on ${providerLabel(streamProvider(stream))}` : isProviderFollowed(stream) ? `Unfollow on ${providerLabel(streamProvider(stream))}` : `Follow on ${providerLabel(streamProvider(stream))}`} side="top">
+                                                                                <Tooltip content={unfollowArmedFor(stream) ? t('home-unfollow-press-again', { provider: providerLabel(streamProvider(stream)) }) : isProviderFollowed(stream) ? t('home-unfollow-on', { provider: providerLabel(streamProvider(stream)) }) : t('home-follow-on', { provider: providerLabel(streamProvider(stream)) })} side="top">
                                                                                 <button
                                                                                     onClick={(e) => handleProviderFollowClick(e, stream)}
                                                                                     onMouseLeave={disarmUnfollow}
@@ -2302,7 +2371,7 @@ const Home = () => {
                                                                                 hearting something found in Discover or a category
                                                                                 has it turn up when it goes live, without following
                                                                                 the channel. The heart is always the rightmost. */}
-                                                                            <Tooltip content={isFavorite ? 'Remove from favorites' : 'Add to favorites'} side="top">
+                                                                            <Tooltip content={isFavorite ? t('home-favorite-remove') : t('home-favorite-add')} side="top">
                                                                             <button
                                                                                 onClick={(e) => { void handleFavoriteClick(e, stream); }}
                                                                                 className={`p-1 flex items-center justify-center bg-transparent transition-transform duration-300 hover:scale-110 active:scale-95`}
@@ -2419,7 +2488,7 @@ const Home = () => {
                                                                         {user.user_name}
                                                                     </h4>
                                                                     {offlineStreak > 0 && (
-                                                                        <Tooltip content={streakWording(offlineStreak)} side="top">
+                                                                        <Tooltip content={streakWording(offlineStreak, t)} side="top">
                                                                             <StreakMark count={offlineStreak} />
                                                                         </Tooltip>
                                                                     )}
@@ -2428,7 +2497,7 @@ const Home = () => {
                                                                     the end of the line, only while the list mixes platforms. */}
                                                                 <div className="flex items-center justify-between gap-1">
                                                                     <p className="text-[10px] text-textSecondary truncate">
-                                                                        {lastLiveLabel(lastOnline)}
+                                                                        {lastLiveLabel(lastOnline, t)}
                                                                     </p>
                                                                     {isUnifiedView && (
                                                                         <Tooltip content={providerLabel(streamProvider(user))} side="top">
@@ -2444,7 +2513,7 @@ const Home = () => {
                                                         {/* Unlike the actions below this is NOT Twitch-only:
                                                             favouriting works on every platform. Sits above the hover
                                                             overlay so it stays clickable. */}
-                                                        <Tooltip content={offlineIsFavorite ? 'Remove from favorites' : 'Add to favorites'} side="top">
+                                                        <Tooltip content={offlineIsFavorite ? t('home-favorite-remove') : t('home-favorite-add')} side="top">
                                                             <button
                                                                 onClick={(e) => { void handleFavoriteClick(e, user); }}
                                                                 // glass-exempt: an icon button over the card art, with no surface of its own.
@@ -2465,14 +2534,14 @@ const Home = () => {
                                                             Better no action than a broken one. */}
                                                         {streamProvider(user) === 'twitch' && (
                                                         <div
-                                                            role="button"
-                                                            tabIndex={0}
-                                                            aria-label={`Open ${user.user_name}'s chat${offlineStreak > 0 ? `, ${offlineStreak}-stream watch streak` : ''}`}
                                                             onClick={() => openOfflineRoom(user)}
-                                                            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openOfflineRoom(user); } }}
-                                                            className="absolute inset-0 bg-[#0c0c0d]/90 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all duration-200 flex items-center justify-center gap-2 z-10 cursor-pointer"
+                                                            className="absolute inset-0 bg-[#0c0c0d]/90 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-all duration-200 flex items-center justify-center gap-2 z-10 cursor-pointer"
                                                         >
                                                             <button
+                                                                type="button"
+                                                                aria-label={offlineStreak > 0
+                                                                    ? t('home-offline-chat-streak-aria', { user: user.user_name, count: offlineStreak })
+                                                                    : t('home-offline-chat-aria', { user: user.user_name })}
                                                                 onClick={(e) => {
                                                                     e.stopPropagation();
                                                                     openOfflineRoom(user);
@@ -2482,10 +2551,12 @@ const Home = () => {
                                                                 className="no-live-blur px-3 py-1.5 rounded-lg glass-button text-[12px] font-bold text-white hover:bg-white/20 transition-all border border-transparent shadow-lg flex items-center gap-1.5"
                                                             >
                                                                 <MessageSquare size={14} strokeWidth={2.5} />
-                                                                <span>Chat</span>
+                                                                <span>{t('home-offline-chat')}</span>
                                                             </button>
-                                                            <Tooltip content="Watch the latest broadcast" side="top">
+                                                            <Tooltip content={t('home-offline-vod-tip')} side="top">
                                                                 <button
+                                                                    type="button"
+                                                                    aria-label={t('home-offline-vod-aria', { user: user.user_name })}
                                                                     onClick={(e) => {
                                                                         e.stopPropagation();
                                                                         openOfflineRoom(user, true);
@@ -2493,12 +2564,14 @@ const Home = () => {
                                                                     className="no-live-blur px-2.5 py-1.5 rounded-lg glass-button text-[12px] font-bold text-textSecondary hover:text-textPrimary hover:bg-white/20 transition-all border border-transparent shadow-lg flex items-center gap-1.5"
                                                                 >
                                                                     <Play size={14} strokeWidth={2.5} />
-                                                                    <span>VOD</span>
+                                                                    <span>{t('home-offline-vod')}</span>
                                                                 </button>
                                                             </Tooltip>
 
-                                                            <Tooltip content="Profile" side="top">
+                                                            <Tooltip content={t('home-offline-profile')} side="top">
                                                                 <button
+                                                                    type="button"
+                                                                    aria-label={t('home-offline-profile-aria', { user: user.user_name })}
                                                                     onClick={(e) => {
                                                                         e.stopPropagation();
                                                                         setProfileModalUser(user);
@@ -2616,12 +2689,12 @@ const Home = () => {
                         <div className="absolute top-2 left-2 z-10">
                             <CardChip kind="drops" size="lg">
                                 <Package size={14} className="drop-shadow-lg" />
-                                <span>DROPS</span>
+                                <span>{t('home-drops-chip')}</span>
                             </CardChip>
                         </div>
                     )}
                     {hasDrops && externalDropsProvider && (
-                        <Tooltip content={activeAutomationIds.has(dropsCampaign.id) ? `Click to stop automation ${dropsCampaign.name}` : `Start automation ${dropsCampaign.name}`} side="top">
+                        <Tooltip content={activeAutomationIds.has(dropsCampaign.id) ? t('home-automation-stop-tip', { name: dropsCampaign.name }) : t('home-automation-start-tip', { name: dropsCampaign.name })} side="top">
                         <button
                             onClick={(e) => handleToggleAutomation(e, dropsCampaign)}
                             className={`absolute bottom-2 right-2 left-2 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-semibold transition-all duration-300 glass-button ${activeAutomationIds.has(dropsCampaign.id)
@@ -2632,12 +2705,12 @@ const Home = () => {
                             {activeAutomationIds.has(dropsCampaign.id) ? (
                                 <>
                                     <Pickaxe size={14} className="animate-pulse sn-decor" />
-                                    <span>Automation</span>
+                                    <span>{t('home-automation')}</span>
                                 </>
                             ) : (
                                 <>
                                     <Pickaxe size={14} />
-                                    <span>Collect Drops</span>
+                                    <span>{t('home-collect-drops')}</span>
                                 </>
                             )}
                         </button>
@@ -2645,31 +2718,58 @@ const Home = () => {
                     )}
                 </div>
                 <div className="p-2">
-                    <Tooltip content={game.name} side="bottom"><h3 className="text-textPrimary font-medium text-sm line-clamp-2 group-hover:text-accent transition-colors">
-                        {game.name}
-                    </h3></Tooltip>
-                    <div className="mt-0.5 flex items-center justify-between gap-1">
-                        <span className="text-textSecondary text-xs truncate">
-                            {game.viewer_count != null ? `${game.viewer_count.toLocaleString()} viewers` : ''}
-                        </span>
-                        <Tooltip content={isFavoriteCategory ? 'Remove from favorites' : 'Add to favorites'} side="top">
-                            <button
-                                type="button"
-                                onClick={(e) => toggleFavoriteCategory(e, game, !isFavoriteCategory)}
-                                aria-label={isFavoriteCategory ? `Remove ${game.name} from favorites` : `Add ${game.name} to favorites`}
-                                aria-pressed={isFavoriteCategory}
-                                className="-m-1 flex flex-shrink-0 items-center justify-center bg-transparent p-1 transition-transform duration-300 hover:scale-110 active:scale-95"
-                            >
-                                <Heart
-                                    size={14}
-                                    fill={isFavoriteCategory ? 'url(#glass-heart-fill)' : 'none'}
-                                    stroke={isFavoriteCategory ? 'url(#glass-heart-stroke)' : 'currentColor'}
-                                    strokeWidth={isFavoriteCategory ? 1.5 : 2}
-                                    className={`transition-all duration-300 ${isFavoriteCategory ? 'drop-shadow-[0_4px_8px_color-mix(in_srgb,var(--color-highlight-pink)_50%,transparent)]' : 'text-textSecondary hover:text-textPrimary opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}`}
-                                />
-                            </button>
-                        </Tooltip>
-                    </div>
+                    {game.viewer_count != null ? (
+                        <>
+                            <Tooltip content={game.name} side="bottom"><h3 className="text-textPrimary font-medium text-sm line-clamp-2 group-hover:text-accent transition-colors">
+                                {game.name}
+                            </h3></Tooltip>
+                            <div className="mt-0.5 flex items-center justify-between gap-1">
+                                <span className="text-textSecondary text-xs truncate">
+                                    {t('viewers-count', { count: game.viewer_count })}
+                                </span>
+                                <Tooltip content={isFavoriteCategory ? t('home-favorite-remove') : t('home-favorite-add')} side="top">
+                                    <button
+                                        type="button"
+                                        onClick={(e) => toggleFavoriteCategory(e, game, !isFavoriteCategory)}
+                                        aria-label={isFavoriteCategory ? t('home-favorite-remove-named', { name: game.name }) : t('home-favorite-add-named', { name: game.name })}
+                                        aria-pressed={isFavoriteCategory}
+                                        className="-m-1 flex flex-shrink-0 items-center justify-center bg-transparent p-1 transition-transform duration-300 hover:scale-110 active:scale-95"
+                                    >
+                                        <Heart
+                                            size={14}
+                                            fill={isFavoriteCategory ? 'url(#glass-heart-fill)' : 'none'}
+                                            stroke={isFavoriteCategory ? 'url(#glass-heart-stroke)' : 'currentColor'}
+                                            strokeWidth={isFavoriteCategory ? 1.5 : 2}
+                                            className={`transition-all duration-300 ${isFavoriteCategory ? 'drop-shadow-[0_4px_8px_color-mix(in_srgb,var(--color-highlight-pink)_50%,transparent)]' : 'text-textSecondary hover:text-textPrimary opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}`}
+                                        />
+                                    </button>
+                                </Tooltip>
+                            </div>
+                        </>
+                    ) : (
+                        <div className="flex items-start justify-between gap-1.5 py-0.5">
+                            <Tooltip content={game.name} side="bottom"><h3 className="text-textPrimary font-medium text-sm line-clamp-2 group-hover:text-accent transition-colors">
+                                {game.name}
+                            </h3></Tooltip>
+                            <Tooltip content={isFavoriteCategory ? t('home-favorite-remove') : t('home-favorite-add')} side="top">
+                                <button
+                                    type="button"
+                                    onClick={(e) => toggleFavoriteCategory(e, game, !isFavoriteCategory)}
+                                    aria-label={isFavoriteCategory ? t('home-favorite-remove-named', { name: game.name }) : t('home-favorite-add-named', { name: game.name })}
+                                    aria-pressed={isFavoriteCategory}
+                                    className="-m-1 mt-0 flex flex-shrink-0 items-center justify-center bg-transparent p-1 transition-transform duration-300 hover:scale-110 active:scale-95"
+                                >
+                                    <Heart
+                                        size={14}
+                                        fill={isFavoriteCategory ? 'url(#glass-heart-fill)' : 'none'}
+                                        stroke={isFavoriteCategory ? 'url(#glass-heart-stroke)' : 'currentColor'}
+                                        strokeWidth={isFavoriteCategory ? 1.5 : 2}
+                                        className={`transition-all duration-300 ${isFavoriteCategory ? 'drop-shadow-[0_4px_8px_color-mix(in_srgb,var(--color-highlight-pink)_50%,transparent)]' : 'text-textSecondary hover:text-textPrimary opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}`}
+                                    />
+                                </button>
+                            </Tooltip>
+                        </div>
+                    )}
                 </div>
             </div>
         );
@@ -2711,6 +2811,12 @@ const Home = () => {
     // details load, and also while the name that the details wait for is on its
     // way; a problem line replaces them all.
     const detailsPending = (isLoadingCategoryDetails || categoryNameless) && !categoryProblem;
+    // Ignore stale/mismatched CategoryInfo when two games share a name (SN-569).
+    const matchedCategoryDetails =
+        categoryDetails &&
+        (!selectedCategory?.id || !categoryDetails.id || categoryDetails.id === selectedCategory.id)
+            ? categoryDetails
+            : null;
     const handleRetryCategory = () => {
         if (!selectedCategory?.id || categoryRetrying) return;
         const id = selectedCategory.id;
@@ -2771,9 +2877,9 @@ const Home = () => {
                     ? () => openCardChannel(clip.broadcaster_id, clip.broadcaster_login ?? clip.broadcaster_name.toLowerCase(), clip.broadcaster_name, clip.game_name || selectedCategory?.name)
                     : undefined
             }
-            trailing={formatCardDate(clip.created_at)}
+            trailing={formatCardDate(clip.created_at, fmt)}
             category={clip.game_name || selectedCategory?.name}
-            note={`Clipped by ${clip.creator_name}`}
+            note={t('home-clipped-by', { name: clip.creator_name })}
             className={isOverlayMode ? '!bg-black/40 !border-white/5' : ''}
             onClick={() => {
                 setHomeCategoryTab('clips');
@@ -2799,7 +2905,7 @@ const Home = () => {
                     ? () => openCardChannel(video.user_id, video.user_login, video.user_name, video.game_name || selectedCategory?.name)
                     : undefined
             }
-            trailing={formatCardDate(video.created_at)}
+            trailing={formatCardDate(video.created_at, fmt)}
             category={video.game_name || selectedCategory?.name}
             className={isOverlayMode ? '!bg-black/40 !border-white/5' : ''}
             onClick={() => {
@@ -3002,25 +3108,26 @@ const Home = () => {
                                     )}
                                     <span className={`relative z-10 flex items-center transition-all duration-300 ${activeTab !== 'search' ? 'group-hover:drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]' : ''}`}>
                                         {navIcons ? <List size={16} className="my-0.5" /> : t('home-tab-results')}
-                                        <span className="ml-1 text-xs opacity-80">{searchMode === 'categories' ? categorySearchResults.length : searchResults.length}</span>
+                                        <span className="ml-1 text-xs opacity-80">{searchMode === 'categories' ? categorySearchResults.length : searchResults.length + categorySearchResults.length}</span>
                                     </span>
                                 </button>
                                 </Tooltip>
                             )}
                             <div className="border-l border-borderSubtle h-6 ml-1" />
-                            <Tooltip content="Search channels" side="top">
+                            <Tooltip content={t('home-search-placeholder')} side="top">
                             <button
                                 onClick={() => setIsSearchExpanded(true)}
+                                aria-label={t('home-search-placeholder')}
                                 className="p-1.5 text-textSecondary hover:text-textPrimary rounded-lg transition-all ml-0.5"
                             >
                                 <Search size={16} />
                             </button>
                             </Tooltip>
                             {nookStageShown && (
-                                <Tooltip content={nookPeekMode === 'manual' ? 'Return to streams' : 'Enjoy the scene'} side="top">
+                                <Tooltip content={nookPeekMode === 'manual' ? t('home-nook-return-to-streams') : t('home-nook-enjoy-the-scene')} side="top">
                                 <button
                                     data-nook-peek-toggle=""
-                                    aria-label={nookPeekMode === 'manual' ? 'Return to streams' : 'Enjoy the scene'}
+                                    aria-label={nookPeekMode === 'manual' ? t('home-nook-return-to-streams') : t('home-nook-enjoy-the-scene')}
                                     aria-pressed={nookPeekMode === 'manual'}
                                     onClick={(e) => {
                                         e.stopPropagation();
@@ -3062,8 +3169,9 @@ const Home = () => {
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 onKeyDown={handleSearchKeyPress}
-                                placeholder={shownSearchMode === 'tags' ? TAG_COPY.searchTags : undefined}
+                                placeholder={shownSearchMode === 'tags' ? t(TAG_COPY_KEYS.searchTags) : undefined}
                                 onFocus={() => setHistoryOpen(true)}
+                                onClick={() => setHistoryOpen(true)}
                                 onBlur={() => {
                                     // Item clicks use onMouseDown + preventDefault, so blur only
                                     // fires when focus really leaves the search — safe to close.
@@ -3084,7 +3192,7 @@ const Home = () => {
                                     transition={{ duration: 0.15 }}
                                     className="absolute right-1.5"
                                 >
-                                    <Tooltip content="Close Search" side="top">
+                                    <Tooltip content={t('home-close-search')} side="top">
                                     <button
                                         onClick={() => {
                                             setIsSearchExpanded(false);
@@ -3131,7 +3239,7 @@ const Home = () => {
                                         closes the bar before the press lands. A pick writes only
                                         searchPick: the results tab changes when a search runs. */}
                                     <div data-search-pills className="flex items-center gap-1 px-2 pt-1 pb-1.5">
-                                        {SEARCH_PILLS.filter((p) => p.mode !== 'tags' || !isProviderView).map((p) => (
+                                        {SEARCH_PILLS.filter((p) => (p.mode !== 'tags' || !isProviderView) && (p.mode !== 'all' || canSearchAll)).map((p) => (
                                             <button
                                                 key={p.mode}
                                                 type="button"
@@ -3144,7 +3252,7 @@ const Home = () => {
                                                         : 'text-textSecondary hover:bg-white/5 hover:text-textPrimary'
                                                 }`}
                                             >
-                                                {p.label}
+                                                {t(p.labelKey)}
                                             </button>
                                         ))}
                                         <span
@@ -3157,7 +3265,7 @@ const Home = () => {
                                     </div>
                                     {typingTags && (
                                         <TagSuggestionList
-                                            heading={`Tags matching "${searchQuery.trim()}"`}
+                                            heading={t('home-tags-matching', { query: searchQuery.trim() })}
                                             labels={tagSearchView?.labels ?? []}
                                             typed={tagSearchView?.typed ?? null}
                                             failed={!!tagSearchView?.failed}
@@ -3168,13 +3276,13 @@ const Home = () => {
                                     <>
                                     <div className="flex items-center justify-between px-3 py-1">
                                         <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-textSecondary">
-                                            <Clock size={11} /> Recent · {scopeLabel}
+                                            <Clock size={11} /> {t('home-recent-searches', { scope: scopeLabel })}
                                         </span>
                                         <button
                                             onMouseDown={(e) => { e.preventDefault(); setRecentSearches(clearRecentSearches(searchScope)); }}
                                             className="text-[11px] text-textSecondary hover:text-textPrimary transition-colors"
                                         >
-                                            Clear
+                                            {t('common-clear')}
                                         </button>
                                     </div>
                                     {items.map((r) => (
@@ -3193,13 +3301,13 @@ const Home = () => {
                                                       : <User size={14} className="flex-shrink-0 text-textSecondary" />}
                                                 <span className="truncate">{r.query}</span>
                                                 <span className="ml-auto flex-shrink-0 text-[11px] text-textSecondary">
-                                                    {r.mode === 'categories' ? 'Category' : r.mode === 'tags' ? 'Tag' : 'Channel'}
+                                                    {r.mode === 'categories' ? t('home-search-kind-category') : r.mode === 'tags' ? t('home-search-kind-tag') : t('home-search-kind-channel')}
                                                 </span>
                                             </button>
                                             <button
                                                 onMouseDown={(e) => { e.preventDefault(); setRecentSearches(removeRecentSearch(searchScope, r.query, r.mode)); }}
                                                 className="flex-shrink-0 rounded p-1 text-textSecondary opacity-0 transition-all hover:text-textPrimary group-hover:opacity-100"
-                                                aria-label={`Remove ${r.query}`}
+                                                aria-label={t('home-remove-recent', { query: r.query })}
                                             >
                                                 <X size={12} />
                                             </button>
@@ -3209,7 +3317,7 @@ const Home = () => {
                                     )}
                                     {tagsMode && !typingTags && (
                                         <TagSuggestionList
-                                            heading={TAG_COPY.onScreen}
+                                            heading={t(TAG_COPY_KEYS.onScreen)}
                                             labels={searchTagsOnScreen}
                                             typed={null}
                                             failed={false}
@@ -3249,43 +3357,50 @@ const Home = () => {
                     : undefined}
             >
                 
-                {/* top-14, not top-4: sticky resolves against the scrollport, which
-                    starts at the window edge, so a 16px offset would park this row
-                    underneath the title bar's clusters. */}
+                {/* Unified sticky Back + scrolled category capsule inside the
+                    pt-14 scroller: sticks at y=56px (16px below the 40px title bar)
+                    with zero gap between the arrow and scrolled title. */}
                 {activeTab === 'category' && selectedCategory && (
-                    <div className="sticky top-14 mt-2 z-30 h-0 overflow-visible flex items-center justify-between w-full pointer-events-none">
-                        <div className="flex items-center gap-3 text-textPrimary">
-                            <div
-                                style={{
-                                    opacity: isScrolledPastHero && !categoryNameless ? 1 : 0,
-                                    transform: `translateY(${isScrolledPastHero && !categoryNameless ? 0 : 10}px)`,
-                                    transition: 'opacity 0.2s ease, transform 0.2s ease',
-                                }}
-                                className="h-[44px] glass-panel rounded-xl px-4 flex items-center shadow-lg pointer-events-auto bg-background/80 backdrop-blur-md border border-white/5"
-                            >
-                                <span className="font-bold text-sm truncate max-w-[200px] sm:max-w-[400px]">
-                                    {selectedCategory.name}
-                                </span>
-                            </div>
+                    <div
+                        data-category-sticky-header=""
+                        className={`sticky ${IS_MOBILE ? 'top-2' : 'top-0'} z-30 h-0 overflow-visible flex items-start justify-between w-full pointer-events-none`}
+                    >
+                        <div className="inline-flex items-center h-[40px] glass-panel rounded-xl shadow-lg bg-background/90 backdrop-blur-md border border-white/10 pointer-events-auto overflow-hidden text-textPrimary">
+                            <Tooltip content={t('nav-flipper-back-browse')} side="bottom">
+                                <button
+                                    type="button"
+                                    data-category-sticky-back=""
+                                    onClick={() => navigateBack()}
+                                    aria-label={t('nav-flipper-back-browse')}
+                                    className="w-[40px] h-[40px] shrink-0 flex items-center justify-center text-textSecondary hover:text-textPrimary hover:bg-white/[0.06] transition-colors cursor-pointer"
+                                >
+                                    <ArrowLeft size={17} weight="bold" aria-hidden />
+                                </button>
+                            </Tooltip>
+                            {isScrolledPastHero && !categoryNameless && (
+                                <>
+                                    <span className="w-px h-4 bg-white/10 shrink-0" aria-hidden />
+                                    <span className="pl-3 pr-3.5 font-bold text-sm truncate max-w-[200px] sm:max-w-[400px]">
+                                        {selectedCategory.name}
+                                    </span>
+                                </>
+                            )}
                         </div>
-                        
                     </div>
                 )}
                 
                 {activeTab === 'category' && selectedCategory && (
                     <>
-                    <div ref={heroSentinelRef} className="h-px w-full -mt-px pointer-events-none" aria-hidden="true" />
                     <div 
-                        style={{ opacity: isScrolledPastHero ? 0 : 1, transition: 'opacity 0.15s ease' }}
                         className="flex gap-4 sm:gap-6 w-full max-w-[900px] items-start pb-6 mt-2 ml-[56px] relative z-10"
                     >
                         <div className="flex-shrink-0">
-                            <div className={`w-[108px] h-[144px] sm:w-[144px] sm:h-[192px] bg-white/5 rounded-xl overflow-hidden shadow-[0_8px_30px_rgba(0,0,0,0.6)] border border-white/10 flex items-center justify-center ${detailsPending && !categoryDetails?.boxArtUrl && !selectedCategory?.box_art_url ? 'animate-pulse' : ''}`}>
-                                {(categoryDetails?.boxArtUrl || selectedCategory?.box_art_url) ? (
+                            <div className={`w-[108px] h-[144px] sm:w-[144px] sm:h-[192px] bg-white/5 rounded-xl overflow-hidden shadow-[0_8px_30px_rgba(0,0,0,0.6)] border border-white/10 flex items-center justify-center ${detailsPending && !matchedCategoryDetails?.boxArtUrl && !selectedCategory?.box_art_url ? 'animate-pulse' : ''}`}>
+                                {(matchedCategoryDetails?.boxArtUrl || selectedCategory?.box_art_url) ? (
                                     <img 
-                                        src={getGameBoxArt(categoryDetails?.boxArtUrl || selectedCategory.box_art_url)} 
+                                        src={getGameBoxArt(matchedCategoryDetails?.boxArtUrl || selectedCategory.box_art_url)} 
                                         alt={selectedCategory.name}
-                                        className={`w-full h-full object-cover transition-opacity duration-300 ${isLoadingCategoryDetails && !categoryDetails?.boxArtUrl ? 'opacity-50' : 'opacity-100'}`}
+                                        className={`w-full h-full object-cover transition-opacity duration-300 ${isLoadingCategoryDetails && !matchedCategoryDetails?.boxArtUrl ? 'opacity-50' : 'opacity-100'}`}
                                         loading="lazy"
                                     />
                                 ) : (
@@ -3302,7 +3417,7 @@ const Home = () => {
                                 {categoryProblem ? (
                                     <div className="flex items-center gap-3 min-w-0 flex-1">
                                         <p role="status" className="text-lg font-semibold text-textSecondary">
-                                            {categoryProblem === 'missing' ? "There's no Twitch category with this id." : "Couldn't load this category"}
+                                            {categoryProblem === 'missing' ? t('home-category-missing') : t('home-category-load-failed')}
                                         </p>
                                         {categoryProblem === 'failed' && (
                                             <button
@@ -3311,7 +3426,7 @@ const Home = () => {
                                                 aria-disabled={categoryRetrying || undefined}
                                                 className="glass-button px-2.5 py-1 shrink-0 text-[11px] font-bold tracking-wide text-textSecondary hover:text-textPrimary active:scale-95"
                                             >
-                                                Try again
+                                                {t('common-try-again')}
                                             </button>
                                         )}
                                     </div>
@@ -3319,12 +3434,12 @@ const Home = () => {
                                     <h1 className="min-w-0 flex-1">
                                         {/* The height of the finished title's line, so nothing moves when the name lands. */}
                                         <span className="block h-8 sm:h-9 w-56 rounded-md bg-white/10 animate-pulse" aria-hidden="true" />
-                                        <span className="sr-only">Loading category</span>
+                                        <span className="sr-only">{t('home-category-loading')}</span>
                                     </h1>
                                 ) : (
-                                    <Tooltip content={categoryDetails?.displayName || selectedCategory.name} side="bottom">
+                                    <Tooltip content={matchedCategoryDetails?.displayName || selectedCategory.name} side="bottom">
                                         <h1 className="min-w-0 flex-1 text-2xl sm:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-textPrimary to-textSecondary truncate leading-tight">
-                                            {categoryDetails?.displayName || selectedCategory.name}
+                                            {matchedCategoryDetails?.displayName || selectedCategory.name}
                                         </h1>
                                     </Tooltip>
                                 )}
@@ -3334,7 +3449,7 @@ const Home = () => {
                                     <button
                                         type="button"
                                         onClick={(e) => toggleFavoriteCategory(e, categoryPageFavorite, !isCategoryPageFavorite)}
-                                        aria-label={`Favorite ${categoryPageFavorite.name}`}
+                                        aria-label={t('home-favorite-category-aria', { name: categoryPageFavorite.name })}
                                         aria-pressed={isCategoryPageFavorite}
                                         className={`glass-button flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 shrink-0 text-[11px] font-bold tracking-wide hover:text-textPrimary active:scale-95 ${isCategoryPageFavorite ? 'text-textPrimary' : 'text-textSecondary'}`}
                                     >
@@ -3347,7 +3462,7 @@ const Home = () => {
                                             strokeWidth={isCategoryPageFavorite ? 1.5 : 2}
                                             className={isCategoryPageFavorite ? 'drop-shadow-[0_2px_6px_color-mix(in_srgb,var(--color-highlight-pink)_50%,transparent)]' : ''}
                                         />
-                                        <span>Favorite</span>
+                                        <span>{t('common-favorite')}</span>
                                     </button>
                                 )}
                                 {/* Beside the heart, so the Followers chip arriving later
@@ -3356,25 +3471,25 @@ const Home = () => {
                                     its width and nothing in the row shifts. */}
                                 {categoryPageFavorite && (
                                     <>
-                                        <Tooltip content={categoryShareCopied ? 'Link copied!' : 'Copy a link to this category'} side="bottom">
+                                        <Tooltip content={categoryShareCopied ? t('home-link-copied') : t('home-copy-category-link')} side="bottom">
                                             <button
                                                 type="button"
                                                 onClick={() => { void handleShareCategory(); }}
-                                                aria-label="Share category"
+                                                aria-label={t('home-share-category')}
                                                 className={`glass-button flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 shrink-0 text-[11px] font-bold tracking-wide hover:text-textPrimary active:scale-95 ${categoryShareCopied ? 'text-success' : 'text-textSecondary'}`}
                                             >
                                                 {categoryShareCopied ? <Check size={12} /> : <ShareNetwork size={12} weight="bold" />}
-                                                <span>Share</span>
+                                                <span>{t('common-share')}</span>
                                             </button>
                                         </Tooltip>
-                                        <span role="status" className="sr-only">{categoryShareCopied ? 'Link copied!' : ''}</span>
+                                        <span role="status" className="sr-only">{categoryShareCopied ? t('home-link-copied') : ''}</span>
                                     </>
                                 )}
-                               {categoryDetails?.followersCount != null && (
+                               {matchedCategoryDetails?.followersCount != null && (
                                     <div className="glass-badge flex items-center gap-1.5 whitespace-nowrap !bg-white/5 backdrop-blur-md px-2.5 py-1 shrink-0">
                                         <Users size={12} className="text-accent" />
                                         <span className="text-[11px] font-bold text-textPrimary tracking-wide">
-                                            {new Intl.NumberFormat('en-US', { notation: "compact", compactDisplay: "short" }).format(categoryDetails.followersCount)} Followers
+                                            {t('home-followers', { count: matchedCategoryDetails.followersCount, shown: fmt.compact(matchedCategoryDetails.followersCount) })}
                                         </span>
                                     </div>
                                 )}
@@ -3393,7 +3508,7 @@ const Home = () => {
                                     >
                                         <CardChip kind="drops">
                                             <Package size={11} />
-                                            <span>DROPS ENABLED</span>
+                                            <span>{t('home-drops-enabled')}</span>
                                         </CardChip>
                                     </button>
                                 )}
@@ -3403,8 +3518,8 @@ const Home = () => {
                                         <div className="h-5 w-20 bg-white/5 rounded-full animate-pulse px-2"></div>
                                         <div className="h-5 w-14 bg-white/5 rounded-full animate-pulse px-2"></div>
                                     </>
-                                ) : categoryDetails?.tags && categoryDetails.tags.length > 0 ? (
-                                    categoryDetails.tags.slice(0, 5).map(tag => (
+                                ) : matchedCategoryDetails?.tags && matchedCategoryDetails.tags.length > 0 ? (
+                                    matchedCategoryDetails.tags.slice(0, 5).map(tag => (
                                         <span key={tag.id} className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-textSecondary truncate max-w-[150px] shadow-sm tracking-wide">
                                             {tag.localizedName}
                                         </span>
@@ -3418,7 +3533,7 @@ const Home = () => {
                                          <div className="h-3 bg-white/10 rounded w-full animate-pulse"></div>
                                          <div className="h-3 bg-white/10 rounded w-5/6 animate-pulse"></div>
                                      </div>
-                                ) : categoryDetails?.description ? (
+                                ) : matchedCategoryDetails?.description ? (
                                     <div className="relative">
                                         <motion.div 
                                             initial={false}
@@ -3432,10 +3547,10 @@ const Home = () => {
                                             className="overflow-hidden"
                                         >
                                             <p className={`text-[13px] sm:text-[14px] text-textSecondary/90 font-medium leading-[24px] ${isDescriptionClamped ? 'line-clamp-2' : ''}`}>
-                                                {categoryDetails.description}
+                                                {matchedCategoryDetails.description}
                                             </p>
                                         </motion.div>
-                                        {!isDescriptionExpanded && categoryDetails.description.length > 100 && (
+                                        {!isDescriptionExpanded && matchedCategoryDetails.description.length > 100 && (
                                             <div className="mt-1 flex items-center justify-start pointer-events-none">
                                                 <button 
                                                     onClick={(e) => { 
@@ -3445,7 +3560,7 @@ const Home = () => {
                                                     }}
                                                     className="text-[12px] font-bold text-accent hover:text-textPrimary pointer-events-auto transition-colors"
                                                 >
-                                                    Read More
+                                                    {t('home-read-more')}
                                                 </button>
                                             </div>
                                         )}
@@ -3455,17 +3570,18 @@ const Home = () => {
                                                     onClick={(e) => { e.stopPropagation(); setIsDescriptionExpanded(false); }}
                                                     className="text-[11px] font-bold text-textSecondary hover:text-textPrimary transition-colors"
                                                 >
-                                                    Show Less
+                                                    {t('home-show-less')}
                                                 </button>
                                             </div>
                                         )}
                                     </div>
                                 ) : (
-                                    <p className="text-[13px] text-textSecondary/40 italic">No description available</p>
+                                    <p className="text-[13px] text-textSecondary/40 italic">{t('home-no-description')}</p>
                                 )}
                             </div>
                         </div>
                     </div>
+                    <div ref={heroSentinelRef} className="h-px w-full -mt-px pointer-events-none" aria-hidden="true" />
                     </>
                 )}
 
@@ -3498,7 +3614,7 @@ const Home = () => {
                                         {cat.name}
                                     </h3>
                                     <p className="text-textSecondary text-xs mt-0.5">
-                                        {formatViewerCount(cat.viewer_count)} viewers
+                                        {t('home-viewers-shown', { count: cat.viewer_count, shown: formatViewerCount(cat.viewer_count) })}
                                     </p>
                                 </div>
                             </div>
@@ -3507,18 +3623,22 @@ const Home = () => {
                 )}
 
                 {isProviderView && activeTab === 'browse' && providerCategory && (
-                    <div className="mb-3 flex items-center gap-2">
+                    <div
+                        data-provider-category-sticky=""
+                        className="sticky top-0 z-30 -mx-2 mb-3 flex items-center gap-2 rounded-xl bg-glass-base/90 px-2 py-2 shadow-lg backdrop-blur-md border border-white/10"
+                    >
                         <button
+                            type="button"
                             onClick={() => navigateBack()}
                             className="glass-button-secondary px-2.5 py-1.5 text-[13px] text-textSecondary hover:text-textPrimary rounded-lg transition-colors"
                         >
-                            ← All categories
+                            {t('home-all-categories')}
                         </button>
                         <h2 className="text-textPrimary font-semibold text-[15px]">{providerCategory.name}</h2>
                         {/* Opened from a stream, a category may have no count yet. */}
                         {providerCategory.viewer_count > 0 && (
                             <span className="text-textSecondary text-xs">
-                                {providerCategory.viewer_count.toLocaleString()} viewers
+                                {t('viewers-count', { count: providerCategory.viewer_count })}
                             </span>
                         )}
                     </div>
@@ -3531,7 +3651,7 @@ const Home = () => {
                     <>
                         {favoriteCategories.length > 0 && (
                             <div className="mb-6 border-b border-borderSubtle/40 pb-4">
-                                <h3 className="mb-3 text-sm font-semibold text-textSecondary">Favorites</h3>
+                                <h3 className="mb-3 text-sm font-semibold text-textSecondary">{t('home-favorites')}</h3>
                                 <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-3">
                                     {favoriteCategories.map((game) => renderCategoryCard(game, 'fav-'))}
                                 </div>
@@ -3539,13 +3659,13 @@ const Home = () => {
                         )}
                         {isLoadingGames ? (
                             <div className="relative h-full min-h-[400px] flex items-center justify-center">
-                                <LoadingWidget useFunnyMessages={false} message="Loading categories..." fullScreen={false} />
+                                <LoadingWidget useFunnyMessages={false} message={t('home-loading-categories')} fullScreen={false} />
                             </div>
                         ) : topGames.length === 0 ? (
                             <div className="flex items-center justify-center h-full">
                                 <div className="text-center glass-panel p-6 max-w-sm">
-                                    <h3 className="text-base font-bold text-textPrimary mb-1">No Categories Found</h3>
-                                    <p className="text-textSecondary text-sm">Could not load categories.</p>
+                                    <h3 className="text-base font-bold text-textPrimary mb-1">{t('home-categories-empty-title')}</h3>
+                                    <p className="text-textSecondary text-sm">{t('home-categories-empty-body')}</p>
                                 </div>
                             </div>
                         ) : (
@@ -3562,7 +3682,7 @@ const Home = () => {
                                 {isUnifiedView && unifiedCategories.length > 0 && (
                                     <div className="mt-6 border-t border-borderSubtle/40 pt-4">
                                         <h3 className="mb-3 text-sm font-semibold text-textSecondary">
-                                            On other platforms
+                                            {t('home-other-platforms')}
                                         </h3>
                                         <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-3">
                                             {unifiedCategories.map((cat) => (
@@ -3589,7 +3709,7 @@ const Home = () => {
                                                         {/* Same rule as the stream cards: a bare mark in the
                                                             tile's bottom-right, never over the artwork. */}
                                                         <div className="mt-0.5 flex items-center justify-between gap-1">
-                                                            <span className="text-textSecondary text-xs truncate">{formatViewerCount(cat.viewer_count)} viewers</span>
+                                                            <span className="text-textSecondary text-xs truncate">{t('home-viewers-shown', { count: cat.viewer_count, shown: formatViewerCount(cat.viewer_count) })}</span>
                                                             <span className="flex flex-shrink-0 items-center opacity-80">
                                                                 <ProviderLogo provider={cat.provider} size={12} />
                                                             </span>
@@ -3607,7 +3727,7 @@ const Home = () => {
                                 )}
                                 {!hasMoreGames && topGames.length > 0 && (
                                     <div className="text-center py-6">
-                                        <p className="text-textSecondary text-xs">No more categories</p>
+                                        <p className="text-textSecondary text-xs">{t('home-no-more-categories')}</p>
                                     </div>
                                 )}
                             </>
@@ -3623,19 +3743,19 @@ const Home = () => {
                                     onClick={() => setCategoryActiveTab('live')}
                                     className={`px-4 py-1.5 text-sm font-bold !rounded-lg transition-all relative ${categoryActiveTab === 'live' ? 'glass-input text-textPrimary' : 'glass-button text-textSecondary/80 hover:text-textPrimary'}`}
                                 >
-                                    Live
+                                    {t('home-category-tab-live')}
                                 </button>
                                 <button
                                     onClick={() => setCategoryActiveTab('clips')}
                                     className={`px-4 py-1.5 text-sm font-bold !rounded-lg transition-all relative ${categoryActiveTab === 'clips' ? 'glass-input text-textPrimary' : 'glass-button text-textSecondary/80 hover:text-textPrimary'}`}
                                 >
-                                    Clips
+                                    {t('home-category-tab-clips')}
                                 </button>
                                 <button
                                     onClick={() => setCategoryActiveTab('videos')}
                                     className={`px-4 py-1.5 text-sm font-bold !rounded-lg transition-all relative ${categoryActiveTab === 'videos' ? 'glass-input text-textPrimary' : 'glass-button text-textSecondary/80 hover:text-textPrimary'}`}
                                 >
-                                    Videos
+                                    {t('home-category-tab-videos')}
                                 </button>
                             </div>
 
@@ -3660,7 +3780,7 @@ const Home = () => {
                                         </div>
                                         <input
                                             type="text"
-                                            placeholder={`Search ${categoryActiveTab}...`}
+                                            placeholder={categoryActiveTab === 'clips' ? t('home-search-clips-placeholder') : t('home-search-videos-placeholder')}
                                             value={mediaSearchQuery}
                                             onChange={(e) => setMediaSearchQuery(e.target.value)}
                                             className="glass-input !rounded-lg pl-9 pr-3 py-1.5 w-[140px] focus:w-[220px] outline-none text-sm text-textPrimary placeholder-textSecondary/50 font-medium transition-all"
@@ -3680,10 +3800,10 @@ const Home = () => {
                                             value={clipsPeriod}
                                             onChange={(val) => setClipsPeriod(val)}
                                             options={[
-                                                { value: '24h', label: 'Last 24 Hours' },
-                                                { value: '7d', label: 'Last 7 Days' },
-                                                { value: '30d', label: 'Last 30 Days' },
-                                                { value: 'all', label: 'All Time' }
+                                                { value: '24h', label: t('home-period-24h') },
+                                                { value: '7d', label: t('home-period-7d') },
+                                                { value: '30d', label: t('home-period-30d') },
+                                                { value: 'all', label: t('home-period-all') }
                                             ]}
                                         />
                                     )}
@@ -3693,19 +3813,19 @@ const Home = () => {
                                                 value={videosSort}
                                                 onChange={(val) => setVideosSort(val)}
                                                 options={[
-                                                    { value: 'time', label: 'Recent' },
-                                                    { value: 'trending', label: 'Trending' },
-                                                    { value: 'views', label: 'Most Viewed' }
+                                                    { value: 'time', label: t('home-sort-recent') },
+                                                    { value: 'trending', label: t('home-sort-trending') },
+                                                    { value: 'views', label: t('home-sort-most-viewed') }
                                                 ]}
                                             />
                                             <GlassSelect
                                                 value={videosPeriod}
                                                 onChange={(val) => setVideosPeriod(val)}
                                                 options={[
-                                                    { value: 'all', label: 'All Time' },
-                                                    { value: 'day', label: 'Last 24 Hours' },
-                                                    { value: 'week', label: 'Last 7 Days' },
-                                                    { value: 'month', label: 'Last 30 Days' }
+                                                    { value: 'all', label: t('home-period-all') },
+                                                    { value: 'day', label: t('home-period-24h') },
+                                                    { value: 'week', label: t('home-period-7d') },
+                                                    { value: 'month', label: t('home-period-30d') }
                                                 ]}
                                             />
                                         </>
@@ -3730,7 +3850,7 @@ const Home = () => {
                                     onClick={() => setHomeCategoryTags('', [])}
                                     className="text-[11px] font-semibold px-2 py-1 text-textSecondary hover:text-accent transition-colors"
                                 >
-                                    Clear all
+                                    {t('common-clear-all')}
                                 </button>
                             </div>
                         )}
@@ -3741,17 +3861,17 @@ const Home = () => {
                                     <div className="flex items-center justify-center h-full">
                                         <div className="text-center">
                                             <div className="animate-spin rounded-full h-12 w-12 border-4 border-glass border-t-accent mx-auto mb-3" />
-                                            <p className="text-textSecondary text-xs">Loading streams...</p>
+                                            <p className="text-textSecondary text-xs">{t('home-loading-streams')}</p>
                                         </div>
                                     </div>
                                 ) : baseLiveStreams.length === 0 ? (
                                     <div className="flex items-center justify-center h-full">
                                         <div className="text-center glass-panel p-6 max-w-sm">
-                                            <h3 className="text-base font-bold text-textPrimary mb-1">No Live Streams</h3>
+                                            <h3 className="text-base font-bold text-textPrimary mb-1">{t('home-no-live-streams')}</h3>
                                             <p className="text-textSecondary text-sm">
                                                 {tagMode
-                                                    ? categoryNote('tags', selectedCategory?.name ?? '', selectedCategoryTags.length)
-                                                    : categoryNote('live', selectedCategory?.name ?? '')}
+                                                    ? categoryNote('tags', selectedCategory?.name ?? '', t, selectedCategoryTags.length)
+                                                    : categoryNote('live', selectedCategory?.name ?? '', t)}
                                             </p>
                                         </div>
                                     </div>
@@ -3799,8 +3919,8 @@ const Home = () => {
                                                                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 animate-ghost-label">
                                                                     <LayoutGrid size={18} className="text-accent/50" />
                                                                     <span className="text-accent text-xs font-semibold truncate max-w-[80%]">{stream.user_name}</span>
-                                                                    <span className="text-textSecondary text-[10px]">Queued in MultiNook</span>
-                                                                    <Tooltip content="Recall from MultiNook" side="bottom">
+                                                                    <span className="text-textSecondary text-[10px]">{t('home-queued-in-multinook')}</span>
+                                                                    <Tooltip content={t('home-recall-from-multinook')} side="bottom">
                                                                         <button
                                                                             onClick={(e) => {
                                                                                 e.stopPropagation();
@@ -3836,24 +3956,31 @@ const Home = () => {
                                                                         {hasDrops && (
                                                                             <CardChip kind="drops">
                                                                                 <Package size={10} />
-                                                                                <span>DROPS</span>
+                                                                                <span>{t('home-drops-chip')}</span>
                                                                             </CardChip>
                                                                         )}
                                                                         {activeHypeTrainChannels.get(stream.user_id) && (
                                                                             <HypeTrainChip info={activeHypeTrainChannels.get(stream.user_id)!} />
                                                                         )}
                                                                     </div>
-                                                                    <CardChip
-                                                                        kind="neutral"
-                                                                        className="absolute bottom-1.5 left-1.5 tabular-nums"
-                                                                        aria-label={`Live, ${stream.viewer_count.toLocaleString()} viewers`}
-                                                                    >
-                                                                        <span className="blend-live-dot" aria-hidden />
-                                                                        {stream.viewer_count.toLocaleString()}
-                                                                    </CardChip>
+                                                                    {(() => {
+                                                                        const rowCollab = groupFor(collaborations, sharedChats, stream);
+                                                                        const shownCount = displayedViewerCount(stream.viewer_count, rowCollab) ?? stream.viewer_count;
+                                                                        const note = combinedViewerNote(stream.viewer_count, rowCollab);
+                                                                        return (
+                                                                            <CardChip
+                                                                                kind="neutral"
+                                                                                className="absolute bottom-1.5 left-1.5 tabular-nums"
+                                                                                aria-label={note ?? t('viewers-live-aria', { count: shownCount })}
+                                                                            >
+                                                                                <span className="blend-live-dot" aria-hidden />
+                                                                                {fmt.number(shownCount)}
+                                                                            </CardChip>
+                                                                        );
+                                                                    })()}
                                                                     {watchStreakFor(watchStreaks, stream) > 0 && (
                                                                         <div className="absolute bottom-1.5 right-1.5">
-                                                                            <Tooltip content={streakWording(watchStreakFor(watchStreaks, stream))} side="top">
+                                                                            <Tooltip content={streakWording(watchStreakFor(watchStreaks, stream), t)} side="top">
                                                                             <CardChip kind="streak">
                                                                                 <StreakMark count={watchStreakFor(watchStreaks, stream)} ground="dark" />
                                                                             </CardChip>
@@ -3910,7 +4037,7 @@ const Home = () => {
                                                                         {/* Browsing a category is one of the two places you
                                                                             actually FIND someone new, so it needs the same
                                                                             heart the main grid has. */}
-                                                                        <Tooltip content={isFavorite ? 'Remove from favorites' : 'Add to favorites'} side="top">
+                                                                        <Tooltip content={isFavorite ? t('home-favorite-remove') : t('home-favorite-add')} side="top">
                                                                         <button
                                                                             onClick={(e) => { void handleFavoriteClick(e, stream); }}
                                                                             className="p-1 flex items-center justify-center bg-transparent transition-transform duration-300 hover:scale-110 active:scale-95 flex-shrink-0"
@@ -3949,7 +4076,7 @@ const Home = () => {
                                 {!(tagMode ? tagList.hasMore : hasMoreCategoryStreams) && baseLiveStreams.length > 0 && (
                                     <div className="text-center py-6 w-full">
                                         <p className="text-textSecondary text-xs">
-                                            {tagMode ? 'No more streams with these tags' : 'No more category streams'}
+                                            {tagMode ? t('home-no-more-tag-streams') : t('home-no-more-category-streams')}
                                         </p>
                                     </div>
                                 )}
@@ -3962,15 +4089,15 @@ const Home = () => {
                                     <div className="flex items-center justify-center h-full pt-10">
                                         <div className="text-center">
                                             <div className="animate-spin rounded-full h-12 w-12 border-4 border-glass border-t-accent mx-auto mb-3" />
-                                            <p className="text-textSecondary text-xs">Loading clips...</p>
+                                            <p className="text-textSecondary text-xs">{t('home-loading-clips')}</p>
                                         </div>
                                     </div>
                                 ) : categoryClips.length === 0 ? (
                                     <div className="flex items-center justify-center h-[300px]">
                                         <div className="text-center glass-panel p-6 max-w-sm">
-                                            <h3 className="text-base font-bold text-textPrimary mb-1">No Clips Found</h3>
+                                            <h3 className="text-base font-bold text-textPrimary mb-1">{t('home-clips-empty-title')}</h3>
                                             <p className="text-textSecondary text-sm">
-                                                {categoryNote('clips', selectedCategory?.name ?? '')}
+                                                {categoryNote('clips', selectedCategory?.name ?? '', t)}
                                             </p>
                                         </div>
                                     </div>
@@ -3985,9 +4112,9 @@ const Home = () => {
                                          return (
                                              <div className="flex items-center justify-center h-[300px]">
                                                  <div className="text-center glass-panel p-6 max-w-sm">
-                                                     <h3 className="text-base font-bold text-textPrimary mb-1">No Results Search</h3>
+                                                     <h3 className="text-base font-bold text-textPrimary mb-1">{t('home-no-results')}</h3>
                                                      <p className="text-textSecondary text-sm">
-                                                         No clips match your search "{mediaSearchQuery}".
+                                                         {t('home-clips-no-match', { query: mediaSearchQuery })}
                                                      </p>
                                                  </div>
                                              </div>
@@ -4007,7 +4134,7 @@ const Home = () => {
                                 )}
                                 {!hasMoreCategoryClips && categoryClips.length > 0 && (
                                     <div className="text-center py-6 w-full">
-                                        <p className="text-textSecondary text-xs">End of clips</p>
+                                        <p className="text-textSecondary text-xs">{t('home-end-of-clips')}</p>
                                     </div>
                                 )}
                             </>
@@ -4019,15 +4146,15 @@ const Home = () => {
                                     <div className="flex items-center justify-center h-full pt-10">
                                         <div className="text-center">
                                             <div className="animate-spin rounded-full h-12 w-12 border-4 border-glass border-t-accent mx-auto mb-3" />
-                                            <p className="text-textSecondary text-xs">Loading videos...</p>
+                                            <p className="text-textSecondary text-xs">{t('home-loading-videos')}</p>
                                         </div>
                                     </div>
                                 ) : categoryVideos.length === 0 ? (
                                     <div className="flex items-center justify-center h-[300px]">
                                         <div className="text-center glass-panel p-6 max-w-sm">
-                                            <h3 className="text-base font-bold text-textPrimary mb-1">No Videos Found</h3>
+                                            <h3 className="text-base font-bold text-textPrimary mb-1">{t('home-videos-empty-title')}</h3>
                                             <p className="text-textSecondary text-sm">
-                                                {categoryNote('videos', selectedCategory?.name ?? '')}
+                                                {categoryNote('videos', selectedCategory?.name ?? '', t)}
                                             </p>
                                         </div>
                                     </div>
@@ -4042,9 +4169,9 @@ const Home = () => {
                                          return (
                                              <div className="flex items-center justify-center h-[300px]">
                                                  <div className="text-center glass-panel p-6 max-w-sm">
-                                                     <h3 className="text-base font-bold text-textPrimary mb-1">No Results Search</h3>
+                                                     <h3 className="text-base font-bold text-textPrimary mb-1">{t('home-no-results')}</h3>
                                                      <p className="text-textSecondary text-sm">
-                                                         No videos match your search "{mediaSearchQuery}".
+                                                         {t('home-videos-no-match', { query: mediaSearchQuery })}
                                                      </p>
                                                  </div>
                                              </div>
@@ -4064,7 +4191,7 @@ const Home = () => {
                                 )}
                                 {!hasMoreCategoryVideos && categoryVideos.length > 0 && (
                                     <div className="text-center py-6 w-full">
-                                        <p className="text-textSecondary text-xs">End of videos</p>
+                                        <p className="text-textSecondary text-xs">{t('home-end-of-videos')}</p>
                                     </div>
                                 )}
                             </>
@@ -4090,7 +4217,7 @@ const Home = () => {
                             <div className="flex items-center justify-center h-full">
                                 <div className="text-center">
                                     <div className="animate-spin rounded-full h-12 w-12 border-4 border-glass border-t-accent mx-auto mb-3" />
-                                    <p className="text-textSecondary text-xs">{isLoadingProvider ? 'Loading streams...' : 'Searching...'}</p>
+                                    <p className="text-textSecondary text-xs">{isLoadingProvider ? t('home-loading-streams') : t('home-searching')}</p>
                                 </div>
                             </div>
                         ) : /* The Twitch login prompt is Twitch's own: other platforms browse signed out. */
@@ -4098,20 +4225,20 @@ const Home = () => {
                             <div className="flex items-center justify-center h-full">
                                 <div className="text-center glass-panel p-6 max-w-sm">
                                     <h3 className="text-base font-bold text-textPrimary mb-1">
-                                        {twitchSignInReason ? 'Sign In Again' : 'Not Logged In'}
+                                        {twitchSignInReason ? t('home-sign-in-again') : t('home-not-logged-in')}
                                     </h3>
                                     <p className="text-textSecondary text-sm mb-4">
                                         {twitchSignInReason
-                                            ? signInReasonText(twitchSignInReason)
-                                            : 'Log in to see your followed streams.'}
+                                            ? signInReasonText(twitchSignInReason, t)
+                                            : t('home-login-to-see-follows')}
                                     </p>
                                     <div className="flex justify-center">
                                         <PlatformLoginButton
                                             provider="twitch"
                                             onClick={loginToTwitch}
                                             busy={isLoading}
-                                            busyLabel="Logging in…"
-                                            label={twitchSignInReason ? 'Sign in with Twitch' : undefined}
+                                            busyLabel={t('home-logging-in')}
+                                            label={twitchSignInReason ? t('home-sign-in-with-twitch') : undefined}
                                         />
                                     </div>
                                 </div>
@@ -4122,9 +4249,9 @@ const Home = () => {
                         isProviderView && activeTab === 'following' && !providerConnected ? (
                             <div className="flex items-center justify-center h-full">
                                 <div className="text-center glass-panel p-6 max-w-sm">
-                                    <h3 className="text-base font-bold text-textPrimary mb-1">Not Connected</h3>
+                                    <h3 className="text-base font-bold text-textPrimary mb-1">{t('home-not-connected')}</h3>
                                     <p className="text-textSecondary text-sm mb-4">
-                                        Connect your {providerLabel(providerFilter as ProviderId)} account to see the channels you follow.
+                                        {t('home-connect-account-body', { provider: providerLabel(providerFilter as ProviderId) })}
                                     </p>
                                     <div className="flex justify-center">
                                         <PlatformLoginButton
@@ -4140,33 +4267,33 @@ const Home = () => {
                                 <div className="text-center glass-panel p-6 max-w-sm">
                                     <h3 className="text-base font-bold text-textPrimary mb-1">
                                         {providerError
-                                            ? 'Could Not Load Streams'
+                                            ? t('home-load-streams-failed-title')
                                             : isProviderView && activeTab === 'following' && providerFollows.every((f) => f.provider !== providerFilter) && !(providerFilter === 'tiktok' && tiktokSignedIn)
-                                                ? `No ${providerLabel(providerFilter as ProviderId)} Channels Yet`
-                                                : activeTab === 'following' ? 'No Live Streams' : activeTab === 'recommended' ? 'No Streams' : 'No Results'}
+                                                ? t('home-no-provider-channels-title', { provider: providerLabel(providerFilter as ProviderId) })
+                                                : activeTab === 'following' ? t('home-no-live-streams') : activeTab === 'recommended' ? t('home-no-streams') : t('home-no-results')}
                                     </h3>
                                     <p className="text-textSecondary text-sm">
                                         {isProviderView
                                             ? providerError
-                                                ? `${providerLabel(providerFilter as ProviderId)} could not be reached right now.`
+                                                ? t('home-provider-unreachable', { provider: providerLabel(providerFilter as ProviderId) })
                                                 : activeTab === 'following'
                                                     ? providerFollows.every((f) => f.provider !== providerFilter) && !(providerFilter === 'tiktok' && tiktokSignedIn)
                                                         // Say the account isn't connected, rather than
                                                         // implying we checked and found nobody live.
                                                         ? connectImportsFollows
-                                                            ? `Connect your ${providerLabel(providerFilter as ProviderId)} account in Settings to see the channels you follow.`
+                                                            ? t('home-connect-in-settings', { provider: providerLabel(providerFilter as ProviderId) })
                                                             : providerFilter === 'tiktok'
-                                                                ? 'Sign in to see the TikTok creators you follow.'
-                                                                : `Follow ${providerLabel(providerFilter as ProviderId)} creators you find in Discover and they will show up here.`
-                                                        : `None of the ${providerLabel(providerFilter as ProviderId)} channels you follow are live.`
-                                                    : `Nothing live on ${providerLabel(providerFilter as ProviderId)} right now.`
+                                                                ? t('home-tiktok-sign-in')
+                                                                : t('home-follow-creators-hint', { provider: providerLabel(providerFilter as ProviderId) })
+                                                        : t('home-none-live-provider', { provider: providerLabel(providerFilter as ProviderId) })
+                                                    : t('home-nothing-live-provider', { provider: providerLabel(providerFilter as ProviderId) })
                                             : activeTab === 'following'
-                                            ? 'None of your followed channels are live.'
+                                            ? t('home-none-followed-live')
                                             : activeTab === 'recommended'
-                                                ? 'Could not load streams.'
+                                                ? t('home-load-streams-failed-body')
                                                 : searchMode === 'categories'
-                                                    ? `No categories found for "${searchQuery}".`
-                                                    : `No channels found for "${searchQuery}".`}
+                                                    ? t('home-no-categories-for', { query: searchQuery })
+                                                    : t('home-no-channels-for', { query: searchQuery })}
                                     </p>
                                     {/* The browse button below is only shown once CONNECTED:
                                         otherwise it competed with the login panel, offering to
@@ -4186,13 +4313,13 @@ const Home = () => {
                                             </div>
                                             <div className="mt-4 pt-4 border-t border-borderSubtle">
                                                 <p className="text-textSecondary text-xs mb-3">
-                                                    Or follow creators you find in Discover
+                                                    {t('home-or-follow-discover')}
                                                 </p>
                                                 <button
                                                     onClick={() => setActiveTab('recommended')}
                                                     className="glass-button px-4 py-2 text-sm font-medium rounded-lg transition-all hover:scale-105 mx-auto"
                                                 >
-                                                    Browse TikTok
+                                                    {t('home-browse-tiktok')}
                                                 </button>
                                             </div>
                                         </>
@@ -4203,7 +4330,7 @@ const Home = () => {
                                             onClick={() => setActiveTab(showsCategoriesTab ? 'browse' : 'recommended')}
                                             className="glass-button mt-4 px-4 py-2 text-sm font-medium rounded-lg transition-all hover:scale-105 mx-auto"
                                         >
-                                            Browse {providerLabel(providerFilter as ProviderId)}
+                                            {t('home-browse-provider', { provider: providerLabel(providerFilter as ProviderId) })}
                                         </button>
                                     )}
                                     {/* Browse and search do still load signed out, but must not
@@ -4212,7 +4339,7 @@ const Home = () => {
                                     {isProviderView && !providerConnected && activeTab !== 'following' && (
                                         <div className="mt-4 pt-4 border-t border-borderSubtle">
                                             <p className="text-textSecondary text-xs mb-3">
-                                                Connect {providerLabel(providerFilter as ProviderId)} to follow channels and chat
+                                                {t('home-connect-to-follow', { provider: providerLabel(providerFilter as ProviderId) })}
                                             </p>
                                             <div className="flex justify-center">
                                                 <PlatformLoginButton
@@ -4227,14 +4354,14 @@ const Home = () => {
                                     {!isAuthenticated && !isProviderView && activeTab === 'recommended' && (
                                         <div className="mt-4 pt-4 border-t border-borderSubtle">
                                             <p className="text-textSecondary text-xs mb-3">
-                                                Log in for a better experience
+                                                {t('home-login-better-experience')}
                                             </p>
                                             <div className="flex justify-center">
                                                 <PlatformLoginButton
                                                     provider="twitch"
                                                     onClick={loginToTwitch}
                                                     busy={isLoading}
-                                                    busyLabel="Logging in…"
+                                                    busyLabel={t('home-logging-in')}
                                                 />
                                             </div>
                                         </div>
@@ -4246,6 +4373,47 @@ const Home = () => {
                                 {activeTab === 'search' && searchMode === 'categories' && categorySearchResults.length > 0 && (
                                     <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-3">
                                         {categorySearchResults.map(game => renderCategoryCard(game))}
+                                    </div>
+                                )}
+                                {activeTab === 'search' && searchMode === 'streamers' && categorySearchResults.length > 0 && (
+                                    <div
+                                        data-search-categories-shelf=""
+                                        className={displayStreams.length > 0 || offlineSearchResults.length > 0 ? 'mb-6' : ''}
+                                    >
+                                        <div className="pb-3 flex items-center gap-2">
+                                            <LayoutGrid size={14} className="text-textSecondary/70" />
+                                            <h3 className="text-sm font-semibold text-textSecondary uppercase tracking-wide">
+                                                {t('home-tab-categories')}
+                                            </h3>
+                                            <span className="text-xs font-semibold text-textSecondary/70 tabular-nums">
+                                                {categorySearchResults.length}
+                                            </span>
+                                        </div>
+                                        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-3">
+                                            {categorySearchResults.map(game => renderCategoryCard(game))}
+                                        </div>
+                                        {(displayStreams.length > 0 || offlineSearchResults.length > 0) && (
+                                            <div
+                                                className="mt-6 h-px bg-borderSubtle/70"
+                                                style={{
+                                                    WebkitMaskImage:
+                                                        'linear-gradient(to right, transparent, black 26%, black 74%, transparent)',
+                                                    maskImage:
+                                                        'linear-gradient(to right, transparent, black 26%, black 74%, transparent)',
+                                                }}
+                                            />
+                                        )}
+                                    </div>
+                                )}
+                                {activeTab === 'search' && searchMode === 'streamers' && categorySearchResults.length > 0 && displayStreams.length > 0 && (
+                                    <div className="pb-3 flex items-center gap-2">
+                                        <User size={14} className="text-textSecondary/70" />
+                                        <h3 className="text-sm font-semibold text-textSecondary uppercase tracking-wide">
+                                            {t('home-tab-channels')}
+                                        </h3>
+                                        <span className="text-xs font-semibold text-textSecondary/70 tabular-nums">
+                                            {displayStreams.length}
+                                        </span>
                                     </div>
                                 )}
                                 {/* Not a filter over your follows: a favourite may be a
@@ -4290,7 +4458,7 @@ const Home = () => {
                                                 className="drop-shadow-[0_4px_8px_color-mix(in_srgb,var(--color-highlight-pink)_50%,transparent)]"
                                             />
                                             <h3 className="text-sm font-semibold text-textSecondary uppercase tracking-wide">
-                                                Favorites
+                                                {t('home-favorites')}
                                             </h3>
                                             <span
                                                 className="text-xs font-semibold"
@@ -4377,38 +4545,103 @@ const Home = () => {
                                             </h3>
                                         </div>
                                         <div className="flex flex-wrap gap-3 px-2 pb-6 relative z-0">
-                                            {offlineSearchResults.map((user) => (
-                                                <button
-                                                    key={user.id}
-                                                    onClick={() => setProfileModalUser(user)}
-                                                    data-avatar-hover=""
-                                                    className="flex items-center gap-3 px-3 py-2 rounded-xl glass-panel !backdrop-blur-none hover:bg-white/[0.05] border border-borderSubtle hover:border-accent/40 transition-colors text-left shadow-sm group w-[180px] sm:w-[200px]"
-                                                >
-                                                    <div className="w-10 h-10 rounded-full bg-glass flex items-center justify-center overflow-hidden ring-1 ring-borderSubtle group-hover:ring-accent/40 flex-shrink-0">
-                                                        {user.thumbnail_url ? (
-                                                            <SevenTvAvatar
-                                                                cosmeticsId={sevenTvIdForStream(user)}
-                                                                px={40}
-                                                                motion="hover"
-                                                                hoverScope="[data-avatar-hover]"
-                                                                src={user.thumbnail_url}
-                                                                alt={user.user_name}
-                                                                className="w-full h-full object-cover"
-                                                            />
-                                                        ) : (
-                                                            <User size={14} className="text-textSecondary" />
+                                            {offlineSearchResults.map((user) => {
+                                                const isTwitchOffline = streamProvider(user) === 'twitch';
+                                                return (
+                                                    <div
+                                                        key={user.id}
+                                                        data-avatar-hover=""
+                                                        onClick={() => (isTwitchOffline ? openOfflineRoom(user) : setProfileModalUser(user))}
+                                                        role={!isTwitchOffline ? 'button' : undefined}
+                                                        tabIndex={!isTwitchOffline ? 0 : undefined}
+                                                        onKeyDown={
+                                                            !isTwitchOffline
+                                                                ? (e) => {
+                                                                      if (e.target !== e.currentTarget) return;
+                                                                      if (e.key === 'Enter' || e.key === ' ') {
+                                                                          e.preventDefault();
+                                                                          setProfileModalUser(user);
+                                                                      }
+                                                                  }
+                                                                : undefined
+                                                        }
+                                                        className="relative overflow-hidden flex items-center gap-3 px-3 py-2 rounded-xl glass-panel !backdrop-blur-none hover:bg-white/[0.05] border border-borderSubtle hover:border-accent/40 transition-colors text-left shadow-sm group w-[180px] sm:w-[200px] cursor-pointer"
+                                                    >
+                                                        <div className="w-10 h-10 rounded-full bg-glass flex items-center justify-center overflow-hidden ring-1 ring-borderSubtle group-hover:ring-accent/40 flex-shrink-0">
+                                                            {user.thumbnail_url ? (
+                                                                <SevenTvAvatar
+                                                                    cosmeticsId={sevenTvIdForStream(user)}
+                                                                    px={40}
+                                                                    motion="hover"
+                                                                    hoverScope="[data-avatar-hover]"
+                                                                    src={user.thumbnail_url}
+                                                                    alt={user.user_name}
+                                                                    className="w-full h-full object-cover"
+                                                                />
+                                                            ) : (
+                                                                <User size={14} className="text-textSecondary" />
+                                                            )}
+                                                        </div>
+                                                        <div className="flex-1 min-w-0">
+                                                            <h4 className="text-sm font-semibold text-textPrimary truncate group-hover:text-accent transition-colors">
+                                                                {user.user_name}
+                                                            </h4>
+                                                            <p className="text-[10px] text-textSecondary truncate">
+                                                                {user.game_name || t('home-search-kind-channel')}
+                                                            </p>
+                                                        </div>
+                                                        {isTwitchOffline && (
+                                                            <div
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    openOfflineRoom(user);
+                                                                }}
+                                                                className="absolute inset-0 bg-[#0c0c0d]/90 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-all duration-200 flex items-center justify-center gap-1.5 z-10 cursor-pointer"
+                                                            >
+                                                                <button
+                                                                    type="button"
+                                                                    aria-label={t('home-offline-chat-aria', { user: user.user_name })}
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        openOfflineRoom(user);
+                                                                    }}
+                                                                    className="no-live-blur px-2.5 py-1 rounded-lg glass-button text-[11px] font-bold text-white hover:bg-white/20 transition-all border border-transparent shadow-lg flex items-center gap-1"
+                                                                >
+                                                                    <MessageSquare size={12} strokeWidth={2.5} />
+                                                                    <span>{t('home-offline-chat')}</span>
+                                                                </button>
+                                                                <Tooltip content={t('home-offline-vod-tip')} side="top">
+                                                                    <button
+                                                                        type="button"
+                                                                        aria-label={t('home-offline-vod-aria', { user: user.user_name })}
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            openOfflineRoom(user, true);
+                                                                        }}
+                                                                        className="no-live-blur px-2 py-1 rounded-lg glass-button text-[11px] font-bold text-textSecondary hover:text-textPrimary hover:bg-white/20 transition-all border border-transparent shadow-lg flex items-center gap-1"
+                                                                    >
+                                                                        <Play size={12} strokeWidth={2.5} />
+                                                                        <span>{t('home-offline-vod')}</span>
+                                                                    </button>
+                                                                </Tooltip>
+                                                                <Tooltip content={t('home-offline-profile')} side="top">
+                                                                    <button
+                                                                        type="button"
+                                                                        aria-label={t('home-offline-profile-aria', { user: user.user_name })}
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            setProfileModalUser(user);
+                                                                        }}
+                                                                        className="no-live-blur p-1.5 rounded-lg glass-button text-textSecondary hover:text-textPrimary hover:bg-white/20 transition-all border border-transparent shadow-lg"
+                                                                    >
+                                                                        <User size={12} strokeWidth={2.5} />
+                                                                    </button>
+                                                                </Tooltip>
+                                                            </div>
                                                         )}
                                                     </div>
-                                                    <div className="flex-1 min-w-0">
-                                                        <h4 className="text-sm font-semibold text-textPrimary truncate group-hover:text-accent transition-colors">
-                                                            {user.user_name}
-                                                        </h4>
-                                                        <p className="text-[10px] text-textSecondary truncate">
-                                                            {user.game_name || 'Channel'}
-                                                        </p>
-                                                    </div>
-                                                </button>
-                                            ))}
+                                                );
+                                            })}
                                         </div>
                                     </div>
                                 )}
@@ -4420,7 +4653,7 @@ const Home = () => {
                                 )}
                                 {activeTab === 'recommended' && !hasMoreRecommended && displayStreams.length > 0 && (
                                     <div className="text-center py-6">
-                                        <p className="text-textSecondary text-xs">No more streams</p>
+                                        <p className="text-textSecondary text-xs">{t('home-no-more-streams')}</p>
                                     </div>
                                 )}
                             </>

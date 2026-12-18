@@ -17,6 +17,7 @@ import { OfflineCard } from '../../components/OfflineRoomScreen';
 import { makeKey } from '../../utils/providerKey';
 import { streamProvider } from '../../utils/streamProvider';
 import { useChannelSheet } from '../watch/MobileChannelSheet';
+import { useT } from '../../i18n';
 
 function useOfflineRoomCard() {
   return useAppStore(
@@ -36,8 +37,13 @@ export const MobileOfflineRoom: React.FC<{
   /** The card is drawn below the band (MobileOfflineChin): the art only. */
   cardBelow?: boolean;
 }> = ({ mini = false, cardBelow = false }) => {
+  const t = useT();
   const { room, stream, live, joining, startStream, playVod } = useOfflineRoomCard();
-  const name = room?.display_name || stream?.user_name || stream?.user_login || 'This channel';
+  const name =
+    room?.display_name ||
+    stream?.user_name ||
+    stream?.user_login ||
+    t('m-mobile-offline-room-this-channel');
   const avatar = room?.avatar_url || stream?.profile_image_url || null;
   if (mini) return <MiniRoom name={name} avatar={avatar} />;
   return (
@@ -59,13 +65,18 @@ export const MobileOfflineRoom: React.FC<{
 /** The offline room's card, in flow directly below the band, for as long as
  *  the band shows the offline art (not while a playback notice holds it). */
 export const MobileOfflineChin: React.FC = () => {
+  const t = useT();
   const { room, stream, live, joining, startStream, playVod } = useOfflineRoomCard();
   const offline = useAppStore((s) => s.streamUrl === 'offline');
   const notice = useAppStore((s) => s.playbackNotice);
   const noticeShown =
     !!stream && notice?.key === makeKey(streamProvider(stream), stream.user_login);
   if (!offline || noticeShown) return null;
-  const name = room?.display_name || stream?.user_name || stream?.user_login || 'This channel';
+  const name =
+    room?.display_name ||
+    stream?.user_name ||
+    stream?.user_login ||
+    t('m-mobile-offline-room-this-channel');
   // The gap below keeps chat's faded top row clear of the card's edge, so the
   // card reads as sitting above chat, not over it.
   return (
@@ -89,6 +100,7 @@ export const MobileOfflineChin: React.FC = () => {
 /** The face with a quiet ring (no live red) and, under it, a hollow ring and
  *  "Offline". Nothing over the picture; the box itself is the tap target. */
 const MiniRoom: React.FC<{ name: string; avatar: string | null }> = ({ name, avatar }) => {
+  const t = useT();
   // A face that fails to load falls back to the first letter, never a broken
   // image glyph in a box this small.
   const [broken, setBroken] = useState<string | null>(null);
@@ -98,7 +110,7 @@ const MiniRoom: React.FC<{ name: string; avatar: string | null }> = ({ name, ava
       className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 pointer-events-none"
       style={{ background: 'linear-gradient(to bottom, var(--color-surface), #000)' }}
       role="img"
-      aria-label={`${name} is offline`}
+      aria-label={t('m-mobile-offline-room-is-offline', { name })}
     >
       {showImage ? (
         <img
@@ -115,7 +127,7 @@ const MiniRoom: React.FC<{ name: string; avatar: string | null }> = ({ name, ava
       )}
       <span className="flex items-center gap-[5px] text-[12px] font-semibold leading-none text-white/80">
         <span className="w-[7px] h-[7px] rounded-full border-[1.5px] border-white/60" />
-        Offline
+        {t('m-mobile-offline-room-offline')}
       </span>
     </div>
   );

@@ -5,10 +5,11 @@ import { ChannelAboutData, ChannelPanel as ChannelPanelType } from '../types/pan
 import { Logger } from '../utils/logger';
 import { useAppStore } from '../stores/AppStore';
 import { boundedSet } from '../utils/boundedMap';
-import { formatViewerCount } from '../utils/streamStats';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { SocialLinks } from './SocialLinks';
 import { sevenTvIdForStream } from '../services/sevenTvPictures';
+import { useT } from '../i18n';
+import { useFormat } from '../i18n/format';
 
 /** Mirrors the Rust SimilarChannel struct. */
 interface SimilarChannel {
@@ -37,6 +38,7 @@ const openDescriptionLink = (e: React.MouseEvent) => {
 };
 
 const PanelCard = memo(({ panel }: { panel: ChannelPanelType }) => {
+  const t = useT();
   const hasImage = !!panel.image_url;
   const hasLink = !!panel.link_url;
   const hasDescription = !!panel.description;
@@ -48,7 +50,7 @@ const PanelCard = memo(({ panel }: { panel: ChannelPanelType }) => {
     const img = (
       <img
         src={panel.image_url!}
-        alt="Panel"
+        alt={t('streamer-about-panel-panel')}
         className="w-full h-auto object-cover rounded-lg"
         loading="lazy"
         onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
@@ -99,7 +101,7 @@ const PanelCard = memo(({ panel }: { panel: ChannelPanelType }) => {
         <div className="relative w-full">
           <img
             src={panel.image_url!}
-            alt={panel.title || 'Panel image'}
+            alt={panel.title || t('streamer-about-panel-panel-image')}
             className="w-full h-auto object-cover"
             loading="lazy"
             onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
@@ -161,15 +163,18 @@ const LoadingSkeleton = () => (
   </div>
 );
 
-const EmptyState = () => (
-  <div className="flex-1 flex flex-col items-center justify-center p-8 text-center gap-3 min-h-[50vh]">
-    <div className="w-12 h-12 rounded-full bg-glass/30 flex items-center justify-center">
-      <Users size={20} className="text-textSecondary/60" />
+const EmptyState = () => {
+  const t = useT();
+  return (
+    <div className="flex-1 flex flex-col items-center justify-center p-8 text-center gap-3 min-h-[50vh]">
+      <div className="w-12 h-12 rounded-full bg-glass/30 flex items-center justify-center">
+        <Users size={20} className="text-textSecondary/60" />
+      </div>
+      <p className="text-sm text-textSecondary">{t('streamer-about-panel-empty')}</p>
+      <p className="text-xs text-textSecondary/60">{t('streamer-about-panel-empty-hint')}</p>
     </div>
-    <p className="text-sm text-textSecondary">No about info available</p>
-    <p className="text-xs text-textSecondary/60">This streamer hasn't set up their panels yet.</p>
-  </div>
-);
+  );
+};
 
 interface StreamerAboutPanelProps {
   channelLogin: string;
@@ -185,6 +190,8 @@ interface StreamerAboutPanelProps {
 }
 
 const StreamerAboutPanel = memo(({ channelLogin, hideHero, scrollRef, onChannelSwitch }: StreamerAboutPanelProps) => {
+  const t = useT();
+  const fmt = useFormat();
   const [aboutData, setAboutData] = useState<ChannelAboutData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -254,12 +261,6 @@ const StreamerAboutPanel = memo(({ channelLogin, hideHero, scrollRef, onChannelS
     onChannelSwitch?.();
   };
 
-  const formatFollowers = (count: number): string => {
-    if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
-    if (count >= 1_000) return `${(count / 1_000).toFixed(1)}K`;
-    return count.toLocaleString();
-  };
-
   const isEmpty = !isLoading && aboutData && aboutData.panels.length === 0 && aboutData.social_links.length === 0 && !aboutData.description;
 
   return (
@@ -272,8 +273,8 @@ const StreamerAboutPanel = memo(({ channelLogin, hideHero, scrollRef, onChannelS
             <div className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center">
               <Users size={20} className="text-red-400/60" />
             </div>
-            <p className="text-sm text-red-400/80">Failed to load channel info</p>
-            <p className="text-xs text-textSecondary/60">The broadcaster might not exist or the channel is banned.</p>
+            <p className="text-sm text-red-400/80">{t('streamer-about-panel-load-failed')}</p>
+            <p className="text-xs text-textSecondary/60">{t('streamer-about-panel-load-failed-hint')}</p>
           </div>
         )}
 
@@ -301,7 +302,7 @@ const StreamerAboutPanel = memo(({ channelLogin, hideHero, scrollRef, onChannelS
                     <div className="flex items-center gap-1.5 mt-0.5">
                       <Users size={11} className="text-textSecondary/70" />
                       <span className="text-xs text-textSecondary">
-                        {formatFollowers(aboutData.follower_count)} followers
+                        {t('streamer-about-panel-followers', { count: aboutData.follower_count, shown: fmt.compact(aboutData.follower_count) })}
                       </span>
                     </div>
                   )}
@@ -320,7 +321,7 @@ const StreamerAboutPanel = memo(({ channelLogin, hideHero, scrollRef, onChannelS
             {similarStreams && similarStreams.length > 0 && (
               <div className="space-y-2">
                 <h4 className="text-[11px] font-semibold uppercase tracking-wider text-textSecondary/80 px-1">
-                  Viewers also watch
+                  {t('streamer-about-panel-also-watch')}
                 </h4>
                 <div className="flex gap-2 overflow-x-auto scrollbar-none pb-1">
                   {similarStreams.map((stream) => (
@@ -353,7 +354,7 @@ const StreamerAboutPanel = memo(({ channelLogin, hideHero, scrollRef, onChannelS
                       </div>
                       <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-textSecondary">
                         <span className="w-1.5 h-1.5 rounded-full bg-red-500 flex-shrink-0" />
-                        {formatViewerCount(stream.viewer_count)} viewers
+                        {t('streamer-about-panel-viewers', { count: stream.viewer_count, shown: fmt.compact(stream.viewer_count) })}
                       </div>
                     </button>
                   ))}

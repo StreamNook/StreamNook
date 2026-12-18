@@ -17,6 +17,7 @@ import { Logger } from '../../utils/logger';
 import { boundedAdd } from '../../utils/boundedMap';
 import { foldBadges, foldKind, type FoldKind } from '../../utils/badgeFold';
 import { markBadgeArtFailed, useFailedBadgeArt } from '../../utils/badgeArtFailures';
+import { useT } from '../../i18n';
 
 /** How long the pointer rests on a badge before its card shows: the same quick
  *  60 ms as an emote's (ChatMessage `EMOTE_TOOLTIP_DELAY_MS`), so the two kinds
@@ -125,7 +126,7 @@ interface ChatBadgeIconsProps {
 // border or background (preflight), so a button is exactly its badge's box and
 // the row keeps its height; the focus ring is a box-shadow, outside the flow.
 const BADGE_BUTTON_CLASS =
-  'inline-flex items-center cursor-pointer rounded-[3px] hover:scale-110 transition-transform focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/70';
+  'inline-flex shrink-0 items-center cursor-pointer rounded-[3px] hover:scale-110 transition-transform focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/70';
 
 /** One drawable badge: its fold kind, its art url ('' for the StreamNook mark),
  *  Twitch's own copy of that art when one exists, and its finished element. */
@@ -167,6 +168,7 @@ export function ChatBadgeIcons({
   rank,
 }: ChatBadgeIconsProps) {
   // Battery Saver or Freeze emotes: the 7TV badge's published still (utils/lowPower).
+  const t = useT();
   const stillBadges = useStillChat();
   // A tap on the phone opens the badge sheet (openBadgeInfo); touch has no
   // hover, so the hover card never offers a click there.
@@ -183,7 +185,7 @@ export function ChatBadgeIcons({
       <img
         src={src}
         alt={info.title}
-        className="sn-chat-badge block"
+        className="sn-chat-badge block object-contain"
         loading="lazy"
         decoding={IMG_DECODING}
         onError={(e) => {
@@ -232,14 +234,14 @@ export function ChatBadgeIcons({
   });
 
   if (seventvBadge) {
-    const ref = sevenTvBadgeRef(seventvBadge);
+    const ref = sevenTvBadgeRef(seventvBadge, t);
     const url = getBadgeImageUrl(seventvBadge, stillBadges);
     const img = (
       <FallbackImage
         src={url}
         fallbackUrls={getBadgeFallbackUrls(seventvBadge.id).slice(1)}
         alt={ref.title}
-        className="sn-chat-badge block"
+        className="sn-chat-badge block object-contain"
         onError={() => markBadgeArtFailed(url)}
       />
     );

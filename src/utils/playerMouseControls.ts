@@ -54,6 +54,10 @@ export function ignoresPlayerMouse(target: EventTarget | null): boolean {
     el.closest('.plyr__volume') ||
     el.closest('.plyr__menu') ||
     el.closest('.plyr__menu__container') ||
+    el.closest('.glass-flyout') ||
+    el.closest('[role="menu"]') ||
+    el.closest('[role="listbox"]') ||
+    el.closest('[role="dialog"]') ||
     el.closest('[data-no-wheel-volume]')
   );
 }
@@ -96,20 +100,31 @@ export function createWheelAccumulator() {
  * mean scrolling DOWN on a muted player unmutes it. So the mute state is
  * asserted explicitly afterwards: scrolling up off a muted player unmutes it
  * (that's what the gesture means), scrolling down leaves it muted with its
- * level intact.
+ * level intact. The first notch up off a muted player brings back the level
+ * it was muted at; only the notches after it raise the volume (SN-942).
  */
 export function stepVolume(target: VolumeTarget, steps: number, step = WHEEL_VOLUME_STEP) {
-  const raw = target.volume + steps * step;
+  const unmuteSpends = target.muted && steps > 0 && target.volume > 0 ? 1 : 0;
+  const raw = target.volume + (steps - unmuteSpends) * step;
   const volume = Math.min(1, Math.max(0, Math.round(raw * 100) / 100));
   const muted = steps > 0 && volume > 0 ? false : target.muted;
 
-  target.volume = volume;
+  if (target.volume !== volume) target.volume = volume;
   if (target.muted !== muted) target.muted = muted;
 
   return { volume, muted };
 }
 
-export function toggleVolumeMute(target: VolumeTarget) {
-  target.muted = !target.muted;
-  return { volume: target.volume, muted: target.muted };
+export function toggleVolumeMute(target: VolumeTarget, restoreVolume = 0.5) {
+  const fallback = restoreVolume > 0 ? restoreVolume : 0.5;
+  // At 0% unmuted, a mute toggle means "bring sound back" (same as unmuting
+  // from muted at 0%), so one click or middle-click restores audible sound
+  // immediately and the OSD reports the true restored level (SN-787 / SN-920).
+  if (target.muted || target.volume === 0) {
+    if (target.volume === 0) target.volume = fallback;
+    if (target.muted) target.muted = false;
+    return { volume: target.volume, muted: false };
+  }
+  target.muted = true;
+  return { volume: target.volume, muted: true };
 }

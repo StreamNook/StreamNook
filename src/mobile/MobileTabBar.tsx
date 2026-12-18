@@ -11,12 +11,12 @@ import { KeyboardDismiss } from './ui/KeyboardDismiss';
 import { useChatTabsStore } from './chat/chatTabsStore';
 import { useT } from '../i18n';
 
-const TABS: { id: MobileTab; label: string; Icon: typeof Heart }[] = [
-  { id: 'following', label: 'Following', Icon: Heart },
-  { id: 'browse', label: 'Browse', Icon: Compass },
-  { id: 'chats', label: 'Chats', Icon: ChatsCircle },
-  { id: 'rewards', label: 'Rewards', Icon: Package },
-  { id: 'you', label: 'You', Icon: UserCircle },
+const TABS: { id: MobileTab; labelKey: string; Icon: typeof Heart }[] = [
+  { id: 'following', labelKey: 'nav-tab-following', Icon: Heart },
+  { id: 'browse', labelKey: 'nav-tab-browse', Icon: Compass },
+  { id: 'chats', labelKey: 'nav-tab-chats', Icon: ChatsCircle },
+  { id: 'rewards', labelKey: 'nav-tab-rewards', Icon: Package },
+  { id: 'you', labelKey: 'nav-tab-you', Icon: UserCircle },
 ];
 
 const CANVAS = 26;
@@ -124,6 +124,7 @@ export const MobileTabBar: React.FC<{
         style={{ visibility: hidden || !floor ? 'hidden' : undefined }}
       />
       <nav
+        data-taps-through-keyboard=""
         className="fixed z-30 mx-auto max-w-[520px] chrome-glaze chrome-glaze--dock px-1.5"
         style={{
           visibility: hidden ? 'hidden' : undefined,
@@ -136,9 +137,9 @@ export const MobileTabBar: React.FC<{
         }}
       >
         <div className="flex" style={{ height: 'var(--sn-tabbar-h, 56px)' }}>
-          {TABS.map(({ id, label, Icon }) => {
+          {TABS.map(({ id, labelKey, Icon }) => {
             const active = id === activeTab;
-            const shownLabel = t.or(`nav-tab-${id}`, label);
+            const shownLabel = t(labelKey);
             return (
               <button
                 key={id}

@@ -8,13 +8,14 @@
 // feature reports itself as on.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, MonitorPlay } from 'lucide-react';
+import { t as translate, useT, type TranslateFn } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import { SettingsRow, SettingsSection } from '../../components/settings/_primitives';
 import { useSettingReset } from '../../components/settings/settingReset';
 import type { VideoPlayerSettings } from '../../types';
 import { Logger } from '../../utils/logger';
 import { fieldsIn, setSettingsFields } from '../../utils/settingsFields';
-import { AD_FREE_DETAIL } from '../watch/verticalView';
+import { AD_FREE_DETAIL_KEY } from '../watch/verticalView';
 
 // How long the relay box waits after the last keystroke before saving.
 const RELAY_SAVE_MS = 500;
@@ -36,6 +37,7 @@ const Toggle: React.FC<{ on: boolean; onChange: () => void }> = ({ on, onChange 
 );
 
 function describeSource(
+  t: TranslateFn,
   mode: string | undefined,
   entitled: boolean,
   region: string | undefined,
@@ -43,38 +45,37 @@ function describeSource(
 ): { label: string; detail: string } {
   // A vertical session never takes the relay (SN-40): say that, not that no
   // relay answered.
-  if (reason === 'vertical' && !entitled) return { label: 'Direct', detail: AD_FREE_DETAIL };
+  if (reason === 'vertical' && !entitled) return { label: t('m-ad-free-settings-direct'), detail: t(AD_FREE_DETAIL_KEY) };
   switch (mode) {
     case 'turbo':
       return {
         label: 'Turbo',
-        detail: 'Your Turbo subscription already serves this stream without ads, so no relay is used.',
+        detail: t('m-ad-free-settings-turbo-detail'),
       };
     case 'subscribed':
       return {
-        label: 'Subscribed',
-        detail:
-          'Your subscription to this channel already serves it without ads, so no relay is used.',
+        label: t('m-ad-free-settings-subscribed'),
+        detail: t('m-ad-free-settings-subscribed-detail'),
       };
     case 'proxy':
       return {
-        label: region ? `Relay (${region})` : 'Relay',
-        detail: 'The playlist is coming through a public relay, with ad segments stripped out.',
+        label: region ? t('m-ad-free-settings-relay-region', { region }) : t('m-ad-free-settings-relay'),
+        detail: t('m-ad-free-settings-relay-detail'),
       };
     case 'auth-only':
       return {
-        label: 'Direct',
-        detail:
-          'No relay answered, so this is the stream Twitch serves you directly. Ads can appear.',
+        label: t('m-ad-free-settings-direct'),
+        detail: t('m-ad-free-settings-direct-detail'),
       };
     default:
       return entitled
-        ? { label: 'Ad-free', detail: 'This stream is being served without ads.' }
-        : { label: 'Not playing', detail: 'Start a stream to see how it is being served.' };
+        ? { label: t('m-ad-free-settings-ad-free'), detail: t('m-ad-free-settings-ad-free-detail') }
+        : { label: t('m-ad-free-settings-idle'), detail: t('m-ad-free-settings-idle-detail') };
   }
 }
 
 const AdFreeSettings: React.FC = () => {
+  const t = useT();
   const video: Partial<VideoPlayerSettings> = useAppStore((s) => s.settings.video_player) ?? {};
   const adSource = useAppStore((s) => s.adSource);
   const resetFor = useSettingReset();
@@ -90,7 +91,7 @@ const AdFreeSettings: React.FC = () => {
       await setSettingsFields(fieldsIn('video_player', changes));
     } catch (err) {
       Logger.warn('[AdFreeSettings] save failed:', err);
-      useAppStore.getState().addToast('Could not save that change.', 'error');
+      useAppStore.getState().addToast(translate('m-ad-free-settings-save-failed'), 'error');
     }
   }, []);
 
@@ -123,8 +124,8 @@ const AdFreeSettings: React.FC = () => {
   useEffect(() => () => flushRelays(), [flushRelays]);
 
   const source = useMemo(
-    () => describeSource(adSource?.mode, !!adSource?.entitled, adSource?.region, adSource?.reason),
-    [adSource],
+    () => describeSource(t, adSource?.mode, !!adSource?.entitled, adSource?.region, adSource?.reason),
+    [t, adSource],
   );
 
   // The arrow writes the whole settings like every other row's; a relay edit
@@ -150,7 +151,7 @@ const AdFreeSettings: React.FC = () => {
           title="Ad-free playback"
           description={
             on
-              ? 'Routes the playlist through a public relay and removes ad segments before the player sees them.'
+              ? 'Removes ads before the video plays, so streams run a few seconds behind live.'
               : 'Streams play exactly as Twitch serves them.'
           }
           onReset={resetFor(['video_player.ad_bypass_enabled', true])}
@@ -166,14 +167,8 @@ const AdFreeSettings: React.FC = () => {
 
           <SettingsSection label="Good to know">
             <div className="py-3 flex flex-col gap-2.5 text-[13px] leading-[18px] text-textSecondary">
-              <p>
-                A Turbo subscription or a sub to the channel is already ad-free through Twitch
-                itself, and gives you the highest quality tiers. Those streams skip the relay.
-              </p>
-              <p>
-                Low Latency stays off while this is on. Both want to build the playlist the player
-                reads, and only one of them can.
-              </p>
+              <p>{t('ad-free-note-turbo')}</p>
+              <p>{t('ad-free-note-latency')}</p>
             </div>
           </SettingsSection>
 
@@ -187,7 +182,7 @@ const AdFreeSettings: React.FC = () => {
                   type="button"
                   onClick={() => setRelaysOpen((v) => !v)}
                   aria-expanded={relaysOpen}
-                  aria-label={relaysOpen ? 'Hide the relay list' : 'Show the relay list'}
+                  aria-label={relaysOpen ? t('m-ad-free-settings-relays-hide') : t('m-ad-free-settings-relays-show')}
                   // The tap target is a full 44px, pulled in so the line keeps
                   // its height and the chevron ends where a toggle does.
                   className="sn-touch -my-2.5 -mr-[14px] flex items-center justify-center text-textMuted"
@@ -199,13 +194,10 @@ const AdFreeSettings: React.FC = () => {
               {relaysOpen && (
                 <div>
                   <p className="text-[13px] leading-[18px] text-textSecondary mb-2.5">
-                    Leave this empty to use the bundled list, which is raced on every stream so the
-                    fastest one that answers wins. Enter your own addresses, one per line, only if you
-                    run or trust a specific relay.
+                    {t('m-ad-free-settings-relays-bundled-note')}
                   </p>
                   <p className="text-[13px] leading-[18px] text-textSecondary mb-2.5">
-                    Your own list is used on its own. If none of them answer, the stream plays
-                    directly from Twitch with ads rather than falling back to the bundled relays.
+                    {t('m-ad-free-settings-relays-own-note')}
                   </p>
                   <textarea
                     value={relays}

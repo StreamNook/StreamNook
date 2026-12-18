@@ -22,6 +22,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { HOME_SLOTS, HOME_SLOT_OWNERS } from './homePlaces';
 import type { PluginInfo, PluginOffReason, PluginStatus } from '../../types/plugins';
+import { t } from '../../i18n';
 
 const NOW = new Date(2026, 11, 11, 15, 0, 0).getTime();
 const at = (h: number, m: number, dayOffset = 0) => new Date(2026, 11, 11 + dayOffset, h, m, 0).getTime();
@@ -82,7 +83,7 @@ afterEach(() => {
 
 describe('the status line', () => {
   it('reads every state in the exact words of the plan', () => {
-    const line = (p: PluginInfo) => statusLine(p, NOW);
+    const line = (p: PluginInfo) => statusLine(p, NOW, t);
     expect(line(plugin())).toBe('On');
     expect(line(plugin({}, { summary: 'Collecting Poke Ball' }))).toBe('On · Collecting Poke Ball');
     expect(line(plugin({}, { state: 'starting' }))).toBe('Starting');
@@ -91,7 +92,7 @@ describe('the status line', () => {
     );
     expect(line(off({ kind: 'you' }))).toBe('Off · You turned it off');
     expect(line(off({ kind: 'crashed', at: at(11, 42), crashes: 4, detail: 'x' }))).toBe(
-      'Off · Stopped after crashing 4 times at 11:42',
+      'Off · Stopped after crashing 4 times at 11:42 AM',
     );
     expect(line(off({ kind: 'needs_app', version: '8.9.5' }))).toBe('Off · Needs StreamNook 8.9.5');
     expect(line(off({ kind: 'permission', what: 'Twitch login' }))).toBe(
@@ -104,39 +105,39 @@ describe('the status line', () => {
 
   it('counts the restart down from the real moment, never below zero', () => {
     const p = plugin({}, { state: 'retrying', retry_at_ms: NOW + 3_000 });
-    expect(statusLine(p, NOW)).toBe('Restarting in 3 s');
-    expect(statusLine(p, NOW + 9_000)).toBe('Restarting in 0 s');
+    expect(statusLine(p, NOW, t)).toBe('Restarting in 3 s');
+    expect(statusLine(p, NOW + 9_000, t)).toBe('Restarting in 0 s');
   });
 
   it('says yesterday and older days in words', () => {
-    expect(whenText(at(11, 42, -1), NOW)).toBe('yesterday at 11:42');
-    expect(whenText(at(11, 42, -9), NOW)).toBe('on Dec 2 at 11:42');
+    expect(whenText(at(11, 42, -1), NOW, t)).toBe('yesterday at 11:42 AM');
+    expect(whenText(at(11, 42, -9), NOW, t)).toBe('on Dec 2 at 11:42 AM');
   });
 });
 
 describe('the off notice', () => {
   it('has the table copy for every reason', () => {
-    expect(offNoticeCopy(off({ kind: 'you' }), NOW)).toEqual({
+    expect(offNoticeCopy(off({ kind: 'you' }), NOW, true, t)).toEqual({
       title: 'Autopilot is off',
       body: 'You turned it off.',
       button: 'Turn on',
     });
-    expect(offNoticeCopy(off({ kind: 'crashed', at: at(11, 42), crashes: 4, detail: '' }), NOW).body).toBe(
-      'It stopped after crashing 4 times at 11:42. StreamNook tries it once more when it starts.',
+    expect(offNoticeCopy(off({ kind: 'crashed', at: at(11, 42), crashes: 4, detail: '' }), NOW, true, t).body).toBe(
+      'It stopped after crashing 4 times at 11:42 AM. StreamNook tries it once more when it starts.',
     );
     expect(
-      offNoticeCopy(off({ kind: 'crashed', at: at(11, 42), crashes: 4, detail: '', retried: true }), NOW).body,
-    ).toBe('It stopped after crashing again at 11:42.');
-    expect(offNoticeCopy(off({ kind: 'permission', what: 'Twitch login' }), NOW)).toMatchObject({
+      offNoticeCopy(off({ kind: 'crashed', at: at(11, 42), crashes: 4, detail: '', retried: true }), NOW, true, t).body,
+    ).toBe('It stopped after crashing again at 11:42 AM.');
+    expect(offNoticeCopy(off({ kind: 'permission', what: 'Twitch login' }), NOW, true, t)).toMatchObject({
       body: 'It needs your OK to use your Twitch login.',
       button: 'Allow Twitch login and turn on',
     });
-    expect(offNoticeCopy(off({ kind: 'unknown' }), NOW)).toMatchObject({ body: '', button: 'Turn on' });
-    expect(offNoticeCopy(off({ kind: 'unknown' }, { ui_error: 'x' }), NOW).body).toBe("It couldn't start.");
+    expect(offNoticeCopy(off({ kind: 'unknown' }), NOW, true, t)).toMatchObject({ body: '', button: 'Turn on' });
+    expect(offNoticeCopy(off({ kind: 'unknown' }, { ui_error: 'x' }), NOW, true, t).body).toBe("It couldn't start.");
   });
 
   it('gives a plugin that needs a newer app no button', () => {
-    const copy = offNoticeCopy(off({ kind: 'needs_app', version: '8.9.5' }), NOW);
+    const copy = offNoticeCopy(off({ kind: 'needs_app', version: '8.9.5' }), NOW, true, t);
     expect(copy.body).toBe('It needs StreamNook 8.9.5 or newer.');
     expect(copy.button).toBeNull();
   });
@@ -150,7 +151,7 @@ describe('the off notice', () => {
       { kind: 'unknown' },
     ];
     const text = reasons
-      .flatMap((r) => [offNoticeCopy(off(r), NOW), statusLine(off(r), NOW)])
+      .flatMap((r) => [offNoticeCopy(off(r), NOW, true, t), statusLine(off(r), NOW, t)])
       .map((c) => (typeof c === 'string' ? c : `${c.title} ${c.body} ${c.button ?? ''}`))
       .join(' ');
     for (const banned of ['add-on', 'store', 'overlay', 'center', 'process', '—']) {
@@ -278,12 +279,12 @@ describe('the door to a plugin home', () => {
 
 describe('uninstall copy', () => {
   it('keeps the settings line when nothing is stored, and says what goes when something is', () => {
-    expect(uninstallCopy(plugin())).toBe('Uninstall Autopilot? Your settings are kept if you install it again.');
-    expect(uninstallCopy(plugin({ data_has_content: true }))).toBe(
+    expect(uninstallCopy(plugin(), t)).toBe('Uninstall Autopilot? Your settings are kept if you install it again.');
+    expect(uninstallCopy(plugin({ data_has_content: true }), t)).toBe(
       'Uninstall Autopilot? Its own saved data is removed. Your drops settings stay.',
     );
     expect(
-      uninstallCopy(plugin({ data_has_content: true, home: { slot: 'integrations.settings', place: 'Integrations' } })),
+      uninstallCopy(plugin({ data_has_content: true, home: { slot: 'integrations.settings', place: 'Integrations' } }), t),
     ).toBe('Uninstall Autopilot? Its own saved data is removed.');
   });
 });
@@ -334,7 +335,7 @@ describe('the mark beside a plugin name', () => {
 
   it('names the plugin in the off title only where no header does', () => {
     const p = off({ kind: 'you' });
-    expect(offNoticeCopy(p, NOW, false).title).toBe("It's off");
-    expect(offNoticeCopy(p, NOW).title).toBe('Autopilot is off');
+    expect(offNoticeCopy(p, NOW, false, t).title).toBe("It's off");
+    expect(offNoticeCopy(p, NOW, true, t).title).toBe('Autopilot is off');
   });
 });

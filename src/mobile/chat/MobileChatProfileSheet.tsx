@@ -2,13 +2,14 @@ import React, { useMemo } from 'react';
 import { CaretRight, Check, GearSix, SlidersHorizontal } from 'phosphor-react';
 import { MobileSheet } from '../ui/MobileSheet';
 import { GroupCard, GroupFooter, GroupLabel, GroupRow } from '../ui/GroupedList';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import {
   resolveGlobalProfileId,
   switchActiveChatProfile,
   useChatProfileStore,
 } from '../../stores/chatProfileStore';
-import { getProfilesList, summarizeChatProfile } from '../../utils/chatProfiles';
+import { chatProfileDisplayName, getProfilesList, summarizeChatProfile } from '../../utils/chatProfiles';
 import { ChatProfileIconGlyph } from '../../components/chat/ChatProfileIconGlyph';
 
 export interface MobileChatProfileSheetProps {
@@ -24,6 +25,7 @@ export const MobileChatProfileSheet: React.FC<MobileChatProfileSheetProps> = ({
   onExited,
   onManageProfiles,
 }) => {
+  const t = useT();
   const chatProfiles = useAppStore((s) => s.settings.chat_profiles);
   const runtimeHydrated = useChatProfileStore((s) => s.hydrated);
   const runtimeEffectiveId = useChatProfileStore((s) => s.effectiveId);
@@ -44,24 +46,24 @@ export const MobileChatProfileSheet: React.FC<MobileChatProfileSheetProps> = ({
       open={open}
       onClose={onClose}
       onExited={onExited}
-      title="Chat profile"
+      title={t('m-mobile-chat-profile-sheet-title')}
       maxHeightFraction={0.72}
     >
       <div className="px-4 pb-1">
-        <GroupLabel>Active preset</GroupLabel>
+        <GroupLabel>{t('m-mobile-chat-profile-sheet-active-preset')}</GroupLabel>
       </div>
       <GroupCard>
         <GroupRow
           onClick={() => handleSelect(null)}
           icon={<SlidersHorizontal size={20} className={activeId === null ? 'text-accent' : 'text-textSecondary'} />}
-          detail="Your normal chat settings"
+          detail={t('m-mobile-chat-profile-sheet-default-detail')}
           trailing={
             activeId === null ? (
               <Check size={18} weight="bold" className="text-accent" aria-hidden />
             ) : undefined
           }
         >
-          Default
+          {t('common-default')}
         </GroupRow>
         {profiles.map((profile) => {
           const selected = activeId === profile.id;
@@ -78,14 +80,14 @@ export const MobileChatProfileSheet: React.FC<MobileChatProfileSheetProps> = ({
                   style={profile.color ? { color: profile.color } : undefined}
                 />
               }
-              detail={summarizeChatProfile(profile, { hideDesktopOnly: true })}
+              detail={summarizeChatProfile(profile, t, { hideDesktopOnly: true })}
               trailing={
                 selected ? (
                   <Check size={18} weight="bold" className="text-accent" aria-hidden />
                 ) : undefined
               }
             >
-              {profile.name}
+              {chatProfileDisplayName(profile, t)}
             </GroupRow>
           );
         })}
@@ -99,14 +101,14 @@ export const MobileChatProfileSheet: React.FC<MobileChatProfileSheetProps> = ({
               icon={<GearSix size={20} className="text-textSecondary" />}
               trailing={<CaretRight size={16} className="text-textMuted" />}
             >
-              Manage profiles
+              {t('m-mobile-chat-profile-sheet-manage')}
             </GroupRow>
           </GroupCard>
         </div>
       )}
 
       <GroupFooter className="px-4 pt-2">
-        A profile changes how chat looks while it is on. Your normal chat settings stay as they are.
+        {t('m-mobile-chat-profile-sheet-footer')}
       </GroupFooter>
     </MobileSheet>
   );

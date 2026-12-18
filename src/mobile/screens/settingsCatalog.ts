@@ -19,6 +19,14 @@ export interface CatalogRow {
   logo?: string | null;
   /** A nested row's parent row title (Rust fills it). */
   under?: string | null;
+  /** Localized title in the active locale (`title` stays canonical English as an id). */
+  title_text?: string | null;
+  /** Localized section header in the active locale (`section` stays canonical English as an id). */
+  section_text?: string | null;
+  /** Localized description in the active locale (`detail` stays canonical English). */
+  detail_text?: string | null;
+  /** Localized parent row title for a nested row (`under` stays canonical English). */
+  under_text?: string | null;
 }
 
 const PAGE_VIEW: Record<string, string> = {
@@ -53,10 +61,14 @@ export function knownRows(rows: CatalogRow[], where: string): CatalogRow[] {
 
 /** "Chat › Message Layout": where the row lives. A section named like its page
  *  ("Cache" on Cache) says it once; a nested row adds the row it sits under. */
-export function rowPlace(row: CatalogRow): string {
-  const page = pageViewOf(row.page) ?? row.page;
-  const place = row.section && row.section.toLowerCase() !== page.toLowerCase() ? `${page} › ${row.section}` : page;
-  return row.under ? `${place} › ${row.under}` : place;
+export function rowPlace(row: CatalogRow, pageLabel?: string): string {
+  const canonicalPage = pageViewOf(row.page) ?? row.page;
+  const page = pageLabel ?? canonicalPage;
+  const section = row.section_text ?? row.section;
+  const under = row.under_text ?? row.under;
+  const place =
+    row.section && row.section.toLowerCase() !== canonicalPage.toLowerCase() ? `${page} › ${section}` : page;
+  return under ? `${place} › ${under}` : place;
 }
 
 /** A row's identity: two rows can share a title, never a title and paths. */

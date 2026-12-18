@@ -47,9 +47,11 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 
 use crate::rt::AppHandle;
+use crate::services::i18n::{t, t_args};
 use crate::services::inbound_link::{next_arrival, PendingLink};
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 use tauri::{Emitter, Manager};
 
 /// To the chosen MultiChat window: show this card.
@@ -86,8 +88,14 @@ pub enum NoticeAction {
     Whisper { user_id: String, login: String, name: String, avatar: Option<String> },
     /// Open the drops page.
     Drops,
-    /// Open the badges page.
-    Badges,
+    /// Open the badges page, on `tab` when one is named (`twitch-emotes`),
+    /// optionally focusing a specific badge key (`set_id/version`).
+    Badges {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tab: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        badge_key: Option<String>,
+    },
     /// Show what is new in this version.
     Changelog { version: Option<String> },
     /// Open this channel (a Twitch login) with its rewards showing.
@@ -98,6 +106,9 @@ pub enum NoticeAction {
     /// `channel` is the entry's `open_key` (a `startStream` key) for when the
     /// entry is gone by the time the notification is clicked.
     Mention { id: String, channel: String },
+    /// Open the Emote Collection in the focused Twitch chat; with no Twitch
+    /// chat open, open `channel`'s chat (a Twitch login) first.
+    Legendary { channel: Option<String> },
 }
 
 /// Who a reply typed into the notification goes to.
@@ -124,8 +135,12 @@ impl NoticeReply {
     /// The reply box's hint.
     pub fn placeholder(&self) -> String {
         match self {
-            NoticeReply::Whisper { name, .. } => format!("Whisper {name}"),
-            NoticeReply::Chat { to_name, .. } => format!("Reply to {to_name}"),
+            NoticeReply::Whisper { name, .. } => {
+                t_args("rs-notification-mirror-whisper-placeholder", &[("name", FluentValue::from(name.as_str()))])
+            }
+            NoticeReply::Chat { to_name, .. } => {
+                t_args("rs-notification-mirror-reply-placeholder", &[("name", FluentValue::from(to_name.as_str()))])
+            }
         }
     }
 }
@@ -298,7 +313,7 @@ fn route(main: Main, system_on: bool, mut candidates: Vec<Candidate>) -> Route {
         .map_or(Route::Nowhere, |c| Route::MultiChat(c.label))
 }
 
-fn on_screen(window: &crate::rt::WebviewWindow) -> bool {
+pub(crate) fn on_screen(window: &crate::rt::WebviewWindow) -> bool {
     window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true)
 }
 
@@ -388,7 +403,7 @@ pub async fn test_system_notification(app: AppHandle) {
         id: "system-test".into(),
         kind: "update".into(),
         title: "StreamNook".into(),
-        body: "System notifications are on. They show while StreamNook is in the background.".into(),
+        body: t("rs-notification-mirror-test-body"),
         quote: None,
         image_url: None,
         round_image: false,
@@ -580,7 +595,7 @@ async fn send_reply(app: AppHandle, target: NoticeReply, text: String) {
         let notice = MirroredNotice {
             id: format!("reply-failed-{}", chrono::Utc::now().timestamp_millis()),
             kind: "update".into(),
-            title: format!("Your reply to {to} was not sent"),
+            title: t_args("rs-notification-mirror-reply-failed-title", &[("name", FluentValue::from(to.as_str()))]),
             body: e,
             quote: None,
             image_url: None,
@@ -604,7 +619,7 @@ async fn send_chat_reply(
     // needs the confirm card in the app.
     let state = app.state::<crate::models::settings::AppState>();
     if crate::services::bits::typed_cheer(&state.twitch_auth, text, channel, broadcaster_id, true).await.is_some() {
-        return Err("Cheers are sent from the chat box in StreamNook.".into());
+        return Err(t("rs-notification-mirror-cheers-in-chat"));
     }
     crate::services::chat_service::ChatService::send_message(
         text,
@@ -619,7 +634,7 @@ async fn send_chat_reply(
     .map_err(|e| e.to_string())
     .and_then(|sent| match sent.is_sent {
         true => Ok(()),
-        false => Err(sent.drop_reason.unwrap_or_else(|| "Twitch did not accept the message.".into())),
+        false => Err(sent.drop_reason.unwrap_or_else(|| t("rs-notification-mirror-message-rejected"))),
     })
 }
 
@@ -762,6 +777,22 @@ mod tests {
     }
 
     #[test]
+    fn a_legendary_click_round_trips_with_the_page() {
+        for raw in [r#"{"type":"legendary","channel":"somechannel"}"#, r#"{"type":"legendary","channel":null}"#] {
+            let from_page: NoticeAction = serde_json::from_str(raw).unwrap();
+            assert_eq!(serde_json::to_string(&from_page).unwrap(), raw);
+        }
+        let args = ToastArgs {
+            id: "legendary-chests-1-42".into(),
+            action: Some(NoticeAction::Legendary { channel: Some("somechannel".into()) }),
+            reply: None,
+            send: false,
+        };
+        let url = url::Url::parse(&args.to_url()).unwrap();
+        assert_eq!(ToastArgs::from_url(&url).unwrap().action, args.action);
+    }
+
+    #[test]
     fn a_click_runs_the_page_action_while_the_page_has_it() {
         let watch = Some(NoticeAction::Watch { channel: "x".into() });
         let click = ToastArgs { id: "mirror-1".into(), action: watch.clone(), reply: None, send: false }.encode();
@@ -805,7 +836,7 @@ mod tests {
         assert!(take_notice_action().is_none(), "the page takes it once");
 
         // A newer click replaces an older one and brings its own stamp.
-        stash_action(NoticeAction::Badges, 7);
+        stash_action(NoticeAction::Badges { tab: None, badge_key: None }, 7);
         let whisper = NoticeAction::Whisper {
             user_id: "9".into(),
             login: "a".into(),
@@ -820,6 +851,17 @@ mod tests {
             r#"{"action":{"type":"whisper","userId":"9","login":"a","name":"A","avatar":null},"seq":8}"#
         );
         assert!(take_notice_action().is_none());
+    }
+
+    #[test]
+    fn a_badges_click_keeps_reading_without_a_tab_and_carries_one_when_named() {
+        let old: NoticeAction = serde_json::from_str(r#"{"type":"badges"}"#).unwrap();
+        assert_eq!(old, NoticeAction::Badges { tab: None, badge_key: None });
+        assert_eq!(serde_json::to_string(&old).unwrap(), r#"{"type":"badges"}"#);
+        let emotes = NoticeAction::Badges { tab: Some("twitch-emotes".into()), badge_key: None };
+        assert_eq!(serde_json::to_string(&emotes).unwrap(), r#"{"type":"badges","tab":"twitch-emotes"}"#);
+        let keyed = NoticeAction::Badges { tab: Some("twitch-badges".into()), badge_key: Some("a/1".into()) };
+        assert_eq!(serde_json::to_string(&keyed).unwrap(), r#"{"type":"badges","tab":"twitch-badges","badgeKey":"a/1"}"#);
     }
 
     #[test]

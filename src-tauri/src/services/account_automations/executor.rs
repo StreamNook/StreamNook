@@ -16,11 +16,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use sn_i18n::FluentValue;
 use tokio::sync::{Notify, Semaphore};
 
 use crate::models::automations::{Action, Away, ChannelScope, Pick, RunState, Trigger};
 use crate::services::chat_send_limiter::{self, Refusal, Ticket, REBOOK_TOLERANCE};
 use crate::services::chat_service::SendOutcome;
+use crate::services::i18n::{t, t_args};
 
 use super::activity::{EntryKind, NewEntry};
 use super::badges::{self, BadgeSeen, PostShape};
@@ -437,7 +439,12 @@ pub(crate) async fn run_job(engine: &Arc<Engine>, job: &Job) {
             break;
         }
         if let Some((_, words)) = job.unready.iter().find(|(i, _)| *i == index) {
-            skip(engine, job, words);
+            let msg = if *words == claims::NO_ROOM {
+                claims::no_room_words()
+            } else {
+                (*words).to_string()
+            };
+            skip(engine, job, &msg);
             continue;
         }
         match action {
@@ -462,7 +469,7 @@ pub(crate) async fn run_job(engine: &Arc<Engine>, job: &Job) {
                 let Some(plan) = job.plan_of(index).cloned() else { continue };
                 if !job.open_lanes.contains(&plan.class.key()) {
                     if run.cooling.insert(plan.class.key()) {
-                        skip(engine, job, guards::COOLING);
+                        skip(engine, job, &guards::cooling());
                     }
                     continue;
                 }
@@ -490,7 +497,12 @@ pub(crate) async fn run_job(engine: &Arc<Engine>, job: &Job) {
             }
             Action::Wait { seconds, .. } => {
                 if !job.live {
-                    engine.log(entry(job, EntryKind::Test, &chat_key_of(&job.login()), format!("Would wait {seconds} seconds")));
+                    engine.log(entry(
+                        job,
+                        EntryKind::Test,
+                        &chat_key_of(&job.login()),
+                        t_args("rs-executor-would-wait", &[("seconds", FluentValue::from(i64::from(*seconds)))]),
+                    ));
                     continue;
                 }
                 // Release the permit and the order slot: the rest of the job is
@@ -507,7 +519,7 @@ pub(crate) async fn run_job(engine: &Arc<Engine>, job: &Job) {
                 let key = plan.class.key();
                 if !job.open_lanes.contains(&key) {
                     if run.cooling.insert(key) {
-                        skip(engine, job, guards::COOLING);
+                        skip(engine, job, &guards::cooling());
                     }
                     continue;
                 }
@@ -537,7 +549,7 @@ async fn door_arm(engine: &Arc<Engine>, job: &Job, index: usize, action: &Action
     let Some(plan) = job.plan_of(index).cloned() else { return };
     if !job.open_lanes.contains(&plan.class.key()) {
         if run.cooling.insert(plan.class.key()) {
-            skip(engine, job, guards::COOLING);
+            skip(engine, job, &guards::cooling());
         }
         return;
     }
@@ -668,7 +680,7 @@ async fn vars(engine: &Arc<Engine>, job: &Job, drops: &[&BadgeSeen]) -> Vars {
 /// A text's variables filled, with no line picking and no cleaning of a
 /// command's slash: for a Command line, a Timeout reason.
 pub(crate) async fn expand_plain(engine: &Arc<Engine>, job: &Job, text: &str) -> Result<String, String> {
-    template::outward_text_ok(&job.rule().rule, &job.facts, text).map_err(str::to_string)?;
+    template::outward_text_ok(&job.rule().rule, &job.facts, text)?;
     let vars = vars(engine, job, &[]).await;
     Ok(template::expand(text, &vars))
 }
@@ -693,7 +705,7 @@ pub(crate) async fn render(engine: &Arc<Engine>, job: &Job, action: &Action, won
         },
         None => {
             if lines.is_empty() {
-                return Err("Skipped: nothing to send".into());
+                return Err(t("rs-executor-skipped-nothing-to-send"));
             }
             let pick = match action {
                 Action::Reply { pick, .. } | Action::Send { pick, .. } => *pick,
@@ -703,9 +715,9 @@ pub(crate) async fn render(engine: &Arc<Engine>, job: &Job, action: &Action, won
             lines[index.min(lines.len() - 1)].text.clone()
         }
     };
-    template::outward_text_ok(&cr.rule, &job.facts, &text).map_err(str::to_string)?;
+    template::outward_text_ok(&cr.rule, &job.facts, &text)?;
     let vars = vars(engine, job, &drops).await;
-    template::clean(&template::expand(&text, &vars), cr.rule.vary).map_err(|e| e.words().to_string())
+    template::clean(&template::expand(&text, &vars), cr.rule.vary).map_err(|e| e.words())
 }
 
 pub(crate) fn entry(job: &Job, kind: EntryKind, channel: &str, text: String) -> NewEntry {
@@ -746,12 +758,12 @@ async fn notify_action(engine: &Arc<Engine>, job: &Job, action: &Action) {
 async fn speak_action(engine: &Arc<Engine>, job: &Job, action: &Action) {
     let Action::Speak { text, on_stream, .. } = action else { return };
     if let Err(why) = template::outward_text_ok(&job.rule().rule, &job.facts, text) {
-        return skip(engine, job, why);
+        return skip(engine, job, &why);
     }
     let vars = vars(engine, job, &[]).await;
     let line = template::clean_speech(&template::expand(text, &vars));
     if line.is_empty() {
-        return skip(engine, job, "Skipped: nothing to say once the variables were filled in");
+        return skip(engine, job, &t("rs-executor-skipped-nothing-to-say"));
     }
     speak::deliver(
         engine,
@@ -769,8 +781,8 @@ async fn test_action(engine: &Arc<Engine>, job: &Job, action: &Action, plan: &Cl
     };
     let (login, _, _) = target(job, action);
     let line = match action {
-        Action::Reply { .. } => format!("Would reply: {text}"),
-        _ => format!("Would post: {text}"),
+        Action::Reply { .. } => t_args("rs-executor-would-reply", &[("text", FluentValue::from(text.as_str()))]),
+        _ => t_args("rs-executor-would-post", &[("text", FluentValue::from(text.as_str()))]),
     };
     engine.log(entry(job, EntryKind::Test, &key_for(job, &login), line.clone()));
     lock(&engine.guards).stamp(&job.rule().rule, &plan.class.key(), &job.room, job.person(), engine.now());
@@ -828,7 +840,7 @@ async fn announce_send(engine: &Arc<Engine>, job: &Job, ticket: &mut Ticket, sen
         }
         DoorOutcome::RefusedUnauthorized(_) => {
             chat_send_limiter::cancel_booking(ticket);
-            SendOutcome::Refused(format!("{} (401)", crate::services::chat_service::UNAUTHORIZED))
+            SendOutcome::Refused(t("rs-chat-service-unauthorized-401"))
         }
     }
 }
@@ -839,7 +851,7 @@ async fn announce_send(engine: &Arc<Engine>, job: &Job, ticket: &mut Ticket, sen
 fn book(engine: &Engine, job: &Job, login: &str, text: &str) -> Result<(Duration, Ticket, String), String> {
     let rule = &job.rule().rule;
     let main = engine.main_id();
-    let max_wait = job.slot_left().ok_or("Skipped: too late to answer")?;
+    let max_wait = job.slot_left().ok_or_else(|| t("rs-executor-skipped-too-late"))?;
     match chat_send_limiter::acquire_within_as(&rule.send_as.id, main.as_deref(), login, text, max_wait) {
         Ok((wait, ticket)) => Ok((wait, ticket, text.to_string())),
         Err(Refusal::Duplicate) if rule.vary => {
@@ -857,28 +869,28 @@ fn book(engine: &Engine, job: &Job, login: &str, text: &str) -> Result<(Duration
 pub(crate) fn local_checks(engine: &Arc<Engine>, job: &Job, chat_key: &str, booked_away: &Option<Away>, live_now: bool) -> Result<(), String> {
     let rule = &job.rule().rule;
     if engine.executor.canceled(job) {
-        return Err("Stopped".into());
+        return Err(t("rs-executor-stopped"));
     }
     if engine.run_state() != RunState::On {
-        return Err("Skipped: automations aren't on".into());
+        return Err(t("rs-executor-skipped-not-on"));
     }
     let compiled = engine.compiled();
     match compiled.rule(&rule.id) {
         Some(now) if now.mode == Some(Mode::Live) => {}
-        Some(now) if now.mode.is_some() => return Err("Skipped: the rule was set to Test".into()),
-        _ => return Err("Skipped: the rule was turned off".into()),
+        Some(now) if now.mode.is_some() => return Err(t("rs-executor-skipped-set-to-test")),
+        _ => return Err(t("rs-executor-skipped-turned-off")),
     }
     if !engine.foreground() {
-        return Err("Skipped: StreamNook went to the background".into());
+        return Err(t("rs-executor-skipped-background"));
     }
     if job.left().is_none() {
-        return Err("Skipped: too late to answer".into());
+        return Err(t("rs-executor-skipped-too-late"));
     }
     if lock(&engine.guards).held(&claims::account_key(&rule.send_as), chat_key, engine.now()) {
-        return Err(guards::HELD_HERE.into());
+        return Err(guards::held_here());
     }
     if !live_now {
-        return Err("Skipped: the channel isn't live".into());
+        return Err(t("rs-executor-skipped-not-live"));
     }
     if job.uses_away() {
         let now = engine.away();
@@ -888,7 +900,7 @@ pub(crate) fn local_checks(engine: &Arc<Engine>, job: &Job, chat_key: &str, book
             _ => true,
         };
         if moved || (rule.only_if.only_away && now.is_none()) {
-            return Err("Skipped: You're back".into());
+            return Err(t("rs-executor-skipped-back"));
         }
     }
     for account in [&rule.send_as, &rule.owner] {
@@ -898,7 +910,7 @@ pub(crate) fn local_checks(engine: &Arc<Engine>, job: &Job, chat_key: &str, book
             continue;
         }
         if engine.is_leaving(&account.id) {
-            return Err("Skipped: Account being removed".into());
+            return Err(t("rs-executor-skipped-account-removing"));
         }
         if compiled.login(&account.id).is_none() {
             return Err(sign_in(&account.login));
@@ -916,10 +928,10 @@ pub(crate) async fn final_checks(engine: &Arc<Engine>, job: &Job, login: &str, b
     // or the stream warm-up joined it. No adopted set (unlike AnyOpen), the same check as the
     // reminder's own `tick`.
     if only.only_while_open && !engine.local.open_for_reminders(login).await {
-        return Err("Skipped: not open in a window".into());
+        return Err(t("rs-executor-skipped-not-open"));
     }
     if only.only_while_watching && engine.local.current_watch().as_deref() != Some(login) {
-        return Err("Skipped: not watching a stream".into());
+        return Err(t("rs-executor-skipped-not-watching"));
     }
     match &job.rule().rule.only_if.channels {
         ChannelScope::AnyOpen {} => {
@@ -932,12 +944,12 @@ pub(crate) async fn final_checks(engine: &Arc<Engine>, job: &Job, login: &str, b
                     engine.local.provider_held_by_other_than(provider, login, super::AUTOMATIONS_LABEL).await
                 };
             if !open {
-                return Err("Skipped: not open in a window".into());
+                return Err(t("rs-executor-skipped-not-open"));
             }
         }
         ChannelScope::Watching {} => {
             if engine.local.current_watch().as_deref() != Some(login) {
-                return Err("Skipped: not watching a stream".into());
+                return Err(t("rs-executor-skipped-not-watching"));
             }
         }
         _ => {}
@@ -951,7 +963,7 @@ pub(crate) async fn final_checks(engine: &Arc<Engine>, job: &Job, login: &str, b
 pub(crate) async fn verify_accounts(engine: &Arc<Engine>, job: &Job) -> Result<(VerifiedToken, VerifiedToken), String> {
     let rule = &job.rule().rule;
     // The checks spend the job's own remaining age, never more.
-    let budget = job.left().ok_or("Skipped: too late to answer")?;
+    let budget = job.left().ok_or_else(|| t("rs-executor-skipped-too-late"))?;
     let send_as = engine.verified(&rule.send_as.id, budget).await.map_err(|why| token_words(&why, &rule.send_as.login))?;
     let owner = if rule.owner.id == rule.send_as.id {
         send_as.clone()
@@ -974,14 +986,14 @@ async fn settle_slot(
 ) -> Result<(), String> {
     loop {
         if !engine.executor.pause(job, wait).await {
-            return Err("Stopped".into());
+            return Err(t("rs-executor-stopped"));
         }
         final_checks(engine, job, login, booked_away).await?;
         if !chat_send_limiter::spacing_moved(ticket, Instant::now()) {
             return Ok(());
         }
         chat_send_limiter::cancel_booking(ticket);
-        let left = job.slot_left().ok_or("Skipped: too late to answer")?;
+        let left = job.slot_left().ok_or_else(|| t("rs-executor-skipped-too-late"))?;
         let main = engine.main_id();
         let (fresh_wait, fresh) =
             chat_send_limiter::acquire_within_as(&job.rule().rule.send_as.id, main.as_deref(), login, text, left)
@@ -1001,7 +1013,7 @@ async fn rebook(
     booked_away: &Option<Away>,
 ) -> Result<(), String> {
     chat_send_limiter::cancel_booking(ticket);
-    let left = job.slot_left().ok_or("Skipped: too late to answer")?;
+    let left = job.slot_left().ok_or_else(|| t("rs-executor-skipped-too-late"))?;
     let main = engine.main_id();
     let (wait, fresh) =
         chat_send_limiter::acquire_within_as(&job.rule().rule.send_as.id, main.as_deref(), login, text, left)
@@ -1156,16 +1168,16 @@ pub(crate) fn read_answer(elements: &[Element], answers: &[ElementAnswer]) -> Re
     }
 }
 
-/// A `day` loss of the whisper budget.
-const WHISPER_DAY_FULL: &str = "Whisper people a day reached across your devices";
-
 fn lost_words(holder: &str, same_device: bool) -> String {
     if same_device {
-        "Already posted from this device".into()
+        t("rs-executor-already-posted-here")
     } else if holder.is_empty() {
-        "Another device answered this".into()
+        t("rs-executor-other-device-answered")
     } else {
-        format!("Another device answered this ({holder})")
+        t_args(
+            "rs-executor-other-device-answered-named",
+            &[("device", FluentValue::from(holder))],
+        )
     }
 }
 
@@ -1187,7 +1199,7 @@ pub(crate) async fn claim_class(
     let lane = plan.class.key();
     let person = job.person();
     let Some(trigger) = claims::rule_trigger_family(rule, &job.facts) else {
-        return Claimed::Skip(claims::BUILD_FAILED.into());
+        return Claimed::Skip(claims::build_failed_words());
     };
     let family = claims::event_family(&trigger, &plan.class);
     let keys: Vec<String> = if job.badge() {
@@ -1207,13 +1219,20 @@ pub(crate) async fn claim_class(
     });
     let elements = match converted.unwrap_or_else(|| claims::class_elements(&input)) {
         Ok(elements) => elements,
-        Err(words) => return Claimed::Skip(words.into()),
+        Err(words) => {
+            let msg = if words == claims::BUILD_FAILED {
+                claims::build_failed_words()
+            } else {
+                words.into()
+            };
+            return Claimed::Skip(msg);
+        }
     };
     let mut kind = if only.is_some() { CallKind::Reclaim } else { CallKind::Rule };
     let mut lost_at: Option<Instant> = None;
     let mut attempt = 0usize;
     loop {
-        let Some(left) = job.left() else { return Claimed::Skip("Skipped: too late to answer".into()) };
+        let Some(left) = job.left() else { return Claimed::Skip(t("rs-executor-skipped-too-late")) };
         let request = ClaimRequest {
             owner_id: rule.owner.id.clone(),
             bearer: owner.token.clone(),
@@ -1226,7 +1245,7 @@ pub(crate) async fn claim_class(
         let result = engine.claims.claim(request).await;
         engine.announce_status();
         let (call, reading) = match result {
-            ClaimResult::Unknown { why, .. } => return Claimed::Skip(why.words().into()),
+            ClaimResult::Unknown { why, .. } => return Claimed::Skip(why.words()),
             ClaimResult::Cached { won: true, .. } => {
                 let all = (0..elements.iter().filter(|e| e.is_event()).count()).collect();
                 return Claimed::Won { call: None, drops: all };
@@ -1249,19 +1268,26 @@ pub(crate) async fn claim_class(
             Reading::Cooldown { holder, free_at_ms } => {
                 let left_ms = free_at_ms.map_or(0, |at| (at - engine.claims.server_now_ms()).max(0));
                 lock(&engine.guards).stamp_until(rule, &lane, &job.room, person, engine.now() + left_ms);
-                return Claimed::Skip(if holder.is_empty() { "Cooldown from another device".into() } else { format!("Cooldown from {holder}") });
+                return Claimed::Skip(if holder.is_empty() {
+                    t("rs-executor-cooldown-other-device")
+                } else {
+                    t_args("rs-executor-cooldown-named", &[("device", FluentValue::from(holder.as_str()))])
+                });
             }
-            Reading::Pace => return Claimed::Skip("Pace reached across your devices".into()),
-            Reading::Conversation => return Claimed::Skip(guards::CONV_FULL.into()),
+            Reading::Pace => return Claimed::Skip(t("rs-executor-pace-reached")),
+            Reading::Conversation => return Claimed::Skip(guards::conv_full()),
             Reading::WhisperHour => {
-                return Claimed::Skip(format!("Already whispered @{} in the last hour", job.facts.user_login));
+                return Claimed::Skip(t_args(
+                    "rs-executor-whisper-hour",
+                    &[("user", FluentValue::from(job.facts.user_login.as_str()))],
+                ));
             }
             Reading::WhisperDay { retry_after_ms } => {
                 // New recipients wait until the oldest counted recipient's 24 h ends;
                 // no claim per event (D272, D289).
                 let until = chrono::Utc::now().timestamp_millis() + retry_after_ms.unwrap_or(3_600_000);
                 lock(&engine.door_holds).hold_new_recipients_until(until);
-                return Claimed::Skip(WHISPER_DAY_FULL.into());
+                return Claimed::Skip(t("rs-executor-whisper-day-full"));
             }
             Reading::Held { holder, same_device, age_ms, settle_ms } => {
                 let loss = *lost_at.get_or_insert_with(Instant::now);
@@ -1272,7 +1298,7 @@ pub(crate) async fn claim_class(
                     let wait = at.saturating_duration_since(Instant::now());
                     if job.left().is_some_and(|l| l > wait) && engine.claims.take_reclaim() {
                         if !engine.executor.pause(job, wait).await {
-                            return Claimed::Skip("Stopped".into());
+                            return Claimed::Skip(t("rs-executor-stopped"));
                         }
                         if let Err(reason) = final_checks(engine, job, login, booked_away).await {
                             return Claimed::Skip(reason);
@@ -1286,7 +1312,11 @@ pub(crate) async fn claim_class(
                 guards.stamp(rule, &lane, &job.room, person, now);
                 guards.note_event_lost(job.live, job.admitted_ms);
                 drop(guards);
-                return Claimed::Skip(if job.badge() { "Another device posted these".into() } else { lost_words(&holder, same_device) });
+                return Claimed::Skip(if job.badge() {
+                    t("rs-executor-other-device-posted-badges")
+                } else {
+                    lost_words(&holder, same_device)
+                });
             }
         }
     }
@@ -1302,7 +1332,7 @@ async fn outward_action(engine: &Arc<Engine>, job: &Job, action: &Action, plan: 
         // refuses a post for any platform that is not Twitch or Kick, whatever
         // a stored rule says.
         run.stopped = true;
-        return skip(engine, job, NOTIFY_ONLY);
+        return skip(engine, job, &t("rs-executor-notify-only"));
     }
     let cr = job.rule();
     let rule = &cr.rule;
@@ -1350,7 +1380,7 @@ async fn outward_action(engine: &Arc<Engine>, job: &Job, action: &Action, plan: 
         let (wait_ms, slot) = lock(&engine.door_holds).reserve_announce(&room_id, engine.now());
         announce_slot = Some(AnnounceSlot { holds: &engine.door_holds, room: room_id.clone(), slot, kept: false });
         if wait_ms > 0 && !engine.executor.pause(job, Duration::from_millis(wait_ms as u64)).await {
-            return skip(engine, job, "Stopped");
+            return skip(engine, job, &t("rs-executor-stopped"));
         }
     }
 
@@ -1390,7 +1420,7 @@ async fn outward_action(engine: &Arc<Engine>, job: &Job, action: &Action, plan: 
                 drops_won.sort_unstable();
             }
             if drops_won.len() < job.drops.len() {
-                skip(engine, job, "Another device posted these");
+                skip(engine, job, &t("rs-executor-other-device-posted-badges"));
             }
             match render(engine, job, action, &drops_won).await {
                 Ok(fresh) if fresh != text => {
@@ -1463,7 +1493,7 @@ async fn outward_action(engine: &Arc<Engine>, job: &Job, action: &Action, plan: 
         rebooks += 1;
         if rebooks > MAX_REBOOKS {
             chat_send_limiter::cancel_booking(&mut ticket);
-            return skip(engine, job, "Couldn't keep the send slot");
+            return skip(engine, job, &t("rs-executor-slot-lost"));
         }
         if let Err(reason) = rebook(engine, job, &login, &text, &mut ticket, &booked_away).await {
             chat_send_limiter::cancel_booking(&mut ticket);
@@ -1505,7 +1535,7 @@ async fn outward_action(engine: &Arc<Engine>, job: &Job, action: &Action, plan: 
             }
             lock(&engine.counts).note_fired(&rule.id, now_ms());
             engine.note_counts_changed();
-            skip(engine, job, "Could not confirm the send");
+            skip(engine, job, &t("rs-executor-send-unconfirmed"));
         }
         SendOutcome::Refused(reason) => {
             run.stopped = true;
@@ -1515,7 +1545,11 @@ async fn outward_action(engine: &Arc<Engine>, job: &Job, action: &Action, plan: 
                 engine.token_unauthorized(&send_as, &send.token);
             }
             lock(&engine.guards).hold_after_refusal(&send_as, &chat_key, &reason, now);
-            skip(engine, job, &format!("Twitch refused it: {reason}"));
+            skip(
+                engine,
+                job,
+                &t_args("rs-doors-twitch-refused", &[("reason", FluentValue::from(reason.as_str()))]),
+            );
         }
     }
 }
@@ -1535,17 +1569,32 @@ async fn sent(engine: &Arc<Engine>, job: &Job, action: &Action, login: &str, cha
     engine.note_counts_changed();
     let user = job.facts.user_login.clone();
     let line = match action {
-        Action::Reply { .. } => format!("Replied to @{user} in #{login}"),
-        _ if job.badge() => format!("Posted {} new badge(s) in #{login}", drops_won.len()),
-        _ => format!("Posted in #{login}"),
+        Action::Reply { .. } => t_args(
+            "rs-executor-replied-in",
+            &[
+                ("user", FluentValue::from(user.as_str())),
+                ("channel", FluentValue::from(login)),
+            ],
+        ),
+        _ if job.badge() => t_args(
+            "rs-executor-posted-badges",
+            &[
+                ("count", FluentValue::from(drops_won.len() as i64)),
+                ("channel", FluentValue::from(login)),
+            ],
+        ),
+        _ => t_args("rs-executor-posted-in", &[("channel", FluentValue::from(login))]),
     };
     engine.log(entry(job, EntryKind::Acted, chat_key, line));
     let note = if rule.only_if.only_away {
-        format!("Replied as away from {}", engine.device_name())
+        let device = engine.device_name();
+        t_args("rs-executor-replied-away", &[("device", FluentValue::from(device.as_str()))])
     } else {
         match action {
-            Action::Reply { .. } => format!("Automations replied to @{user}"),
-            _ => "Automations posted here".to_string(),
+            Action::Reply { .. } => {
+                t_args("rs-executor-chat-note-replied", &[("user", FluentValue::from(user.as_str()))])
+            }
+            _ => t("rs-executor-chat-note-posted"),
         }
     };
     if !is_kick(job) {
@@ -1558,11 +1607,19 @@ async fn sent(engine: &Arc<Engine>, job: &Job, action: &Action, login: &str, cha
 /// Words when no Kick account is connected.
 pub(crate) const CONNECT_KICK: &str = "Connect Kick to run this rule";
 /// Words when Kick is signed in as another account than the rule's.
+#[cfg(test)]
 pub(crate) const KICK_OTHER_ACCOUNT: &str = "Kick is signed in as another account";
 /// Words for a row Kick made up on this device: no other device can share its id.
+#[cfg(test)]
 pub(crate) const NO_SHARED_ID: &str = "Skipped: no shared message id";
 /// Words when a stored rule tries to post on YouTube or TikTok.
+#[cfg(test)]
 pub(crate) const NOTIFY_ONLY: &str = "YouTube and TikTok rules can notify you, log or speak, not post";
+
+/// Localized words when no Kick account is connected.
+pub(crate) fn connect_kick_words() -> String {
+    t("rs-executor-connect-kick")
+}
 
 /// The rule posts as a Kick account.
 fn is_kick(job: &Job) -> bool {
@@ -1587,7 +1644,7 @@ fn book_kick(
     text: &str,
 ) -> Result<(Duration, PaceTicket, String), String> {
     let rule = &job.rule().rule;
-    let max_wait = job.left().ok_or("Skipped: too late to answer")?;
+    let max_wait = job.left().ok_or_else(|| t("rs-executor-skipped-too-late"))?;
     let book = |text: &str| {
         engine
             .outward
@@ -1628,7 +1685,7 @@ async fn kick_action(engine: &Arc<Engine>, job: &Job, action: &Action, plan: &Cl
     // A row Kick made up here has no id another device shares: nothing outward.
     if job.facts.message_id.starts_with(crate::services::providers::kick::KICK_LOCAL_ID) {
         run.stopped = true;
-        return skip(engine, job, NO_SHARED_ID);
+        return skip(engine, job, &t("rs-executor-no-shared-id"));
     }
     let check = SendCheck {
         owner: &rule.owner.id,
@@ -1650,13 +1707,13 @@ async fn kick_action(engine: &Arc<Engine>, job: &Job, action: &Action, plan: &Cl
     if let Err(reason) = lock(&engine.guards).outward_ok(&check, &engine.compiled().prefs, engine.now()) {
         return skip(engine, job, &reason);
     }
-    let Some(budget) = job.left() else { return skip(engine, job, "Skipped: too late to answer") };
+    let Some(budget) = job.left() else { return skip(engine, job, &t("rs-executor-skipped-too-late")) };
     let owner = match engine.verified(&rule.owner.id, budget).await {
         Ok(token) => token,
         Err(why) => return skip(engine, job, &token_words(&why, &rule.owner.login)),
     };
     if !kick_is_sender(engine, &rule.send_as.id) {
-        return skip(engine, job, CONNECT_KICK);
+        return skip(engine, job, &connect_kick_words());
     }
     let booked_away = engine.away();
 
@@ -1667,7 +1724,7 @@ async fn kick_action(engine: &Arc<Engine>, job: &Job, action: &Action, plan: &Cl
     };
     if !engine.executor.pause(job, wait).await {
         cancel_kick(engine, &ticket);
-        return skip(engine, job, "Stopped");
+        return skip(engine, job, &t("rs-executor-stopped"));
     }
     if let Err(reason) = final_checks(engine, job, &login, &booked_away).await {
         cancel_kick(engine, &ticket);
@@ -1696,8 +1753,12 @@ async fn kick_action(engine: &Arc<Engine>, job: &Job, action: &Action, plan: &Cl
     let connected = engine.outward.kick_account_id();
     if connected.as_deref() != Some(rule.send_as.id.as_str()) {
         cancel_kick(engine, &ticket);
-        let words = if connected.is_none() { CONNECT_KICK } else { KICK_OTHER_ACCOUNT };
-        return skip(engine, job, words);
+        let words = if connected.is_none() {
+            connect_kick_words()
+        } else {
+            t("rs-executor-kick-other-account")
+        };
+        return skip(engine, job, &words);
     }
     if let Err(reason) = local_checks(engine, job, &chat_key, &booked_away, true) {
         cancel_kick(engine, &ticket);
@@ -1728,7 +1789,7 @@ async fn kick_action(engine: &Arc<Engine>, job: &Job, action: &Action, plan: &Cl
             }
             lock(&engine.counts).note_fired(&rule.id, now_ms());
             engine.note_counts_changed();
-            skip(engine, job, "Could not confirm the send");
+            skip(engine, job, &t("rs-executor-send-unconfirmed"));
         }
         KickOutcome::Refused { reason, status } => {
             run.stopped = true;
@@ -1746,7 +1807,7 @@ async fn kick_action(engine: &Arc<Engine>, job: &Job, action: &Action, plan: &Cl
 /// (question 2): the action's arguments, the Kick id the rule sends as, and
 /// the outcome. `Err` is a skip with its words and nothing was sent.
 pub(crate) async fn kick_moderation_call(engine: &Arc<Engine>, job: &Job, action: &Action) -> Result<KickOutcome, String> {
-    let value = serde_json::to_value(action).map_err(|_| "Skipped: the action can't be read".to_string())?;
+    let value = serde_json::to_value(action).map_err(|_| t("rs-executor-kick-action-unreadable"))?;
     let op = kick_moderation_op(&value, &job.facts)?;
     Ok(engine.outward.kick_moderate(&job.rule().rule.send_as.id, &op).await)
 }
@@ -1761,13 +1822,13 @@ pub(crate) fn kick_moderation_op(action: &serde_json::Value, facts: &Facts) -> R
         Some("timeout") => {
             let seconds = action["seconds"].as_u64().unwrap_or(0);
             if seconds == 0 || seconds > 1_209_600 {
-                return Err("Skipped: the timeout length is out of range".into());
+                return Err(t("rs-executor-kick-timeout-range"));
             }
             let broadcaster = facts
                 .room_id
                 .parse::<u64>()
-                .map_err(|_| "Skipped: Kick hasn't resolved this channel yet".to_string())?;
-            let target = facts.user_id.parse::<u64>().map_err(|_| "Skipped: that chatter has no Kick id".to_string())?;
+                .map_err(|_| t("rs-executor-kick-channel-unresolved"))?;
+            let target = facts.user_id.parse::<u64>().map_err(|_| t("rs-executor-kick-no-chatter-id"))?;
             Ok(KickModeration::Timeout {
                 broadcaster_user_id: broadcaster,
                 target_user_id: target,
@@ -1778,11 +1839,11 @@ pub(crate) fn kick_moderation_op(action: &serde_json::Value, facts: &Facts) -> R
         Some("delete") => {
             let id = facts.message_id.as_str();
             if id.is_empty() || id.starts_with(crate::services::providers::kick::KICK_LOCAL_ID) {
-                return Err(NO_SHARED_ID.into());
+                return Err(t("rs-executor-no-shared-id"));
             }
             Ok(KickModeration::Delete { message_id: id.to_string() })
         }
-        _ => Err("Skipped: Kick has no such action".into()),
+        _ => Err(t("rs-executor-kick-unsupported-action")),
     }
 }
 

@@ -1,11 +1,13 @@
 // The one-row header the big overlays share: title, tabs, then that tab's own controls, and
 // Close. A page anywhere inside puts its tabs and controls up there. Controls that do not
 // fit drop to a slim second row as a whole.
-import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
+import { createContext, useContext, useId, useLayoutEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { X } from 'phosphor-react';
 import { Tooltip } from './Tooltip';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 interface Slots {
   tabs: HTMLElement | null;
@@ -21,17 +23,30 @@ interface OverlayPageProps {
   children: ReactNode;
 }
 
-export function OverlayPage({ icon, title, closeLabel = 'Close', onClose, children }: OverlayPageProps) {
+export function OverlayPage({ icon, title, closeLabel: closeLabelProp, onClose, children }: OverlayPageProps) {
+  const t = useT();
+  const closeLabel = closeLabelProp ?? t('common-close');
   const [tabs, setTabs] = useState<HTMLElement | null>(null);
   const [controls, setControls] = useState<HTMLElement | null>(null);
   const [dropped, setDropped] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!tabs || !controls) return;
-    const measure = () => setDropped(controls.offsetTop > tabs.offsetTop + tabs.offsetHeight / 2);
+    const measure = () => {
+      const next = controls.offsetTop > tabs.offsetTop + tabs.offsetHeight / 2;
+      setDropped((prev) => (prev === next ? prev : next));
+    };
+    measure();
     const watcher = new ResizeObserver(measure);
     watcher.observe(tabs);
     watcher.observe(controls);
-    return () => watcher.disconnect();
+    if (tabs.parentElement) watcher.observe(tabs.parentElement);
+    const mutations = new MutationObserver(measure);
+    mutations.observe(tabs, { childList: true });
+    mutations.observe(controls, { childList: true });
+    return () => {
+      watcher.disconnect();
+      mutations.disconnect();
+    };
   }, [tabs, controls]);
 
   return (
@@ -93,6 +108,11 @@ export function OverlayTabs<T extends string>({
   onChange: (id: T) => void;
 }) {
   const highlight = useId();
+  const fmt = useFormat();
+  // Only spring-glide the active pill when the user clicks to another tab;
+  // initial mount, window resizes, and async tab-count arrivals snap cleanly
+  // instead of layout-projecting inside an opening overlay.
+  const [animatePill, setAnimatePill] = useState(false);
   return (
     <InHeader slot="tabs">
       <div role="tablist" className="flex min-w-0 flex-wrap items-center gap-0.5">
@@ -104,7 +124,10 @@ export function OverlayTabs<T extends string>({
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => onChange(id)}
+              onClick={() => {
+                if (id !== value) setAnimatePill(true);
+                onChange(id);
+              }}
               className={`relative flex h-8 items-center whitespace-nowrap rounded-lg px-2.5 text-[13px] font-medium transition-colors ${
                 active ? 'text-textPrimary' : 'text-textSecondary hover:bg-textPrimary/[0.05] hover:text-textPrimary'
               }`}
@@ -113,7 +136,10 @@ export function OverlayTabs<T extends string>({
                 <motion.span
                   layoutId={highlight}
                   className="glass-button-static absolute inset-0 rounded-lg"
-                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                  transition={animatePill ? { type: 'spring', stiffness: 420, damping: 34 } : { duration: 0 }}
+                  onLayoutAnimationComplete={() => {
+                    if (animatePill) setAnimatePill(false);
+                  }}
                   aria-hidden
                 />
               )}
@@ -122,7 +148,7 @@ export function OverlayTabs<T extends string>({
                 {label}
                 {count !== undefined && (
                   <span className="text-[11.5px] font-normal tabular-nums text-textSecondary">
-                    {typeof count === 'number' ? count.toLocaleString() : count}
+                    {typeof count === 'number' ? fmt.number(count) : count}
                   </span>
                 )}
               </span>

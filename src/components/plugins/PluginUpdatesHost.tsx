@@ -14,8 +14,10 @@ import { usePluginChanges } from '../../stores/pluginChangesStore';
 import type { InstallProgress, PluginInfo } from '../../types/plugins';
 import PluginConsentModal from './PluginConsentModal';
 import PluginChanges from './PluginChanges';
+import { useT } from '../../i18n';
 
 const ChangesSheet = () => {
+  const t = useT();
   const target = usePluginChanges((s) => s.target);
   const close = usePluginChanges((s) => s.close);
   const [versionFor, setVersionFor] = useState<{ id: string; version: string | null } | null>(null);
@@ -61,7 +63,7 @@ const ChangesSheet = () => {
           <div className="absolute inset-0" onClick={close} />
           <motion.div
             role="dialog"
-            aria-label={`What's new in ${target.name}`}
+            aria-label={t('plugin-updates-whats-new-in', { name: target.name })}
             initial={{ opacity: 0, scale: 0.97, y: 14 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 14 }}
@@ -70,12 +72,12 @@ const ChangesSheet = () => {
           >
             <div className="flex flex-shrink-0 items-center justify-between gap-3 px-5 pb-2 pt-4">
               <h2 className="truncate text-[15px] font-bold text-textPrimary">
-                What's new in {target.name}
+                {t('plugin-updates-whats-new-in', { name: target.name })}
               </h2>
               <button
                 type="button"
                 onClick={close}
-                aria-label="Close"
+                aria-label={t('common-close')}
                 className="rounded-md p-1.5 text-textSecondary transition-colors hover:bg-white/10 hover:text-textPrimary"
               >
                 <X size={16} />

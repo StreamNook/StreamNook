@@ -16,7 +16,7 @@ export function injectPlyrControl(
     className: string;
     /** Static markup only; anything dynamic is written afterwards. */
     html: string;
-    onClick: () => void;
+    onClick: (event: MouseEvent) => void;
     /** Where to put it; return null to append. */
     place: (controls: Element) => { after: Element } | { before: Element } | null;
     onInserted?: (btn: HTMLButtonElement) => void;

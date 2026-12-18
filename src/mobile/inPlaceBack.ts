@@ -8,6 +8,8 @@ import { runBackClaim } from '../utils/backClaim';
 
 export function installInPlaceBackHandler(): void {
   const w = window as Window & { __SN_BACK__?: () => boolean };
+  // Never clobber navStore's handler if MobileApp already installed it (SN-595).
+  if (w.__SN_BACK__) return;
   w.__SN_BACK__ = () => {
     const s = useAppStore.getState();
     if (s.showDropsOverlay) {
@@ -20,6 +22,9 @@ export function installInPlaceBackHandler(): void {
       s.closeSettings();
       return true;
     }
+    // Top-level overlays outside Settings (SetupWizard, SN-584) claim Back
+    // before falling back to Home navigation or backgrounding the app.
+    if (runBackClaim()) return true;
     if (!s.isHomeActive) {
       // Back from the watch view returns Home; the stream keeps playing and
       // stays reachable through the Watch tab.

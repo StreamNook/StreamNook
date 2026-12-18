@@ -11,6 +11,7 @@ import { dismissArrival, inboxHooks, openMention, useMentionsStore, type InboxAr
 import { InboxFace, InboxMessage, InboxParts } from './InboxParts';
 import { INBOX_SPRING, whereWords } from './inboxText';
 import { faceOfEntry, faceOfWhisper, whisperName, type FaceInfo } from './inboxModel';
+import { useT, type TranslateFn } from '../../i18n';
 
 /** How long a card stays up before it folds into the count. */
 export const ARRIVAL_MS = 4000;
@@ -27,9 +28,9 @@ interface ArrivalView {
   open: () => void;
 }
 
-function arrivalView(a: InboxArrivalItem, surface: InboxSurface): ArrivalView {
+function arrivalView(a: InboxArrivalItem, surface: InboxSurface, t: TranslateFn): ArrivalView {
   if (a.kind === 'mention') {
-    const where = whereWords(a.entry);
+    const where = whereWords(a.entry, t);
     return {
       face: faceOfEntry(a.entry),
       avatar: a.avatar,
@@ -46,11 +47,11 @@ function arrivalView(a: InboxArrivalItem, surface: InboxSurface): ArrivalView {
   const msg = a.update.message;
   const text = msg?.message ?? m.last_text;
   return {
-    face: faceOfWhisper(m),
+    face: faceOfWhisper(m, t),
     avatar: m.profile_image_url,
-    name: whisperName(m),
+    name: whisperName(m, t),
     color: m.color,
-    lead: 'whispered',
+    lead: t('m-inbox-arrival-whispered'),
     place: null,
     text,
     body: <InboxParts parts={msg?.parts ?? []} text={text} emote={19} />,
@@ -60,6 +61,7 @@ function arrivalView(a: InboxArrivalItem, surface: InboxSurface): ArrivalView {
 }
 
 export const InboxArrival: React.FC<{ side: 'left' | 'right'; surface: InboxSurface }> = ({ side, surface }) => {
+  const t = useT();
   const arrival = useMentionsStore((s) => s.arrival);
   const busy = useMentionsStore((s) => s.composerBusy[surface]);
   const sheetOpen = useMentionsStore((s) => s.sheetIn !== null);
@@ -72,11 +74,11 @@ export const InboxArrival: React.FC<{ side: 'left' | 'right'; surface: InboxSurf
   // The few seconds start once the card is actually up; a hold restarts them.
   useEffect(() => {
     if (!shown) return;
-    const t = window.setTimeout(() => dismissArrival(seq), ARRIVAL_MS);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => dismissArrival(seq), ARRIVAL_MS);
+    return () => window.clearTimeout(timer);
   }, [shown, seq]);
 
-  const v = arrival ? arrivalView(arrival, surface) : null;
+  const v = arrival ? arrivalView(arrival, surface, t) : null;
   return (
     <AnimatePresence>
       {shown && v && (
@@ -116,7 +118,7 @@ export const InboxArrival: React.FC<{ side: 'left' | 'right'; surface: InboxSurf
             dismissArrival(seq);
             v.open();
           }}
-          aria-label={`${v.name} ${v.lead} ${v.place ?? ''}: ${v.text}. Open`}
+          aria-label={t('m-inbox-arrival-open', { name: v.name, lead: v.lead, place: v.place ?? '', text: v.text })}
         >
           <span className="chrome-glaze chrome-glaze--frosted sn-inbox-arrival flex items-center gap-2.5 pl-2 pr-3 h-[54px] rounded-[18px]">
             <InboxFace face={v.face} avatar={v.avatar} size={36} />
@@ -134,7 +136,7 @@ export const InboxArrival: React.FC<{ side: 'left' | 'right'; surface: InboxSurf
                 <span className="shrink-0 text-[12.5px] text-textMuted">{v.lead}</span>
                 {v.place && <span className="min-w-0 truncate text-[12.5px] text-textMuted">{v.place}</span>}
                 <span className="flex-1" />
-                <span className="shrink-0 text-[11.5px] text-textMuted tabular-nums">now</span>
+                <span className="shrink-0 text-[11.5px] text-textMuted tabular-nums">{t('m-inbox-arrival-now')}</span>
               </span>
               <span className="sn-inbox-fade-end text-[13.5px] leading-[20px] text-textSecondary overflow-hidden whitespace-nowrap">
                 {v.body}

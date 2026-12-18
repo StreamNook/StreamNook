@@ -1,6 +1,16 @@
 import { useRef, useEffect, useCallback, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { invoke } from '@tauri-apps/api/core';
+import {
+  closeSoloPopout,
+  getSavedSoloPopoutAudio,
+  isSoloPoppedOut,
+  onSoloPopoutClosed,
+  onSoloPopoutRetry,
+  openSoloPopout,
+  syncSoloPopout,
+  useSoloPoppedOut,
+} from '../utils/soloPopout';
 import Hls from 'hls.js';
 import Plyr from 'plyr';
 // Plyr's CSS ships once, layered, via globals.css (@import ... layer(vendor));
@@ -16,7 +26,8 @@ import { makeKey } from '../utils/providerKey';
 import { liveStillUrl, useMediaGlow } from '../utils/mediaGlow';
 import { useContentZoom } from '../utils/contentZoom';
 import { canGridProvider, gridRefusal } from '../types/providers';
-import { platformTerms } from '../utils/platformTerms';
+import { t as translate, useT } from '../i18n';
+import { formatNow, useFormat } from '../i18n/format';
 import { useContextMenuStore } from '../stores/contextMenuStore';
 import { shareLinkFor } from '../utils/shareLink';
 import { playerOverlayButtonOn } from '../utils/playerOverlayButtons';
@@ -28,6 +39,7 @@ import { PlayerTogether } from './PlayerTogether';
 import StreamTitleWithEmojis from './StreamTitleWithEmojis';
 import PlayerTagLine from './PlayerTagLine';
 import PlayerStatsOverlay from './PlayerStatsOverlay';
+import { loadStatsOverlayOpen, saveStatsOverlayOpen } from '../utils/statsOverlayState';
 import OfflineRoomScreen, { OfflineRoomLivePill } from './OfflineRoomScreen';
 import { useVodProgressReporter } from '../hooks/useVodProgressReporter';
 import { skipMutedTarget, useMutedSegmentNotice } from '../hooks/useMutedSegmentNotice';
@@ -37,6 +49,12 @@ import { isCodecFailure } from '../utils/codecFailure';
 import BroadcastTimeline from './BroadcastTimeline';
 import VodMutedMarks from './VodMutedMarks';
 import { exactSeekPointer, injectPlyrControl } from '../utils/plyrControls';
+import {
+  buildLatencySnapshot,
+  LATENCY_PILL_HTML,
+  paintLatencyPill,
+  type HlsLatencySource,
+} from '../utils/streamBarLatency';
 import { attachFineScrub } from '../utils/plyrFineScrub';
 import { pickStoryboardVariant, storyboardToPlyrThumbnails, type PlyrThumbnailSet } from '../utils/storyboard';
 import { useCurrentChapter } from '../hooks/useCurrentChapter';
@@ -59,7 +77,7 @@ import { createStallReporter, reportSegment } from '../utils/linkAdapt';
 import { SEAM_MAX_SECS, learnedLLCushion, rememberLLCushion } from '../utils/llCushion';
 
 import { Logger } from '../utils/logger';
-import { claimPlayerFullscreen, handOffPlayerFullscreen, PLYR_FULLSCREEN_I18N, syncTauriWindowFullscreen } from '../utils/windowFullscreen';
+import { claimPlayerFullscreen, handOffPlayerFullscreen, plyrFullscreenI18n, syncTauriWindowFullscreen } from '../utils/windowFullscreen';
 import { mountFullscreenChatButton } from '../utils/fullscreenChatButton';
 import { startLatencyGovernor, DEFAULT_LATENCY_BAND } from '../utils/liveLatencyGovernor';
 import { behindLiveFromEdge, edgeTargetForGap, resolveLiveEdgeGap, type LivePath } from '../utils/latency';
@@ -69,16 +87,53 @@ import {
   releaseAudioGraphOnceGone,
   resolveAudioBoost,
   paintAudioBoostButton,
-  AUDIO_BOOST_BUTTON_HTML,
+  audioBoostButtonHtml,
   AUDIO_GRAPH_SUPPORTED,
-  AUDIO_GRAPH_REFUSAL,
+  AUDIO_GRAPH_REFUSAL_KEY,
 } from '../utils/audioBoost';
 import type { AudioBoostSettings, MutedRange, VodChapter } from '../types';
 import { AudioBoostControls } from './AudioBoostFaders';
 import { missingCodecsWords, missingTwitchCodecs } from '../utils/codecPreference';
+import { liveKeyRewind } from '../utils/liveKeyRewind';
 
 /** Whether this run already checked the video engine for Twitch's decoders. */
 let codecsWarned = false;
+
+// Module-scoped so <VideoPlayer key={streamUrl} /> remounts (quality switch,
+// ad break, live-to-VOD rewind) keep the active stream's adjusted volume and
+// any queued ArrowLeft rewind seconds (SN-900, SN-910).
+const soloSessionAudio: { key: string | null; volume: number; lastNonZero: number } = {
+  key: null,
+  volume: 0.5,
+  lastNonZero: 0.5,
+};
+let pendingLiveRewind: {
+  channel: string;
+  behindSecs: number;
+  timer: ReturnType<typeof setTimeout> | null;
+} | null = null;
+let rewindInFlightChannel: string | null = null;
+let queuedLiveRewind: { channel: string; secs: number } | null = null;
+
+function cancelPendingLiveRewind() {
+  if (pendingLiveRewind?.timer) clearTimeout(pendingLiveRewind.timer);
+  pendingLiveRewind = null;
+}
+
+function launchLiveRewind(channel: string, behindSecs: number) {
+  rewindInFlightChannel = channel;
+  void useAppStore
+    .getState()
+    .rewindLive({ behindSecs })
+    .finally(() => {
+      if (rewindInFlightChannel === channel) {
+        rewindInFlightChannel = null;
+        if (!useAppStore.getState().liveRewind && queuedLiveRewind?.channel === channel) {
+          queuedLiveRewind = null;
+        }
+      }
+    });
+}
 
 /** A backward scrub on a live stream smaller than this is treated as a
  *  nudge, not a rewind request. */
@@ -130,7 +185,9 @@ import { trackFragLoads, watchFirstMedia, watchStalls, watchWedge } from '../uti
 import { createRecovery, playerStillStuck } from '../utils/recovery';
 import { IS_MAC, isMainWindow } from '../utils/platform';
 import { useClipSessionStore } from '../stores/clipSessionStore';
+import { takeSessionAudioCarry } from '../utils/sessionAudioCarry';
 import {
+  isOwnMuteEcho,
   noteSoloHoldMute,
   persistPlayerVolume,
   releaseSoloHoldMute,
@@ -157,7 +214,12 @@ import { useVolumeOsd } from '../hooks/useVolumeOsd';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { sevenTvIdForStream } from '../services/sevenTvPictures';
 import { recoverFromSequenceMismatch } from '../utils/hlsSequenceMismatch';
-import { formatWhen } from '../utils/formatWhen';
+import {
+  AUTO_RELOAD_CAP,
+  clampToBufferedRange,
+  recordAutoReloadAttempt,
+  resetAutoReloadTrack,
+} from '../utils/llPlaybackGuard';
 
 /** Segments back from the live edge to sit on a non-Twitch stream, and the bounds
  *  that keeps it inside. hls.js's own default is 3, which is the right shape: it
@@ -185,12 +247,18 @@ function providerLiveSync(targetDuration: number | undefined): number {
   return Math.min(PROVIDER_LIVE_SYNC_MAX, Math.max(PROVIDER_LIVE_SYNC_MIN, want));
 }
 
+function noRewindWords(name: string | undefined): string {
+  return name ? translate('video-player-no-rewind', { name }) : translate('video-player-no-rewind-unnamed');
+}
+
 function liveKeyNow(): string | null {
   const s = useAppStore.getState().currentStream;
   return s ? makeKey(streamProvider(s), s.user_login ?? s.user_name ?? '') : null;
 }
 
 const VideoPlayer = () => {
+  const t = useT();
+  const fmt = useFormat();
   const videoRef = useRef<HTMLVideoElement>(null);
   const playerRef = useRef<Plyr | null>(null);
   const hlsRef = useRef<Hls | null>(null);
@@ -264,7 +332,7 @@ const VideoPlayer = () => {
   // Platform vocabulary. On YouTube the free relationship is "Subscribe" and the
   // paid one is "Join", the inverse of Twitch's words, so a button labelled
   // "Subscribe" there would point a viewer at the paid page.
-  const terms = platformTerms(streamProvider(currentStream));
+  const youtube = streamProvider(currentStream) === 'youtube';
   // Clippable: a live broadcast, or any VOD that's loaded — including the latest
   // VOD auto-loaded into the offline-chat space (still currentMediaType
   // 'offline_chat', but a real VOD is playing, exposed via originalMediaUrl).
@@ -304,10 +372,28 @@ const VideoPlayer = () => {
   // before Plyr exists, and a ref alone would never re-fire the effect.
   const [playerReady, setPlayerReady] = useState(false);
   const [showOverlay, setShowOverlay] = useState(false);
-  // The ref lets the settings-menu injection read the latest value.
-  const [showStats, setShowStats] = useState(false);
+  // The ref lets the settings-menu injection read the latest value; persisted
+  // in localStorage so stats stay open across stream refreshes and switches.
+  const [showStats, setShowStats] = useState<boolean>(loadStatsOverlayOpen);
+  const toggleStats = useCallback(() => {
+    setShowStats((prev) => {
+      const next = !prev;
+      saveStatsOverlayOpen(next);
+      return next;
+    });
+  }, []);
+  const toggleStatsRef = useRef(toggleStats);
+  toggleStatsRef.current = toggleStats;
   const showStatsRef = useRef(showStats);
   showStatsRef.current = showStats;
+  const showStreamBarLatency = useAppStore((s) => s.settings.video_player?.show_stream_bar_latency ?? true);
+  const alwaysShowStreamInfo = useAppStore((s) => s.settings.video_player?.always_show_stream_info === true);
+  const alwaysShowStreamInfoRef = useRef(alwaysShowStreamInfo);
+  alwaysShowStreamInfoRef.current = alwaysShowStreamInfo;
+  const overlayVisible = alwaysShowStreamInfo || showOverlay;
+  const latencyPillNodeRef = useRef<HTMLButtonElement | null>(null);
+  const latencyComputedAtRef = useRef(0);
+  const lastLatencyBufferingRef = useRef(false);
   const overlayTimerRef = useRef<NodeJS.Timeout | null>(null);
   const OVERLAY_HIDE_DELAY = 2600; // Match Plyr's native control hide timing (2.6s)
 
@@ -333,7 +419,12 @@ const VideoPlayer = () => {
     // Back to the viewer's own choice, as saved (a player rebuilt during the hold started muted
     // and is put back here too).
     const savedMuted = releaseSoloHoldMute();
-    if (savedMuted !== null) video.muted = savedMuted;
+    if (savedMuted !== null) {
+      // Sync ref before restoring mute so releasing a clip hold at 0% unmuted
+      // does not look like a user unmute transition (SN-920).
+      lastSyncedAudioRef.current = { volume: video.volume, muted: savedMuted };
+      video.muted = savedMuted;
+    }
     if (clipPausedRef.current) {
       clipPausedRef.current = false;
       void video.play().catch(() => {});
@@ -403,7 +494,7 @@ const VideoPlayer = () => {
   // added to the DOM directly. The control bar can appear after this fires, so
   // it retries until the DOM exists and guards against double-insertion.
   useEffect(() => {
-    if (!playerReady) return;
+    if (!playerReady || !AUDIO_GRAPH_SUPPORTED) return;
     const container = containerRef.current;
     if (!container) return;
     let attempts = 0;
@@ -421,12 +512,8 @@ const VideoPlayer = () => {
       btn.className = 'plyr__controls__item plyr__control';
       btn.type = 'button';
       btn.setAttribute('data-streamnook-audioboost', '');
-      btn.innerHTML = AUDIO_BOOST_BUTTON_HTML;
-      btn.addEventListener('click', () => {
-        // The popover only holds controls for a graph this shell cannot build.
-        if (!AUDIO_GRAPH_SUPPORTED) return;
-        setAudioPanelOpen((o) => !o);
-      });
+      btn.innerHTML = audioBoostButtonHtml(t);
+      btn.addEventListener('click', () => setAudioPanelOpen((o) => !o));
 
       const volume = controls.querySelector('.plyr__volume');
       if (volume && volume.parentElement === controls) {
@@ -436,13 +523,13 @@ const VideoPlayer = () => {
         if (menu) controls.insertBefore(btn, menu);
         else controls.appendChild(btn);
       }
-      paintAudioBoostButton(btn, audioBoostEnabledRef.current);
+      paintAudioBoostButton(btn, audioBoostEnabledRef.current, t);
     };
     inject();
     return () => {
       cancelled = true;
     };
-  }, [playerReady]);
+  }, [playerReady, t]);
 
   // The chat button, just before the full screen button. Shown only in the
   // player's full screen (globals.css); brings chat up over the video.
@@ -455,8 +542,8 @@ const VideoPlayer = () => {
 
   useEffect(() => {
     const btn = containerRef.current?.querySelector('[data-streamnook-audioboost]');
-    paintAudioBoostButton(btn ?? null, audioBoostEnabled);
-  }, [audioBoostEnabled, playerReady]);
+    paintAudioBoostButton(btn ?? null, audioBoostEnabled, t);
+  }, [audioBoostEnabled, playerReady, t]);
 
   // The LIVE button's state is painted by the 4 Hz half of updateLiveTimeDisplay.
   const isLiveStream = currentMediaType === 'live';
@@ -486,10 +573,10 @@ const VideoPlayer = () => {
           last: liveStateRef.current,
         });
         liveStateRef.current = initial;
-        paintLiveButton(btn, initial);
+        paintLiveButton(btn, initial, t);
       },
     });
-  }, [playerReady, isLiveStream]);
+  }, [playerReady, isLiveStream, t]);
 
   const liveUptimeNodeRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -522,8 +609,119 @@ const VideoPlayer = () => {
     if (!liveRewind) return;
     const btn = containerRef.current?.querySelector<HTMLButtonElement>('[data-streamnook-live]');
     liveStateRef.current = 'behind';
-    if (btn) paintLiveButton(btn, 'behind');
-  }, [liveRewind, playerReady]);
+    if (btn) paintLiveButton(btn, 'behind', t);
+  }, [liveRewind, playerReady, t]);
+
+  const statsAvailable =
+    currentMediaType === 'live' && !liveRewind && !!streamUrl && streamUrl !== 'offline';
+
+  // Live latency pill beside LIVE: glanceable tabular seconds behind live with
+  // color-coded health state. Left-click jumps to live; Shift+click, right-click,
+  // or Shift+Enter/Shift+Space toggles the full stats overlay. Painted directly
+  // on DOM nodes inside updateLiveTimeDisplay (zero React re-renders per frame).
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!playerReady || !statsAvailable || !showStreamBarLatency || !container) {
+      if (latencyPillNodeRef.current) {
+        latencyPillNodeRef.current.remove();
+        latencyPillNodeRef.current = null;
+      }
+      container?.querySelector('[data-streamnook-latency]')?.remove();
+      return;
+    }
+    let insertedBtn: HTMLButtonElement | null = null;
+    let narrowObserver: ResizeObserver | null = null;
+    const syncNarrow = (btn: HTMLButtonElement) => {
+      const next = container.clientWidth > 0 && container.clientWidth <= 560 ? 'true' : 'false';
+      if (btn.dataset.narrow !== next) btn.dataset.narrow = next;
+    };
+    const onContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleStatsRef.current();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.shiftKey && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleStatsRef.current();
+      }
+    };
+    const cancel = injectPlyrControl(container, {
+      attr: 'data-streamnook-latency',
+      className: 'sn-latency-pill',
+      html: LATENCY_PILL_HTML,
+      onClick: (e) => {
+        const video = container.querySelector('video');
+        if (e.shiftKey) {
+          toggleStatsRef.current();
+        } else if (video?.paused) {
+          void video.play().catch(() => {});
+        } else {
+          liveActionRef.current();
+        }
+      },
+      place: (controls) => {
+        const liveBtn = controls.querySelector('[data-streamnook-live]');
+        if (liveBtn) return { after: liveBtn };
+        const times = controls.querySelectorAll(':scope > .plyr__time');
+        const last = times[times.length - 1];
+        if (last) return { after: last };
+        const progress = controls.querySelector('.plyr__progress__container');
+        return progress ? { after: progress } : null;
+      },
+      onInserted: (btn) => {
+        insertedBtn = btn;
+        btn.hidden = true;
+        syncNarrow(btn);
+        if (typeof ResizeObserver !== 'undefined') {
+          narrowObserver = new ResizeObserver(() => syncNarrow(btn));
+          narrowObserver.observe(container);
+        }
+        btn.addEventListener('contextmenu', onContextMenu);
+        btn.addEventListener('keydown', onKeyDown);
+        latencyPillNodeRef.current = btn;
+        latencyComputedAtRef.current = 0;
+        const snap = buildLatencySnapshot({
+          hls: hlsRef.current as unknown as HlsLatencySource | null,
+          video: videoRef.current,
+          buffering: bufferingRef.current,
+          paused: videoRef.current?.paused ?? false,
+          statsOpen: showStatsRef.current,
+          t,
+        });
+        paintLatencyPill(btn, snap);
+      },
+    });
+    return () => {
+      cancel();
+      narrowObserver?.disconnect();
+      if (insertedBtn) {
+        insertedBtn.removeEventListener('contextmenu', onContextMenu);
+        insertedBtn.removeEventListener('keydown', onKeyDown);
+        insertedBtn.remove();
+      } else {
+        container.querySelector('[data-streamnook-latency]')?.remove();
+      }
+      if (latencyPillNodeRef.current === insertedBtn) {
+        latencyPillNodeRef.current = null;
+      }
+    };
+  }, [playerReady, statsAvailable, showStreamBarLatency, t]);
+
+  useEffect(() => {
+    const pill = latencyPillNodeRef.current;
+    if (!pill || !pill.isConnected) return;
+    const snap = buildLatencySnapshot({
+      hls: hlsRef.current as unknown as HlsLatencySource | null,
+      video: videoRef.current,
+      buffering: bufferingRef.current,
+      paused: videoRef.current?.paused ?? false,
+      statsOpen: showStats,
+      t,
+    });
+    paintLatencyPill(pill, snap);
+  }, [showStats, t]);
 
   // Capture phase so it runs before the player's own pointer handlers; the
   // toggle itself is excluded so it can open and close the panel cleanly.
@@ -559,8 +757,8 @@ const VideoPlayer = () => {
   const [showStreamNote, setShowStreamNote] = useState(false);
   const liveAdStatus = usePlaybackStatus((s) => liveStatusFor(s.byStream, SOLO_STREAM_ID, currentStream?.user_login));
   const streamNote = useMemo(
-    () => (adSource ? adNote(adSource, liveAdStatus, activeQuality, settings.quality) : null),
-    [adSource, liveAdStatus, activeQuality, settings.quality],
+    () => (adSource ? adNote(adSource, liveAdStatus, activeQuality, settings.quality, t) : null),
+    [adSource, liveAdStatus, activeQuality, settings.quality, t],
   );
   const noteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const noteToneRef = useRef<AdNoteTone | null>(null);
@@ -600,6 +798,29 @@ const VideoPlayer = () => {
     volume: playerSettings.volume,
     muted: playerSettings.muted,
   });
+  // Tracks the configured Start volume separately from the live player slider
+  // so muting/unmuting never snaps an adjusted stream volume back to Start volume,
+  // while dragging Start volume in Settings still updates the active player (SN-900).
+  const lastStartVolumeRef = useRef<number>(playerSettings.volume);
+  const resolveAudioSessionKey = () => {
+    const s = useAppStore.getState();
+    if ((s.currentMediaType === 'live' || s.liveRewind) && s.currentStream) {
+      return `live:${streamProvider(s.currentStream)}:${s.currentStream.user_login.toLowerCase()}`;
+    }
+    if (s.originalMediaUrl) return `${s.currentMediaType}:${s.originalMediaUrl}`;
+    if (s.streamUrl && s.streamUrl !== 'offline') return `${s.currentMediaType}:${s.streamUrl}`;
+    return null;
+  };
+  const recordSessionVolume = (v: number) => {
+    soloSessionAudio.volume = v;
+    if (v > 0) soloSessionAudio.lastNonZero = v;
+  };
+  const unmuteFallbackVolume = () =>
+    soloSessionAudio.lastNonZero > 0
+      ? soloSessionAudio.lastNonZero
+      : playerSettingsRef.current.volume > 0
+        ? playerSettingsRef.current.volume
+        : 0.5;
   const bufferGateTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const onPlayingRef = useRef<(() => void) | null>(null);
   const onLoadedMetadataRef = useRef<(() => void) | null>(null);
@@ -608,6 +829,7 @@ const VideoPlayer = () => {
   const onFirstPlayingRef = useRef<(() => void) | null>(null);
   const onPlayingFlagRef = useRef<(() => void) | null>(null);
   const onTimeUpdateRef = useRef<(() => void) | null>(null);
+  const mp4CleanupRef = useRef<(() => void) | null>(null);
   const linkReportRef = useRef<{ stalls: ReturnType<typeof createStallReporter>; listeners: AbortController } | null>(null);
   const lastPlayheadRef = useRef<number>(0);
 
@@ -661,9 +883,11 @@ const VideoPlayer = () => {
     const islandOnly = announceSong(result, room);
     if (result.status === 'match') {
       const s = result.song;
-      const link = toastLink(s);
+      const link = toastLink(s, translate);
       addToast(
-        `♪ ${s.title} by ${s.artist}${s.album ? ` (${s.album})` : ''}`,
+        s.album
+          ? translate('video-player-song-toast-album', { title: s.title, artist: s.artist, album: s.album })
+          : translate('video-player-song-toast', { title: s.title, artist: s.artist }),
         'success',
         link
           ? {
@@ -676,7 +900,7 @@ const VideoPlayer = () => {
         { avatarUrl: s.album_art ?? undefined, songKey: s.key ?? undefined, islandOnly },
       );
     } else if (result.status === 'no-match') {
-      addToast("Couldn't identify the song. Try again when the music is clearer.", 'info', undefined, { islandOnly });
+      addToast(translate('video-player-song-unknown'), 'info', undefined, { islandOnly });
     } else {
       addToast(result.message, 'error', undefined, { islandOnly });
     }
@@ -774,7 +998,7 @@ const VideoPlayer = () => {
         existingQualityButton.remove();
       }
 
-      const currentQualityDisplay = qualityLabel(displayedQuality, autoNow, undefined, sourceQuality);
+      const currentQualityDisplay = qualityLabel(displayedQuality, t, autoNow, undefined, sourceQuality);
 
       const settingsHome = settingsMenu.querySelector('[role="menu"]');
       if (settingsHome) {
@@ -819,7 +1043,7 @@ const VideoPlayer = () => {
               role="menuitemradio"
               aria-checked="${quality.toLowerCase() === displayedQuality.toLowerCase() ? 'true' : 'false'}"
             >
-              <span>${qualityLabel(quality, undefined, undefined, sourceQuality)}</span>
+              <span>${qualityLabel(quality, t, undefined, undefined, sourceQuality)}</span>
             </button>
           `).join('')}
         `;
@@ -852,7 +1076,7 @@ const VideoPlayer = () => {
 
             const qualityValueSpan = settingsHome.querySelector('[data-plyr="quality"] .plyr__menu__value');
             if (qualityValueSpan) {
-              qualityValueSpan.textContent = qualityLabel(selectedQuality, undefined, undefined, sourceQuality);
+              qualityValueSpan.textContent = qualityLabel(selectedQuality, t, undefined, undefined, sourceQuality);
             }
 
             qualitySubmenu.setAttribute('hidden', '');
@@ -864,7 +1088,7 @@ const VideoPlayer = () => {
       }
     };
     buildMenu();
-  }, [availableQualities, settings.quality, activeQuality, sourceQuality, changeStreamQuality]);
+  }, [availableQualities, settings.quality, activeQuality, sourceQuality, changeStreamQuality, t]);
 
   const liveTimeNodeRef = useRef<HTMLElement | null>(null);
   const liveStartedAtRef = useRef<{ raw: string; ms: number } | null>(null);
@@ -921,7 +1145,7 @@ const VideoPlayer = () => {
       if (currentTimeDisplay) currentTimeDisplay.hidden = liveAtLiveRef.current;
       const btn = container.querySelector<HTMLButtonElement>('[data-streamnook-live]');
       liveBtnNodeRef.current = btn;
-      if (btn) paintLiveButton(btn, liveStateRef.current);
+      if (btn) paintLiveButton(btn, liveStateRef.current, t);
     }
     if (currentTimeDisplay) {
       // The VALUE only changes about once a second. Recomputing it faster than
@@ -990,7 +1214,29 @@ const VideoPlayer = () => {
           }
         }
         const btn = liveBtnNodeRef.current;
-        if (btn && btn.isConnected) paintLiveButton(btn, nextState);
+        if (btn && btn.isConnected) paintLiveButton(btn, nextState, t);
+
+        let latencyPill = latencyPillNodeRef.current;
+        if (!latencyPill || !latencyPill.isConnected) {
+          latencyPill = container.querySelector<HTMLButtonElement>('[data-streamnook-latency]');
+          latencyPillNodeRef.current = latencyPill;
+        }
+        if (latencyPill) {
+          const bufferingChanged = lastLatencyBufferingRef.current !== bufferingRef.current;
+          if (bufferingChanged || now - latencyComputedAtRef.current >= 900) {
+            lastLatencyBufferingRef.current = bufferingRef.current;
+            latencyComputedAtRef.current = now;
+            const snap = buildLatencySnapshot({
+              hls: hlsRef.current as unknown as HlsLatencySource | null,
+              video,
+              buffering: bufferingRef.current,
+              paused: video.paused,
+              statsOpen: showStatsRef.current,
+              t,
+            });
+            paintLatencyPill(latencyPill, snap);
+          }
+        }
       }
       const nextText = liveTextRef.current;
       // Behind the edge the readout is the broadcast timestamp. Written here
@@ -1004,7 +1250,7 @@ const VideoPlayer = () => {
         currentTimeDisplay.textContent = nextText;
       }
     }
-  }, [stopLiveTick]);
+  }, [stopLiveTick, t]);
 
   const createPlayer = useCallback(async () => {
     if (!videoRef.current || !streamUrl) return;
@@ -1024,6 +1270,8 @@ const VideoPlayer = () => {
     if (onLoadedMetadataRef.current) video.removeEventListener('loadedmetadata', onLoadedMetadataRef.current);
     if (onSeekingRef.current) video.removeEventListener('seeking', onSeekingRef.current);
     if (onTimeUpdateRef.current) video.removeEventListener('timeupdate', onTimeUpdateRef.current);
+    mp4CleanupRef.current?.();
+    mp4CleanupRef.current = null;
 
     if (bufferGateTimeoutRef.current) {
       clearTimeout(bufferGateTimeoutRef.current);
@@ -1074,8 +1322,25 @@ const VideoPlayer = () => {
 
     if (streamUrl === 'offline') {
       Logger.debug('[Media] Stream is offline, skipping player creation');
+      soloSessionAudio.key = null;
       return;
     }
+
+    // Start volume applies whenever opening a fresh stream/channel/VOD; mid-stream
+    // rebuilds (quality switch, ad break, live rewind) keep the current session volume (SN-900).
+    const audioKey = resolveAudioSessionKey();
+    const carriedByRaid = takeSessionAudioCarry() && soloSessionAudio.key !== null;
+    const sameAudioSession = Boolean(audioKey && (soloSessionAudio.key === audioKey || carriedByRaid));
+    const initialVolume = sameAudioSession
+      ? soloSessionAudio.volume
+      : currentSettings.volume;
+    soloSessionAudio.key = audioKey;
+    soloSessionAudio.volume = initialVolume;
+    soloSessionAudio.lastNonZero = sameAudioSession
+      ? soloSessionAudio.lastNonZero
+      : initialVolume > 0
+        ? initialVolume
+        : 0.5;
 
     let urlWithoutQuery = streamUrl.toLowerCase();
     const queryIndex = urlWithoutQuery.indexOf('?');
@@ -1096,28 +1361,51 @@ const VideoPlayer = () => {
       // Native <video> avoids all of this — no DOM moves, no surface loss.
       video.controls = true;
       video.src = streamUrl;
-      video.volume = currentSettings.volume;
-      video.muted = soloStartMuted(currentSettings.muted);
+      video.volume = initialVolume;
+      const poppedOutNow = isSoloPoppedOut();
+      video.muted = poppedOutNow ? true : soloStartMuted(currentSettings.muted);
+      if (!poppedOutNow) {
+        lastSyncedAudioRef.current = { volume: video.volume, muted: video.muted };
+      }
       video.load();
 
       const onVolumeChange = () => {
-        if (!video.muted && video.volume === 0) {
-          video.volume = playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+        if (isSoloPoppedOut()) return;
+        const wasMuted = (lastSyncedAudioRef.current?.muted ?? false) || autoplayMutedRef.current;
+        if (wasMuted && !video.muted && video.volume === 0) {
+          const restored = unmuteFallbackVolume();
+          recordSessionVolume(restored);
+          lastSyncedAudioRef.current = { volume: restored, muted: false };
+          video.volume = restored;
           return;
         }
         if (autoplayMutedRef.current) {
-          if (video.muted) return;
+          if (video.muted) {
+            recordSessionVolume(video.volume);
+            lastSyncedAudioRef.current = { volume: video.volume, muted: true };
+            return;
+          }
           autoplayMutedRef.current = false;
         }
         const v = video.volume;
         const m = video.muted;
+        recordSessionVolume(v);
         lastSyncedAudioRef.current = { volume: v, muted: m };
         if (volumeDebounceRef.current) clearTimeout(volumeDebounceRef.current);
         volumeDebounceRef.current = setTimeout(() => persistPlayerVolume(v, m), 300);
       };
-      video.addEventListener('volumechange', onVolumeChange);
+      const onEnterNativePip = () => {
+        if (document.pictureInPictureElement === video) {
+          void document.exitPictureInPicture().catch(() => {});
+        }
+        void toggleSoloPipRef.current();
+      };
+      const mp4Abort = new AbortController();
+      video.addEventListener('volumechange', onVolumeChange, { signal: mp4Abort.signal });
+      video.addEventListener('enterpictureinpicture', onEnterNativePip, { signal: mp4Abort.signal });
+      mp4CleanupRef.current = () => mp4Abort.abort();
 
-      if (currentSettings.autoplay) {
+      if (currentSettings.autoplay && !poppedOutNow) {
         const playPromise = video.play();
         if (playPromise !== undefined) {
           playPromise.catch(e => {
@@ -1198,7 +1486,7 @@ const VideoPlayer = () => {
         const missing = missingTwitchCodecs();
         if (missing.length) {
           Logger.error(`[Player] video engine lacks ${missing.join(', ')}`);
-          useAppStore.getState().addToast(missingCodecsWords(missing), 'error', undefined, { sticky: true });
+          useAppStore.getState().addToast(missingCodecsWords(missing, translate, formatNow()), 'error', undefined, { sticky: true });
         }
       }
       // Provider cushions are learned per channel exactly like Twitch's. Tracked
@@ -1322,8 +1610,19 @@ const VideoPlayer = () => {
         liveSyncOnStallIncrease: 0,
         liveDurationInfinity: !isVodPlayback, // Live is endless; a VOD (even one still recording) has a real, growing duration
         // Where a VOD begins: the stored resume position or a live rewind's
-        // mapped broadcast position. -1 (live) lets hls.js pick the edge.
-        startPosition: isVodPlayback ? (vodStart?.start_position_secs ?? 0) : -1,
+        // mapped broadcast position (minus any ArrowLeft taps queued while the
+        // live->VOD swap was in flight). -1 (live) lets hls.js pick the edge.
+        startPosition: (() => {
+          if (!isVodPlayback) return -1;
+          const basePos = vodStart?.start_position_secs ?? 0;
+          const rw = useAppStore.getState().liveRewind;
+          if (rw && queuedLiveRewind && queuedLiveRewind.channel === rw.channel.toLowerCase()) {
+            const extra = queuedLiveRewind.secs;
+            queuedLiveRewind = null;
+            return Math.max(0, basePos - extra);
+          }
+          return basePos;
+        })(),
         manifestLoadingTimeOut: 10000,
         manifestLoadingMaxRetry: 3,
         manifestLoadingRetryDelay: 1000,
@@ -1389,12 +1688,19 @@ const VideoPlayer = () => {
       // stay on the frame with loading stopped and say so to the earning gate.
       // True when it held.
       const holdHeldPause = (): boolean => {
+        if (isSoloPoppedOut()) {
+          if (playerRef.current) playerRef.current.muted = true;
+          else video.muted = true;
+          video.pause();
+          park?.paused();
+          return true;
+        }
         const held = isVodPlayback ? null : heldPause('main', liveKeyNow());
         if (!held) return false;
         invoke('report_player_state', { state: 'paused' }).catch(() => {});
         park?.paused(held.at);
         liveStateRef.current = 'behind';
-        if (liveBtnNodeRef.current?.isConnected) paintLiveButton(liveBtnNodeRef.current, 'behind');
+        if (liveBtnNodeRef.current?.isConnected) paintLiveButton(liveBtnNodeRef.current, 'behind', translate);
         Logger.warn('[Player] stays paused: paused before this player was built');
         return true;
       };
@@ -1479,6 +1785,7 @@ const VideoPlayer = () => {
             slowRate: 0.97,
             tickMs: 500,
             rampStep: 0.01,
+            isPausedByUser: () => deliberateBehindRef.current,
             log: Logger.debug,
           })
         : startLatencyGovernor(hls, video, {
@@ -1500,6 +1807,7 @@ const VideoPlayer = () => {
             // low-latency profile above uses `rampStep` to avoid. Left off for
             // Twitch (segmentSeconds stays 0 there), whose tuning is unchanged.
             rampStep: () => (segmentSeconds > 0 ? 0.01 : 0),
+            isPausedByUser: () => deliberateBehindRef.current,
             log: Logger.debug,
           });
 
@@ -1569,8 +1877,22 @@ const VideoPlayer = () => {
           stopFrozenWatch = null;
         },
         // `reason` marks an automatic reload, which Rust counts per channel.
+        // Also cap consecutive automatic reloads across `<VideoPlayer key={streamUrl}>`
+        // remounts so a looping stream surfaces `StreamStoppedCard` instead of
+        // refreshing endlessly (SN-607). Returning `undefined` (not a Promise)
+        // tells `createRecovery` to mark itself spent and stop scheduling follow-ups.
         restart: (why: string, quiet: boolean = true, reason?: AutoReloadReason) => {
           Logger.warn(why);
+          if (reason) {
+            const login = (useAppStore.getState().currentStream?.user_login ?? '').toLowerCase();
+            if (!recordAutoReloadAttempt(login)) {
+              Logger.warn(`[Player] ${login || 'stream'}: hit ${AUTO_RELOAD_CAP} automatic reloads within 60s; stopping reload loop`);
+              try { hls.stopLoad(); } catch { /* ignore */ }
+              try { video.pause(); } catch { /* ignore */ }
+              setStoppedUrl(useAppStore.getState().streamUrl ?? null);
+              return;
+            }
+          }
           return useAppStore.getState().restartStream({
             quiet,
             ifUrl: useAppStore.getState().streamUrl ?? undefined,
@@ -1711,7 +2033,9 @@ const VideoPlayer = () => {
             // is downloaded ahead of the playhead), not the advertised edge.
             over = 0;
             frozen = 0;
-            deliberateBehindRef.current = false;
+            if (fwd <= cushion + 1.5) {
+              deliberateBehindRef.current = false;
+            }
           }
         }, 2000);
       }
@@ -1766,7 +2090,7 @@ const VideoPlayer = () => {
             },
             autoplay: false, // Gate controls playback start — wait for enough buffer
             muted: soloStartMuted(currentSettings.muted),
-            volume: currentSettings.volume,
+            volume: initialVolume,
             invertTime: false,
             // Player hotkeys are owned by StreamNook's unified keybinding
             // engine (src/keybindings), not Plyr. Disabling Plyr's own keyboard
@@ -1785,7 +2109,7 @@ const VideoPlayer = () => {
             // to the window viewport instead of the screen. We bridge Plyr's
             // enter/exit events to the Tauri window's true OS fullscreen below.
             fullscreen: { enabled: true, fallback: 'force', iosNative: false },
-            i18n: PLYR_FULLSCREEN_I18N,
+            i18n: plyrFullscreenI18n(translate),
             storage: { enabled: false },
             // Plyr's typings only know the VTT-url form; a function source is
             // supported (previews.js getThumbnails) and hands the sets over.
@@ -1823,8 +2147,9 @@ const VideoPlayer = () => {
           }
 
           // Muted while a hold is on: a rebuild never plays over a clip.
-          playerRef.current.volume = currentSettings.volume;
+          playerRef.current.volume = initialVolume;
           playerRef.current.muted = soloStartMuted(currentSettings.muted);
+          lastSyncedAudioRef.current = { volume: playerRef.current.volume, muted: playerRef.current.muted };
 
           player.on('play', () => {
             userInitiatedPauseRef.current = false;
@@ -1845,6 +2170,7 @@ const VideoPlayer = () => {
                   isLiveRef.current &&
                   key &&
                   !video.ended &&
+                  !isSoloPoppedOut() &&
                   !useAppStore.getState().isRestartingStream
                 ) {
                   notePauseIntent('main', key);
@@ -1854,19 +2180,28 @@ const VideoPlayer = () => {
           });
 
           player.on('volumechange', () => {
-            if (!playerRef.current) return;
+            if (!playerRef.current || isSoloPoppedOut()) return;
             const newVolume = playerRef.current.volume;
             const newMuted = playerRef.current.muted;
+            const wasMuted = (lastSyncedAudioRef.current?.muted ?? false) || autoplayMutedRef.current;
             // Unmuting at 0 volume would leave Plyr's mute button visually stuck pressed (SN-787).
-            if (!newMuted && newVolume === 0) {
-              playerRef.current.volume =
-                playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+            // Only restore on a real muted -> unmuted transition so scrolling/dragging down to 0% stays at 0% (SN-920).
+            if (wasMuted && !newMuted && newVolume === 0) {
+              const restored = unmuteFallbackVolume();
+              recordSessionVolume(restored);
+              lastSyncedAudioRef.current = { volume: restored, muted: false };
+              playerRef.current.volume = restored;
               return;
             }
             if (autoplayMutedRef.current) {
-              if (newMuted) return;
+              if (newMuted) {
+                recordSessionVolume(newVolume);
+                lastSyncedAudioRef.current = { volume: newVolume, muted: true };
+                return;
+              }
               autoplayMutedRef.current = false;
             }
+            recordSessionVolume(newVolume);
             lastSyncedAudioRef.current = { volume: newVolume, muted: newMuted };
 
             if (volumeDebounceRef.current) clearTimeout(volumeDebounceRef.current);
@@ -1890,9 +2225,21 @@ const VideoPlayer = () => {
               hls.liveSyncPosition ?? (Number.isFinite(edge) ? Math.max(0, edge - cushion) : null);
             const placeLL = () => {
               if (hlsRef.current !== hls) return;
-              const pos = hls.liveSyncPosition ?? loadedPos;
-              if (pos != null && Number.isFinite(pos) && pos > 0) {
-                video.currentTime = pos;
+              const rawPos = hls.liveSyncPosition ?? loadedPos;
+              if (rawPos != null && Number.isFinite(rawPos) && rawPos > 0) {
+                const buf = video.buffered;
+                const ranges: Array<[number, number]> = [];
+                if (buf && buf.length > 0) {
+                  for (let i = 0; i < buf.length; i += 1) {
+                    ranges.push([buf.start(i), buf.end(i)]);
+                  }
+                }
+                const { target, skip } = clampToBufferedRange(rawPos, video.currentTime, ranges);
+                if (skip) {
+                  Logger.debug(`[HLS] Level loaded (LL) — playhead already in buffer at ${video.currentTime.toFixed(2)}`);
+                  return;
+                }
+                video.currentTime = target;
               }
               Logger.debug(
                 `[HLS] Level loaded (LL) — starting playback at ${video.currentTime.toFixed(2)}`,
@@ -1985,6 +2332,7 @@ const VideoPlayer = () => {
       // second restart for the same codec on one channel, so this cannot loop.
       let failedCodecMime: string | null = null;
       let codecReported = false;
+      let portraitStallTimestamps: number[] = [];
 
       hls.on(Hls.Events.ERROR, (_event, data) => {
         Logger.error('[HLS] Error:', JSON.stringify({ type: data.type, details: data.details, fatal: data.fatal }));
@@ -2030,6 +2378,32 @@ const VideoPlayer = () => {
               Logger.debug(
                 `[HLS] seam: ${(seamSecs * 1000).toFixed(0)} ms hole at ${video.currentTime.toFixed(2)}; cushion unchanged`,
               );
+            }
+
+            // Portrait dual-format ladders ship 1080p60 as HEVC CMAF, which can
+            // hit mid-stream decoder stalls without emitting a fatal
+            // BUFFER_ADD_CODEC_ERROR. Escalate repeated buffered stalls (never
+            // seam holes) to report_solo_codec_failure passing `failedCodecMime`
+            // (null lets Rust check link_adapt::playing_family so already-H.264
+            // streams never falsely blacklist HEVC or loop restarts, SN-641).
+            const isPortraitVideo = video.videoHeight > video.videoWidth && video.videoHeight > 0;
+            const bufferedAhead =
+              info && typeof info.len === 'number' && Number.isFinite(info.len) ? info.len : 0;
+            if (!seam && (isPortraitVideo || failedCodecMime) && !codecReported && bufferedAhead > 0.5) {
+              portraitStallTimestamps = portraitStallTimestamps.filter((ts) => now - ts < 18_000);
+              portraitStallTimestamps.push(now);
+              if (portraitStallTimestamps.length >= 3) {
+                codecReported = true;
+                invoke<boolean>('report_solo_codec_failure', { mimeType: failedCodecMime })
+                  .catch(() => false)
+                  .then(async (restart) => {
+                    if (hlsRef.current !== hls || !restart) return;
+                    Logger.warn('[HLS] repeated portrait/codec stalls; restarting on a tier this device plays');
+                    await useAppStore.getState().restartStream({ quiet: true });
+                    useAppStore.getState().addToast(translate('video-player-quality-switched'), 'info');
+                  });
+                return;
+              }
             }
 
             // Stall-adaptive cushion (LL path): each real stall proves this
@@ -2166,7 +2540,7 @@ const VideoPlayer = () => {
                 }
                 Logger.warn('[HLS] codec failed to decode; restarting on a tier this device plays');
                 await useAppStore.getState().restartStream({ quiet: true });
-                useAppStore.getState().addToast('Switched to a quality this device can play', 'info');
+                useAppStore.getState().addToast(translate('video-player-quality-switched'), 'info');
               });
             return;
           }
@@ -2252,9 +2626,26 @@ const VideoPlayer = () => {
         }
       });
 
+      // Track rolling observed video bitrate from loaded fragments/parts so
+      // Stream Stats displays live bitrate on proxied single-variant playlists
+      // where hls.levels[0].bitrate is 0 (SN-582).
+      const observedBitrateSamples: number[] = [];
       hls.on(Hls.Events.FRAG_LOADED, (_event, data) => {
         lastFragLoadedTimeRef.current = Date.now();
         nonFatalErrorCountRef.current = 0;
+        const src = data.part ?? data.frag;
+        const bytes = src?.stats?.loaded ?? 0;
+        const dur = src?.duration ?? 0;
+        if (bytes > 0 && Number.isFinite(dur) && dur > 0.05 && data.frag?.sn !== 'initSegment') {
+          const bps = (bytes * 8) / dur;
+          if (Number.isFinite(bps) && bps > 10_000 && bps < 100_000_000) {
+            observedBitrateSamples.push(bps);
+            if (observedBitrateSamples.length > 6) observedBitrateSamples.shift();
+            const avg =
+              observedBitrateSamples.reduce((acc, v) => acc + v, 0) / observedBitrateSamples.length;
+            (hls as unknown as { __snObservedBitrateBps?: number }).__snObservedBitrateBps = avg;
+          }
+        }
         if (Math.random() < 0.05) {
           Logger.debug(`[HLS] Fragment loaded: sn=${data.frag.sn} dur=${data.frag.duration.toFixed(1)}s`);
         }
@@ -2399,11 +2790,20 @@ const VideoPlayer = () => {
             video.removeEventListener('timeupdate', trySnap);
             onFirstPlayingRef.current = null;
           };
+          // Skip mid-start forward seek on portrait (HEVC CMAF) streams where
+          // flushing MSE coded-frame state can freeze playback a few seconds in (SN-641).
+          if (video.videoHeight > video.videoWidth && video.videoHeight > 0) {
+            done();
+            return;
+          }
           const latency =
-            typeof hls.latency === 'number' && Number.isFinite(hls.latency)
+            typeof hls.latency === 'number' && Number.isFinite(hls.latency) && hls.latency > 0
               ? behindLiveFromEdge(hls.latency)
               : null;
-          if (latency == null) return;
+          if (latency == null) {
+            if (performance.now() > snapDeadline) done();
+            return;
+          }
           const target = resolveLiveEdgeGap(playerSettingsRef.current.ll_target_latency, 'll');
           const over = latency - target;
           if (over < COLD_START_SNAP_MIN_SECS) {
@@ -2473,12 +2873,12 @@ const VideoPlayer = () => {
           // per scrub, instead of silently snapping back to the edge.
           video.currentTime = from;
           store.addToast(
-            store.liveRewindReason ?? `${store.currentStream?.user_name || 'This channel'} has VODs turned off, so the broadcast can't be rewound`,
+            store.liveRewindReason ?? noRewindWords(store.currentStream?.user_name),
             'info',
           );
           return;
         }
-        Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live window; rewinding into the recording`);
+Logger.debug(`[player] live scrub back ${behind.toFixed(0)}s past the live window; rewinding into the recording`);
         // Hold the playhead where it was so nothing plays from the dead spot
         // while Rust resolves the recording (~1 s); the relay swap recreates
         // the player at the mapped position.
@@ -2601,7 +3001,7 @@ const VideoPlayer = () => {
         },
         autoplay: currentSettings.autoplay,
         muted: soloStartMuted(currentSettings.muted),
-        volume: currentSettings.volume,
+        volume: initialVolume,
         invertTime: false,
         keyboard: { focused: true, global: true },
         tooltips: { controls: true, seek: true },
@@ -2609,7 +3009,7 @@ const VideoPlayer = () => {
         // See note in the HLS.js path above: CSS-only fullscreen, promoted to
         // a real OS window fullscreen via Tauri.
         fullscreen: { enabled: true, fallback: 'force', iosNative: false },
-        i18n: PLYR_FULLSCREEN_I18N,
+        i18n: plyrFullscreenI18n(translate),
         storage: { enabled: false },
         ...(previewSets.length > 0
           ? {
@@ -2623,26 +3023,35 @@ const VideoPlayer = () => {
 
       playerRef.current = player;
       setTimelineHost(containerRef.current?.querySelector<HTMLElement>('.plyr__progress') ?? null);
-      playerRef.current.volume = currentSettings.volume;
+      playerRef.current.volume = initialVolume;
       playerRef.current.muted = soloStartMuted(currentSettings.muted);
+      lastSyncedAudioRef.current = { volume: playerRef.current.volume, muted: playerRef.current.muted };
 
       player.on('enterfullscreen', () => syncTauriWindowFullscreen(true));
       player.on('exitfullscreen', () => syncTauriWindowFullscreen(false));
       claimPlayerFullscreen(player);
 
       player.on('volumechange', () => {
-        if (!playerRef.current) return;
+        if (!playerRef.current || isSoloPoppedOut()) return;
         const newVolume = playerRef.current.volume;
         const newMuted = playerRef.current.muted;
-        if (!newMuted && newVolume === 0) {
-          playerRef.current.volume =
-            playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+        const wasMuted = (lastSyncedAudioRef.current?.muted ?? false) || autoplayMutedRef.current;
+        if (wasMuted && !newMuted && newVolume === 0) {
+          const restored = unmuteFallbackVolume();
+          recordSessionVolume(restored);
+          lastSyncedAudioRef.current = { volume: restored, muted: false };
+          playerRef.current.volume = restored;
           return;
         }
         if (autoplayMutedRef.current) {
-          if (newMuted) return;
+          if (newMuted) {
+            recordSessionVolume(newVolume);
+            lastSyncedAudioRef.current = { volume: newVolume, muted: true };
+            return;
+          }
           autoplayMutedRef.current = false;
         }
+        recordSessionVolume(newVolume);
         lastSyncedAudioRef.current = { volume: newVolume, muted: newMuted };
 
         if (volumeDebounceRef.current) clearTimeout(volumeDebounceRef.current);
@@ -2650,6 +3059,10 @@ const VideoPlayer = () => {
       });
 
       const onSafariLoadedMetadata = () => {
+        if (isSoloPoppedOut()) {
+          video.muted = true;
+          return;
+        }
         video.play().catch(e => Logger.debug('Initial play failed:', e));
       };
       
@@ -2704,8 +3117,12 @@ const VideoPlayer = () => {
     // Play, pause and seeks change what the readout says, so they recompute at
     // once instead of waiting for the next tick; every event re-checks the tick.
     const wakeLiveTime = (e: Event) => {
+      if (e.type === 'pause') {
+        bufferingRef.current = false;
+      }
       if (liveWake(e.type).recompute) {
         liveTextComputedAtRef.current = 0;
+        latencyComputedAtRef.current = 0;
         updateLiveTimeDisplay();
       }
       syncLiveTick();
@@ -2715,6 +3132,7 @@ const VideoPlayer = () => {
     const offLiveVisibility = onWindowVisibility(() => {
       if (!isWindowHidden()) {
         liveTextComputedAtRef.current = 0;
+        latencyComputedAtRef.current = 0;
         updateLiveTimeDisplay();
       }
       syncLiveTick();
@@ -2771,6 +3189,8 @@ const VideoPlayer = () => {
     return () => {
       createSeqRef.current++;
       if (recreateTimeoutId) clearTimeout(recreateTimeoutId);
+      mp4CleanupRef.current?.();
+      mp4CleanupRef.current = null;
       stopLiveTick();
       stopLiveRepair?.();
       offLiveVisibility();
@@ -2807,11 +3227,17 @@ const VideoPlayer = () => {
       // React 18 StrictMode double-fires effects (mount → cleanup → mount). If the video is
       // actively decoding when Plyr moves it in the DOM, WebView2's hardware decoder loses its
       // DirectComposition surface — resulting in audio-only playback (black/frozen frame).
+      const nextUrl = useAppStore.getState().streamUrl;
+      if (!nextUrl || nextUrl === 'offline') {
+        soloSessionAudio.key = null;
+        cancelPendingLiveRewind();
+        queuedLiveRewind = null;
+      }
+
       if (playerRef.current) {
         // A switch to another stream builds the next player right after this
         // cleanup (the player is keyed on its URL); stopping the stream (no
         // URL) or going offline does not.
-        const nextUrl = useAppStore.getState().streamUrl;
         handOffPlayerFullscreen(playerRef.current, { nextPlayerComing: !!nextUrl && nextUrl !== 'offline' });
         if (videoElement) {
           videoElement.pause();
@@ -2864,25 +3290,44 @@ const VideoPlayer = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [streamUrl, updateLiveTimeDisplay]);
 
-  // Update volume when settings change externally (still muted while a hold is on).
-  // Skip values that match what this player just applied/persisted so an async
-  // settings save echo cannot revert an in-flight user unmute click (SN-787).
+  // Update volume when Start volume or muted changes externally (still muted while a hold is on).
+  // Compare Start volume against lastStartVolumeRef so persisting muted never snaps an
+  // in-session player slider change back to Start volume (SN-787, SN-900).
   useEffect(() => {
+    const startVolumeChanged = lastStartVolumeRef.current !== playerSettings.volume;
+    lastStartVolumeRef.current = playerSettings.volume;
     const prev = lastSyncedAudioRef.current;
-    const volumeChanged = prev.volume !== playerSettings.volume;
-    const mutedChanged = prev.muted !== playerSettings.muted;
-    lastSyncedAudioRef.current = { volume: playerSettings.volume, muted: playerSettings.muted };
-    if (!playerRef.current) return;
-    if (volumeChanged && playerRef.current.volume !== playerSettings.volume) {
-      playerRef.current.volume = playerSettings.volume;
+    const mutedChanged = prev.muted !== playerSettings.muted && !isOwnMuteEcho(playerSettings.muted);
+    if (startVolumeChanged) {
+      recordSessionVolume(playerSettings.volume);
+    }
+    lastSyncedAudioRef.current = {
+      volume: startVolumeChanged ? playerSettings.volume : prev.volume,
+      muted: isOwnMuteEcho(playerSettings.muted) ? prev.muted : playerSettings.muted,
+    };
+    const target = playerRef.current ?? videoRef.current;
+    if (!target) return;
+    if (startVolumeChanged && target.volume !== playerSettings.volume) {
+      target.volume = playerSettings.volume;
     }
     if (mutedChanged && !autoplayMutedRef.current) {
       const targetMuted = soloStartMuted(playerSettings.muted);
-      if (playerRef.current.muted !== targetMuted) {
-        playerRef.current.muted = targetMuted;
+      if (target.muted !== targetMuted) {
+        target.muted = targetMuted;
       }
     }
   }, [playerSettings.volume, playerSettings.muted]);
+
+  // Clear pending live-rewind debounce/queue if the viewer switches channels (SN-910).
+  const activeChannelLogin = currentStream?.user_login?.toLowerCase() ?? null;
+  useEffect(() => {
+    if (pendingLiveRewind && pendingLiveRewind.channel !== activeChannelLogin) {
+      cancelPendingLiveRewind();
+    }
+    if (queuedLiveRewind && queuedLiveRewind.channel !== activeChannelLogin) {
+      queuedLiveRewind = null;
+    }
+  }, [activeChannelLogin]);
 
   // The cushion is baked into the hls.js instance at construction, so a restart
   // is the only way to apply the toggle in BOTH directions: loosening (on -> off)
@@ -2920,7 +3365,11 @@ const VideoPlayer = () => {
       togglePlay: () => playerRef.current?.togglePlay(),
       toggleMute: () => {
         const p = playerRef.current;
-        if (p) p.muted = !p.muted;
+        if (!p) return;
+        const fallback = unmuteFallbackVolume();
+        const next = toggleVolumeMute(p, fallback);
+        recordSessionVolume(next.volume);
+        lastSyncedAudioRef.current = { volume: next.volume, muted: next.muted };
       },
       toggleFullscreen: () => playerRef.current?.fullscreen.toggle(),
       // Shares stepVolume with the wheel so the hotkey and the mouse can't drift
@@ -2933,16 +3382,102 @@ const VideoPlayer = () => {
         const p = playerRef.current;
         if (p) stepVolume(p, -1, WHEEL_VOLUME_STEP);
       },
-      seekForward: () => playerRef.current?.forward(10),
-      seekBackward: () => playerRef.current?.rewind(10),
-      togglePip: () => {
+      seekForward: () => {
+        cancelPendingLiveRewind();
         const p = playerRef.current;
         if (!p) return;
-        try {
-          p.pip = !p.pip;
-        } catch (err) {
-          Logger.debug('[Player] PiP toggle failed:', err);
+        p.forward(10);
+        const v = videoRef.current;
+        if (v && deliberateBehindRef.current && v.buffered.length > 0) {
+          const edge = v.buffered.end(v.buffered.length - 1);
+          if (edge - v.currentTime <= 3) deliberateBehindRef.current = false;
         }
+      },
+      seekBackward: () => {
+        const STEP = 10;
+        const store = useAppStore.getState();
+        const isLive = store.currentMediaType === 'live' && !store.liveRewind;
+        const channelLogin = store.currentStream?.user_login?.toLowerCase() ?? null;
+        const isLiveTwitch =
+          isLive &&
+          channelLogin !== null &&
+          store.currentStream != null &&
+          streamProvider(store.currentStream) === 'twitch';
+
+        if (!isLiveTwitch) {
+          if (isLive) deliberateBehindRef.current = true;
+          playerRef.current?.rewind(STEP);
+          return;
+        }
+
+        if (rewindInFlightChannel === channelLogin) {
+          queuedLiveRewind = {
+            channel: channelLogin,
+            secs: (queuedLiveRewind?.channel === channelLogin ? queuedLiveRewind.secs : 0) + STEP,
+          };
+          return;
+        }
+        if (store.isRestartingStream) return;
+
+        if (pendingLiveRewind && pendingLiveRewind.channel === channelLogin) {
+          if (pendingLiveRewind.timer) clearTimeout(pendingLiveRewind.timer);
+          pendingLiveRewind.behindSecs += STEP;
+          const targetBehind = pendingLiveRewind.behindSecs;
+          pendingLiveRewind.timer = setTimeout(() => {
+            pendingLiveRewind = null;
+            launchLiveRewind(channelLogin, targetBehind);
+          }, 280);
+          return;
+        }
+
+        const video = videoRef.current;
+        if (!video) {
+          playerRef.current?.rewind(STEP);
+          return;
+        }
+        const b = video.buffered;
+        const edge = b.length > 0 ? b.end(b.length - 1) : video.currentTime;
+        const held = b.length > 0 ? b.start(0) : 0;
+        const desired = video.currentTime - STEP;
+        const hls = hlsRef.current;
+        const playing = hls ? (hls.levels[hls.currentLevel] ?? hls.levels[hls.loadLevel]) : undefined;
+        const move =
+          b.length > 0
+            ? liveKeyRewind({
+                currentTime: video.currentTime,
+                step: STEP,
+                bufferStart: held,
+                bufferEnd: edge,
+                windowStart: playing?.details?.fragments?.[0]?.start ?? null,
+                maxBehind: LIVE_DVR_MAX_BEHIND_SECS,
+              })
+            : { kind: 'recording' as const };
+        if (move.kind === 'seek') {
+          deliberateBehindRef.current = true;
+          video.currentTime = move.to;
+          return;
+        }
+
+        if (store.liveRewindAvailable === false) {
+          store.addToast(
+            store.liveRewindReason ?? noRewindWords(store.currentStream?.user_name),
+            'info',
+          );
+          return;
+        }
+
+        const initialBehind = Math.max(edge - desired, 45);
+        pendingLiveRewind = {
+          channel: channelLogin,
+          behindSecs: initialBehind,
+          timer: setTimeout(() => {
+            pendingLiveRewind = null;
+            launchLiveRewind(channelLogin, initialBehind);
+          }, 280),
+        };
+      },
+      togglePip: () => {
+        void toggleSoloPipRef.current();
       },
       speedUp: () => {
         const p = playerRef.current;
@@ -2956,11 +3491,195 @@ const VideoPlayer = () => {
         const i = SPEEDS.indexOf(p.speed);
         p.speed = SPEEDS[Math.max(0, (i < 0 ? 3 : i) - 1)];
       },
-      goLive: () => liveActionRef.current(),
+      goLive: () => {
+        cancelPendingLiveRewind();
+        liveActionRef.current();
+      },
     };
     registerPlayerControls(controls);
     return () => registerPlayerControls(null);
   }, []);
+
+  // Solo Picture-in-Picture via a dedicated always-on-top Tauri popout window
+  // instead of Chromium's native requestPictureInPicture (which hardcodes the
+  // window title to "tauri.localhost") (SN-933). State lives in utils/soloPopout
+  // so <VideoPlayer key={streamUrl} /> remounts never close the popout.
+  const soloPoppedOut = useSoloPoppedOut();
+  const toggleSoloPipRef = useRef<() => Promise<void>>(async () => {});
+
+  const buildSoloPopoutSeed = useCallback(() => {
+    const store = useAppStore.getState();
+    const s = store.currentStream;
+    if (!s || !store.streamUrl || store.streamUrl === 'offline') return null;
+    const prov = streamProvider(s);
+    const v = videoRef.current;
+    const p = playerRef.current;
+    const mt = store.currentMediaType;
+    const isRecordedMedia =
+      mt === 'video' ||
+      mt === 'clip' ||
+      Boolean(store.liveRewind) ||
+      (mt === 'offline_chat' && store.streamUrl !== 'offline');
+    const mediaType: 'live' | 'video' | 'clip' =
+      mt === 'clip' ? 'clip' : isRecordedMedia ? 'video' : 'live';
+    const startTimeSecs =
+      mediaType !== 'live' && v && Number.isFinite(v.currentTime) && v.currentTime > 0
+        ? v.currentTime
+        : undefined;
+    const saved = getSavedSoloPopoutAudio();
+    const volume = isSoloPoppedOut()
+      ? (saved?.volume ?? lastSyncedAudioRef.current.volume)
+      : (p?.volume ?? v?.volume ?? lastSyncedAudioRef.current.volume ?? 1);
+    const muted = isSoloPoppedOut()
+      ? (saved?.muted ?? lastSyncedAudioRef.current.muted)
+      : (p?.muted ?? v?.muted ?? lastSyncedAudioRef.current.muted ?? false);
+    return {
+      slotId: 'solo-pip',
+      provider: prov,
+      channelLogin: s.user_login,
+      channelId: s.user_id || undefined,
+      channelName: s.user_name || s.user_login,
+      profileImageUrl: s.profile_image_url || undefined,
+      title: s.title || undefined,
+      gameName: s.game_name || undefined,
+      broadcasterType: s.broadcaster_type || undefined,
+      streamUrl: store.streamUrl,
+      volume,
+      muted,
+      allMuted: false,
+      quality: store.settings.quality || undefined,
+      startedAt: s.started_at || undefined,
+      alwaysOnTop: true,
+      mediaType,
+      startTimeSecs,
+    };
+  }, []);
+
+  const toggleSoloPip = useCallback(async () => {
+    if (isSoloPoppedOut()) {
+      await closeSoloPopout();
+      return;
+    }
+    const seed = buildSoloPopoutSeed();
+    if (!seed) return;
+    const opened = await openSoloPopout(seed, { volume: seed.volume, muted: seed.muted });
+    if (opened) {
+      const v = videoRef.current;
+      if (v) {
+        if (playerRef.current) playerRef.current.muted = true;
+        else v.muted = true;
+        v.pause();
+        pauseParkRef.current?.paused();
+      }
+      return;
+    }
+    const p = playerRef.current;
+    if (p) {
+      try {
+        p.pip = !p.pip;
+      } catch {
+        // ignore
+      }
+    }
+  }, [buildSoloPopoutSeed]);
+
+  useEffect(() => {
+    toggleSoloPipRef.current = toggleSoloPip;
+  }, [toggleSoloPip]);
+
+  // Intercept Plyr's native PiP toolbar button click so it opens StreamNook's
+  // titled solo popout window instead of Chromium's "tauri.localhost" PiP (SN-933).
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onClickCapture = (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      if (!target?.closest?.('[data-plyr="pip"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void toggleSoloPipRef.current();
+    };
+    el.addEventListener('click', onClickCapture, true);
+    return () => el.removeEventListener('click', onClickCapture, true);
+  }, []);
+
+  // Listen for Solo PiP close + retry so inline playback resumes at the right
+  // VOD timestamp, volume/mute, and pause state.
+  useEffect(() => {
+    const unClosed = onSoloPopoutClosed((ret) => {
+      const v = videoRef.current;
+      const p = playerRef.current;
+      const store = useAppStore.getState();
+      const mt = store.currentMediaType;
+      const isRecordedMedia =
+        mt === 'video' ||
+        mt === 'clip' ||
+        Boolean(store.liveRewind) ||
+        (mt === 'offline_chat' && store.streamUrl !== 'offline');
+      const saved = getSavedSoloPopoutAudio();
+      const restoreVol = ret
+        ? Math.max(0, Math.min(1, ret.volumePct / 100))
+        : (saved?.volume ?? lastSyncedAudioRef.current.volume);
+      const restoreMuted = ret
+        ? ret.muted
+        : (saved?.muted ?? lastSyncedAudioRef.current.muted);
+      lastSyncedAudioRef.current = { volume: restoreVol, muted: restoreMuted };
+      if (p) {
+        p.volume = restoreVol;
+        p.muted = restoreMuted;
+      } else if (v) {
+        v.volume = restoreVol;
+        v.muted = restoreMuted;
+      }
+      if (ret) {
+        persistPlayerVolume(restoreVol, restoreMuted);
+      }
+      if (v && isRecordedMedia && ret && ret.currentTimeMs !== null && Number.isFinite(ret.currentTimeMs)) {
+        try {
+          v.currentTime = ret.currentTimeMs / 1000;
+        } catch {
+          // ignore
+        }
+      }
+      if (v && !(ret?.paused)) {
+        // Leave pausePark.play() to the <video> 'play' listener so a live
+        // return past the resync window still runs followLiveAfterResync().
+        v.play().catch(() => {});
+      }
+    });
+    const unRetry = onSoloPopoutRetry(() => {
+      void useAppStore.getState().restartStream();
+    });
+    return () => {
+      unClosed();
+      unRetry();
+    };
+  }, []);
+
+  // Keep the open Solo PiP window synced when title, channel, or streamUrl updates,
+  // and close it automatically if the stream goes offline or closes.
+  useEffect(() => {
+    if (!soloPoppedOut) return;
+    if (!streamUrl || streamUrl === 'offline' || !currentStream) {
+      void closeSoloPopout();
+      return;
+    }
+    const seed = buildSoloPopoutSeed();
+    if (seed) {
+      void syncSoloPopout(seed);
+    }
+  }, [
+    soloPoppedOut,
+    streamUrl,
+    currentStream?.user_login,
+    currentStream?.user_name,
+    currentStream?.title,
+    currentStream?.game_name,
+    currentMediaType,
+    liveRewind,
+    buildSoloPopoutSeed,
+    currentStream,
+  ]);
 
   // The <video> element's own routes (utils/pauseRoutes.ts). Click vs
   // double-click on the video surface (live/VOD Plyr path only): a single click
@@ -2981,6 +3700,7 @@ const VideoPlayer = () => {
       clickToPause: () => playerSettingsRef.current.click_to_pause === true,
       releaseFocus: releaseTypingFocus,
       reportPaused: () => {
+        if (isSoloPoppedOut()) return;
         invoke('report_player_state', { state: 'paused' }).catch(() => {});
       },
       parkPaused: () => parkOnPauseRef.current?.(),
@@ -3048,17 +3768,39 @@ const VideoPlayer = () => {
       if (!target) return;
       e.preventDefault();
       e.stopPropagation();
-      const next = toggleVolumeMute(target);
+      const fallback = unmuteFallbackVolume();
+      const next = toggleVolumeMute(target, fallback);
+      recordSessionVolume(next.volume);
+      lastSyncedAudioRef.current = { volume: next.volume, muted: next.muted };
+      showOsd(next.volume, next.muted);
+    };
+
+    // Plyr shows the mute button as pressed when volume === 0 even if muted === false;
+    // clicking it once would otherwise flip muted false -> true (requiring a second click
+    // to restore audio). Handle the 0% unmuted case in one click (SN-920).
+    const onMuteButtonClick = (e: MouseEvent) => {
+      const btn = (e.target as HTMLElement | null)?.closest?.('button[data-plyr="mute"]');
+      if (!btn) return;
+      const target = volumeTarget();
+      if (!target || target.muted || target.volume > 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const fallback = unmuteFallbackVolume();
+      const next = toggleVolumeMute(target, fallback);
+      recordSessionVolume(next.volume);
+      lastSyncedAudioRef.current = { volume: next.volume, muted: next.muted };
       showOsd(next.volume, next.muted);
     };
 
     container.addEventListener('wheel', onWheel, { passive: false });
     container.addEventListener('mousedown', onMouseDown, { capture: true });
     container.addEventListener('auxclick', onAuxClick);
+    container.addEventListener('click', onMuteButtonClick, { capture: true });
     return () => {
       container.removeEventListener('wheel', onWheel);
       container.removeEventListener('mousedown', onMouseDown, { capture: true });
       container.removeEventListener('auxclick', onAuxClick);
+      container.removeEventListener('click', onMuteButtonClick, { capture: true });
     };
   }, [showOsd]);
 
@@ -3083,14 +3825,18 @@ const VideoPlayer = () => {
   useEffect(() => {
     const value = containerRef.current?.querySelector('[data-plyr="quality"] .plyr__menu__value');
     if (!value) return;
-    value.textContent = qualityLabel(autoQuality ? 'auto' : (activeQuality ?? settings.quality), autoQuality, undefined, sourceQuality);
-  }, [autoQuality, activeQuality, settings.quality, sourceQuality]);
+    value.textContent = qualityLabel(autoQuality ? 'auto' : (activeQuality ?? settings.quality), t, autoQuality, undefined, sourceQuality);
+  }, [autoQuality, activeQuality, settings.quality, sourceQuality, t]);
 
   // The menu DOM can appear after this fires, so retry until it exists.
   useEffect(() => {
     if (!playerReady) return;
     const container = containerRef.current;
     if (!container) return;
+    if (!statsAvailable) {
+      container.querySelector('[data-streamnook-stats]')?.remove();
+      return;
+    }
     let attempts = 0;
     let cancelled = false;
     const inject = () => {
@@ -3107,14 +3853,76 @@ const VideoPlayer = () => {
       item.setAttribute('type', 'button');
       item.setAttribute('role', 'menuitem');
       item.innerHTML = `<span>Stats<span class="plyr__menu__value" data-stats-value>${showStatsRef.current ? 'On' : 'Off'}</span></span>`;
-      item.addEventListener('click', () => setShowStats((s) => !s));
+      item.addEventListener('click', toggleStats);
       settingsHome.appendChild(item);
     };
     inject();
     return () => {
       cancelled = true;
     };
-  }, [playerReady]);
+  }, [playerReady, statsAvailable, toggleStats]);
+
+  const flipVideoHorizontal = settings.video_player?.flip_video_horizontal === true;
+  const flipVideoHorizontalRef = useRef(flipVideoHorizontal);
+  flipVideoHorizontalRef.current = flipVideoHorizontal;
+  const toggleFlipVideoHorizontal = useCallback(() => {
+    const cur = useAppStore.getState().settings;
+    void useAppStore.getState().updateSettings({
+      ...cur,
+      video_player: {
+        ...cur.video_player,
+        flip_video_horizontal: !cur.video_player?.flip_video_horizontal,
+      },
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!playerReady) return;
+    const container = containerRef.current;
+    if (!container) return;
+    let attempts = 0;
+    let cancelled = false;
+    const inject = () => {
+      if (cancelled) return;
+      const settingsHome = container.querySelector('.plyr__menu [role="menu"]');
+      if (!settingsHome) {
+        if (attempts++ < 25) setTimeout(inject, 200);
+        return;
+      }
+      if (settingsHome.querySelector('[data-streamnook-flip]')) return;
+      const item = document.createElement('button');
+      item.className = 'plyr__control';
+      item.setAttribute('data-streamnook-flip', '');
+      item.setAttribute('type', 'button');
+      item.setAttribute('role', 'menuitem');
+      const label = document.createElement('span');
+      const labelText = document.createElement('span');
+      labelText.setAttribute('data-flip-label', '');
+      labelText.textContent = t('player-menu-flip-horizontal');
+      const value = document.createElement('span');
+      value.className = 'plyr__menu__value';
+      value.setAttribute('data-flip-value', '');
+      value.textContent = flipVideoHorizontalRef.current ? t('common-on') : t('common-off');
+      label.appendChild(labelText);
+      label.appendChild(value);
+      item.appendChild(label);
+      item.addEventListener('click', toggleFlipVideoHorizontal);
+      settingsHome.appendChild(item);
+    };
+    inject();
+    return () => {
+      cancelled = true;
+    };
+  }, [playerReady, t, toggleFlipVideoHorizontal]);
+
+  useEffect(() => {
+    const item = containerRef.current?.querySelector('[data-streamnook-flip]');
+    if (!item) return;
+    const label = item.querySelector('[data-flip-label]');
+    if (label) label.textContent = t('player-menu-flip-horizontal');
+    const value = item.querySelector('[data-flip-value]');
+    if (value) value.textContent = flipVideoHorizontal ? t('common-on') : t('common-off');
+  }, [flipVideoHorizontal, t]);
 
   useEffect(() => {
     const span = containerRef.current?.querySelector('[data-streamnook-stats] [data-stats-value]');
@@ -3144,12 +3952,14 @@ const VideoPlayer = () => {
   const startOverlayHideTimer = useCallback(() => {
     if (overlayTimerRef.current) {
       clearTimeout(overlayTimerRef.current);
+      overlayTimerRef.current = null;
     }
+    if (alwaysShowStreamInfoRef.current) return;
     overlayTimerRef.current = setTimeout(() => {
       // Never time the overlay out from under an open menu or a held seek
       // bar: both live inside the overlay, so hiding it mid-interaction
       // cancels whatever the user was in the middle of choosing.
-      if (isPlayerMenuOpen() || isSeekHeld()) {
+      if (alwaysShowStreamInfoRef.current || isPlayerMenuOpen() || isSeekHeld()) {
         startOverlayHideTimer();
         return;
       }
@@ -3264,7 +4074,7 @@ const VideoPlayer = () => {
     if (!at || at < 1) return;
     if (resumeToastedRef.current === vodPlayback.video_id) return;
     resumeToastedRef.current = vodPlayback.video_id;
-    useAppStore.getState().addToast(`Resumed from ${formatVodTime(at)}`, 'info', undefined, { notice: 'vod_resumed' });
+    useAppStore.getState().addToast(translate('video-player-resumed', { time: formatVodTime(at) }), 'info', undefined, { notice: 'vod_resumed' });
   }, [vodPlayback]);
   const rewindLive = useAppStore((s) => s.rewindLive);
   const returnToLive = useAppStore((s) => s.returnToLive);
@@ -3321,19 +4131,25 @@ const VideoPlayer = () => {
       catchingUpUntilRef.current = performance.now() + 6000;
       liveStateRef.current = 'catching-up';
       const btn = liveBtnNodeRef.current;
-      if (btn && btn.isConnected) paintLiveButton(btn, 'catching-up');
+      if (btn && btn.isConnected) paintLiveButton(btn, 'catching-up', t);
       if (rewound) void returnToLive();
       else goLive();
     };
-  }, [returnToLive, goLive]);
+  }, [returnToLive, goLive, t]);
 
   // Mirror the overlay state to the store only while fullscreen, so the
   // fullscreen chat column can fade with the controls. Windowed hover never
   // writes the store.
   useEffect(() => {
     if (!useAppStore.getState().isPlayerFullscreen) return;
-    useAppStore.setState({ playerOverlayVisible: showOverlay });
-  }, [showOverlay]);
+    useAppStore.setState({ playerOverlayVisible: overlayVisible });
+  }, [overlayVisible]);
+
+  useEffect(() => {
+    if (!alwaysShowStreamInfo) {
+      startOverlayHideTimer();
+    }
+  }, [alwaysShowStreamInfo, startOverlayHideTimer]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -3413,7 +4229,7 @@ const VideoPlayer = () => {
     // toast), but checking first avoids closing the current stream when there's
     // no room left to add it.
     if (!alreadyPresent && mn.slots.length >= 25) {
-      useAppStore.getState().addToast('Maximum of 25 streams reached', 'warning');
+      useAppStore.getState().addToast(translate('video-player-max-streams', { max: 25 }), 'warning');
       return;
     }
 
@@ -3431,7 +4247,7 @@ const VideoPlayer = () => {
     // Enter the grid BEFORE tearing down the solo stream so the chat hook never
     // sees the channel disappear (MultiNook's active slot is this same channel).
     if (!usemultiNookStore.getState().isMultiNookActive) {
-      usemultiNookStore.getState().toggleMultiNook();
+      await usemultiNookStore.getState().toggleMultiNook();
     }
 
     // Stop only the solo video proxy and clear its state. preserveBackend keeps
@@ -3452,8 +4268,12 @@ const VideoPlayer = () => {
       };
 
   const categoryLink = currentCategoryTarget(currentStream, currentMediaType);
-  const fmtDate = (iso: string) =>
-    formatWhen(new Date(iso), undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  const paidLabel = isSubscribed
+    ? (youtube ? t('video-player-gift-youtube') : t('video-player-gift'))
+    : hasSubHistory
+      ? (youtube ? t('video-player-resub-youtube') : t('video-player-resub'))
+      : (youtube ? t('video-player-sub-youtube') : t('video-player-sub'));
+  const fmtDate = (iso: string) => fmt.date(new Date(iso), { month: 'short', day: 'numeric', year: 'numeric' });
   // What follows the category: nothing live, the date for the offline room's
   // broadcast (it carries no view count), views and date for clips and VODs.
   const categorySuffix =
@@ -3461,7 +4281,11 @@ const VideoPlayer = () => {
       ? null
       : currentMediaType === 'offline_chat'
         ? currentStream.started_at ? `• ${fmtDate(currentStream.started_at)}` : null
-        : `• ${currentStream.viewer_count?.toLocaleString() || 0} Views • ${fmtDate(currentStream.started_at)}`;
+        : t('video-player-views-suffix', {
+            count: currentStream.viewer_count || 0,
+            shown: fmt.number(currentStream.viewer_count || 0),
+            date: fmtDate(currentStream.started_at),
+          });
 
   // A narrow player (half a screen, a portrait monitor) fits its top row by
   // stages: labels, then icon-only buttons, then the title below the row
@@ -3469,16 +4293,20 @@ const VideoPlayer = () => {
   // under it.
   const headerCompact = headerFit.density > 0;
   const headerInsets = headerTitleInsets(headerFit.density, headerFit.row);
-  // When the title bar tucks and drops down over the video, keep the stream
-  // title overlay clear of its 40px strip so the two never fight for drags or clicks (SN-768).
+  // When the title bar tucks and drops down over the video (Theater mode,
+  // auto-hide, or player fullscreen), keep both top overlays clear of its 40px
+  // strip so they stay aligned and never fight the bar for clicks (SN-768, GitHub #259).
   const titleBarAutoHides = useTitleBarAutoHide();
-  const overlayTopPad = (titleBarAutoHides ? 40 : 12) + headerInsets.top;
+  const isPlayerFullscreen = useAppStore((s) => s.isPlayerFullscreen);
+  const clearsFloatingBar = titleBarAutoHides || isPlayerFullscreen;
+  const overlayTopPad = (clearsFloatingBar ? 40 : 12) + headerInsets.top;
 
   return (
     <div
       ref={containerRef}
       className="w-full h-full flex items-center justify-center video-player-container group"
       data-immersive={immersive ? 'true' : undefined}
+      data-always-show-overlay={alwaysShowStreamInfo ? 'true' : undefined}
       style={{
         minHeight: 0,
         position: 'relative',
@@ -3504,24 +4332,33 @@ const VideoPlayer = () => {
         </div>
       )}
 
-      <video
-        ref={videoRef}
-        className="w-full h-full"
-        style={{
-          width: '100%',
-          height: '100%',
-          objectFit: 'contain',
-          // Deliberately NOT letterboxStyle. `object-fit: contain` only leaves
-          // the bars transparent if the element itself paints nothing there,
-          // and the container already paints the identical background — so
-          // this looks the same and lets the immersive layers show through.
-        }}
-        playsInline
-        onLoadedMetadata={(e) => {
+      {/* Static, unkeyed, stacking-context-free host for Plyr's imperative
+          reparenting of <video> into .plyr > .plyr__video-wrapper. Isolating
+          <video> here guarantees React never calls insertBefore(..., videoEl)
+          on containerRef when conditional siblings like .sn-immersive-clip
+          unmount and remount (Ticket #0009). */}
+      <div data-plyr-host className="w-full h-full min-w-0 min-h-0 flex items-center justify-center">
+        <video
+          ref={videoRef}
+          className="w-full h-full"
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'contain',
+            transform: flipVideoHorizontal ? 'scaleX(-1)' : undefined,
+            // Deliberately NOT letterboxStyle. `object-fit: contain` only leaves
+            // the bars transparent if the element itself paints nothing there,
+            // and the container already paints the identical background - so
+            // this looks the same and lets the immersive layers show through.
+          }}
+          playsInline
+          onLoadedMetadata={(e) => {
           const video = e.target as HTMLVideoElement;
           Logger.debug(`[Video] Metadata loaded: ${video.videoWidth}x${video.videoHeight}`);
           if (!Hls?.isSupported() && video.canPlayType('application/vnd.apple.mpegurl')) {
-            video.play().catch(err => Logger.debug('Initial play failed:', err));
+            if (!isSoloPoppedOut()) {
+              video.play().catch(err => Logger.debug('Initial play failed:', err));
+            }
           }
         }}
         onPlaying={(e) => {
@@ -3552,7 +4389,8 @@ const VideoPlayer = () => {
           // finishing keeps earning uninterrupted.
           invoke('report_player_state', { state: 'playing' }).catch(() => {});
         }}
-      />
+        />
+      </div>
 
       <AnimatePresence>
         {streamUrl === 'offline' && currentMediaType === 'offline_chat' && <OfflineRoomScreen />}
@@ -3562,12 +4400,13 @@ const VideoPlayer = () => {
       <StreamStoppedCard
         stoppedUrl={stoppedUrl}
         onReload={(url) => {
+          resetAutoReloadTrack();
           void useAppStore.getState().restartStream({ ifUrl: url });
         }}
       />
 
       <AnimatePresence>
-        {showStreamNote && !showOverlay && streamNote && currentMediaType === 'live' && (
+        {showStreamNote && !overlayVisible && streamNote && currentMediaType === 'live' && (
           <motion.div
             initial={{ opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
@@ -3597,7 +4436,7 @@ const VideoPlayer = () => {
 
       {/* Not over the offline room's card, which already says who this is. */}
       <AnimatePresence>
-        {currentStream && showOverlay && !(currentMediaType === 'offline_chat' && streamUrl === 'offline') && (
+        {currentStream && overlayVisible && !(currentMediaType === 'offline_chat' && streamUrl === 'offline') && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -3619,7 +4458,7 @@ const VideoPlayer = () => {
             {!isHomeActive && (
               currentMediaType === 'offline_chat' && streamUrl !== 'offline' ? (
                 // The room's latest broadcast: back to the room, chat untouched.
-                <Tooltip content={`Back to ${currentStream.user_name || currentStream.user_login}'s chat`} side="bottom" delay={200}>
+                <Tooltip content={t('video-player-back-to-chat', { name: currentStream.user_name || currentStream.user_login })} side="bottom" delay={200}>
                   <button
                     onClick={() => void leaveOfflineRoomVod()}
                     className="shrink-0 mt-0.5 flex items-center justify-center p-2 aspect-square chrome-glaze chrome-glaze--control chrome-glaze--frosted pointer-events-auto"
@@ -3628,14 +4467,14 @@ const VideoPlayer = () => {
                   </button>
                 </Tooltip>
               ) : currentMediaType === 'clip' || currentMediaType === 'video' ? (
-                <Tooltip content={streamOriginCategory ? (streamOriginCategory.name ? `Back to ${streamOriginCategory.name}` : 'Back to category') : 'Back'} side="bottom" delay={200}>
+                <Tooltip content={streamOriginCategory ? (streamOriginCategory.name ? t('video-player-back-to-named', { name: streamOriginCategory.name }) : t('video-player-back-to-category')) : t('common-back')} side="bottom" delay={200}>
                   <button
                     onClick={async () => {
                       if (streamOriginCategory) {
                         setHomeActiveTab('category');
                         setHomeSelectedCategory(streamOriginCategory);
-                      } else {
-                        setHomeActiveTab(isAuthenticated ? 'following' : 'recommended');
+                      } else if (!isAuthenticated && useAppStore.getState().homeActiveTab === 'following') {
+                        useAppStore.getState().autoSelectHomeTab('recommended');
                       }
                       await exitStream();
                     }}
@@ -3645,7 +4484,7 @@ const VideoPlayer = () => {
                   </button>
                 </Tooltip>
               ) : streamOriginCategory ? (
-                <Tooltip content="Back to category" side="bottom" delay={200}>
+                <Tooltip content={t('video-player-back-to-category')} side="bottom" delay={200}>
                   <button
                     onClick={() => {
                       setHomeActiveTab('category');
@@ -3667,7 +4506,7 @@ const VideoPlayer = () => {
                   serves VODs, clips, and offline chat, where it would be a lie. */}
               <div className="player-name-row flex min-w-0 items-center gap-2">
               {isTwitchStream && (currentStream.user_id || currentStream.user_login) ? (
-                <Tooltip content={`Open ${currentStream.user_name || currentStream.user_login}'s profile`} side="bottom" delay={300}>
+                <Tooltip content={t('video-player-open-profile', { name: currentStream.user_name || currentStream.user_login })} side="bottom" delay={300}>
                   <button
                     type="button"
                     onClick={(e) => {
@@ -3763,7 +4602,7 @@ const VideoPlayer = () => {
                     // open the arrow from anywhere over the video.
                     <button
                       type="button"
-                      aria-label={`Browse ${currentStream.game_name}`}
+                      aria-label={t('video-player-browse', { name: currentStream.game_name })}
                       onClick={(e) => {
                         // Focus left here would let Space reopen it after coming back.
                         e.currentTarget.blur();
@@ -3849,7 +4688,7 @@ const VideoPlayer = () => {
         <div className="glass-badge absolute left-3 top-3 z-20 flex items-center rounded text-[11px] font-medium text-white">
           <span role="status" className="pointer-events-none flex items-center gap-1.5 py-1 pl-2 pr-2">
             <VolumeX size={12} />
-            Audio muted by Twitch · {formatVodTime(activeMute.end_secs - activeMute.start_secs)}
+            {t('video-player-audio-muted', { time: formatVodTime(activeMute.end_secs - activeMute.start_secs) })}
           </span>
           <button
             type="button"
@@ -3859,9 +4698,9 @@ const VideoPlayer = () => {
               if (v) v.currentTime = skipMutedTarget(activeMute, v.duration);
             }}
             className="flex items-center gap-1 self-stretch rounded-r border-l border-white/15 px-2 font-semibold text-white/90 transition-colors hover:bg-white/10 hover:text-white"
-            aria-label="Skip to where the sound comes back"
+            aria-label={t('video-player-skip-muted')}
           >
-            Skip
+            {t('common-skip')}
             <SkipForward size={11} />
           </button>
         </div>
@@ -3876,7 +4715,7 @@ const VideoPlayer = () => {
           anchorIso={timelineAnchor}
           rewound={!!liveRewind}
           liveSeekWindowSecs={LIVE_DVR_MAX_BEHIND_SECS}
-          visible={showOverlay}
+          visible={overlayVisible}
           leftOffSecs={liveLeftOffSecs}
           onSeekLive={(t) => {
             const v = videoRef.current;
@@ -3888,19 +4727,19 @@ const VideoPlayer = () => {
         />
       )}
 
-      {currentMediaType === 'live' && !liveRewind && streamUrl && streamUrl !== 'offline' && (
+      {statsAvailable && (
         <PlayerStatsOverlay
           hlsRef={hlsRef}
           videoRef={videoRef}
           open={showStats}
-          onToggle={() => setShowStats((s) => !s)}
+          onToggle={toggleStats}
           onGoLive={goLive}
           adSource={adSource}
         />
       )}
 
       <AnimatePresence>
-        {currentStream && showOverlay && (currentMediaType === 'live' || currentMediaType === 'offline_chat' || currentMediaType === 'video') && (
+        {currentStream && overlayVisible && (currentMediaType === 'live' || currentMediaType === 'offline_chat' || currentMediaType === 'video') && (
           <motion.div
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -3908,8 +4747,12 @@ const VideoPlayer = () => {
             transition={{ duration: 0.3, ease: 'easeInOut' }}
             // One line, never wrapped or squeezed: each button keeps its own
             // size and the row gives way by going icon-only instead (SN-757).
+            // Clear the 40px strip whenever the floating title bar tucks over
+            // the player (Theater mode, auto-hide, or player fullscreen; GitHub #259).
             ref={setHeaderRowEl}
-            className="subscribe-overlay absolute top-3 right-3 z-50 flex items-center gap-2 whitespace-nowrap [&>*]:shrink-0"
+            className={`subscribe-overlay absolute ${clearsFloatingBar ? 'top-10' : 'top-3'} right-3 z-50 flex items-center gap-2 [&>*]:shrink-0 ${
+              headerFit.density === 2 ? 'flex-wrap justify-end max-w-[calc(100%-24px)]' : 'whitespace-nowrap'
+            }`}
           >
           {/* Live alerts, left of Follow so its arrival never moves Follow.
               It rides the Follow overlay option. */}
@@ -3926,14 +4769,14 @@ const VideoPlayer = () => {
           )}
           {overlayButtonOn('follow') && (
           <Tooltip content={checkingFollowStatus
-                ? 'Checking follow status...'
+                ? t('video-player-follow-checking')
                 : followLoading
-                  ? 'Processing...'
+                  ? t('video-player-follow-processing')
                   : unfollowArmed
-                    ? `Press again to ${terms.unfollow.toLowerCase()} ${currentStream.user_name}`
+                    ? t(youtube ? 'video-player-unfollow-armed-youtube' : 'video-player-unfollow-armed', { name: currentStream.user_name })
                     : isFollowing
-                      ? `${terms.unfollow} ${currentStream.user_name}`
-                      : `${terms.follow} ${currentStream.user_name}`} side="bottom">
+                      ? t(youtube ? 'video-player-unfollow-youtube' : 'video-player-unfollow', { name: currentStream.user_name })
+                      : t(youtube ? 'video-player-follow-youtube' : 'video-player-follow', { name: currentStream.user_name })} side="bottom">
           <button
             onClick={handleFollowClick}
             onMouseLeave={disarmUnfollow}
@@ -3973,13 +4816,15 @@ const VideoPlayer = () => {
           <Tooltip content={isSubscribed
                 ? (membershipTier || membershipDuration
                     ? [membershipTier, membershipDuration].filter(Boolean).join(' · ')
-                    : `${terms.paidGift} to ${currentStream.user_name}'s community`)
+                    : (youtube ? t('video-player-gift-tip-youtube', { name: currentStream.user_name }) : t('video-player-gift-tip', { name: currentStream.user_name })))
                 : hasSubHistory
-                  ? `${terms.paidAgain} to ${currentStream.user_name} (${cumulativeMonths + 1} months)`
-                  : `${terms.paid} ${currentStream.user_name}`} side="bottom">
+                  ? (youtube
+                      ? t('video-player-resub-tip-youtube', { name: currentStream.user_name, months: cumulativeMonths + 1 })
+                      : t('video-player-resub-tip', { name: currentStream.user_name, months: cumulativeMonths + 1 }))
+                  : (youtube ? t('video-player-sub-tip-youtube', { name: currentStream.user_name }) : t('video-player-sub-tip', { name: currentStream.user_name }))} side="bottom">
           <button
             onClick={handleSubscribeClick}
-            aria-label={isSubscribed ? terms.paidGift : hasSubHistory ? terms.paidAgain : terms.paid}
+            aria-label={paidLabel}
             // Icon-only it is the badge in a square, the size of the icon
             // buttons beside it (6 + 20 + 6 = 32 px); the tooltip names it.
             className={`flex items-center justify-center chrome-glaze chrome-glaze--control chrome-glaze--frosted text-white text-sm font-semibold ${
@@ -3988,13 +4833,13 @@ const VideoPlayer = () => {
           >
             {!headerCompact && (
               <span>
-                {isSubscribed ? terms.paidGift : hasSubHistory ? terms.paidAgain : terms.paid}
+                {paidLabel}
               </span>
             )}
             {subscriberBadgeUrl ? (
               <img 
                 src={subscriberBadgeUrl} 
-                alt="Subscriber badge" 
+                alt={t('video-player-sub-badge')}
                 className="w-5 h-5 object-contain"
                 referrerPolicy="no-referrer"
               />
@@ -4023,7 +4868,7 @@ const VideoPlayer = () => {
           )}
 
           {overlayButtonOn('clip') && canClip && (
-            <Tooltip content="Create clip (Alt+X)" side="bottom">
+            <Tooltip content={t('video-player-create-clip')} side="bottom">
             <button
               onClick={() => createClip()}
               className="flex items-center justify-center p-2 aspect-square chrome-glaze chrome-glaze--control chrome-glaze--frosted"
@@ -4033,16 +4878,16 @@ const VideoPlayer = () => {
             </Tooltip>
           )}
 
-          {overlayButtonOn('song') && (
+          {overlayButtonOn('song') && AUDIO_GRAPH_SUPPORTED && (
             <SongsSplitButton
               onIdentify={() => void handleIdentifySong()}
               supported={AUDIO_GRAPH_SUPPORTED}
-              refusal={AUDIO_GRAPH_REFUSAL}
+              refusal={t(AUDIO_GRAPH_REFUSAL_KEY)}
             />
           )}
 
           {overlayButtonOn('share') && currentStream && (
-            <Tooltip content={shareCopied ? 'Link copied!' : `Share ${currentStream.user_name}`} side="bottom">
+            <Tooltip content={shareCopied ? t('video-player-link-copied') : t('video-player-share', { name: currentStream.user_name })} side="bottom">
             <button
               onClick={handleSharePlayer}
               className="flex items-center justify-center p-2 aspect-square chrome-glaze chrome-glaze--control chrome-glaze--frosted"
@@ -4063,10 +4908,10 @@ const VideoPlayer = () => {
               label needs no tooltip until a narrow player makes it an icon. */}
           {overlayButtonOn('clipsvods') && isTwitchStream && currentStream && currentStream.user_id && (
             headerCompact ? (
-              <Tooltip content="Clips & VODs" side="bottom">
+              <Tooltip content={t('video-player-clips-vods')} side="bottom">
               <button
                 onClick={() => openStreamerMedia(currentStream)}
-                aria-label="Clips & VODs"
+                aria-label={t('video-player-clips-vods')}
                 className="flex items-center justify-center p-2 aspect-square chrome-glaze chrome-glaze--control chrome-glaze--frosted"
               >
                 <ListVideo className="w-4 h-4 text-white hover:text-accent transition-colors duration-200" />
@@ -4077,7 +4922,7 @@ const VideoPlayer = () => {
                 onClick={() => openStreamerMedia(currentStream)}
                 className="flex items-center justify-center px-3 py-2 chrome-glaze chrome-glaze--control chrome-glaze--frosted text-sm font-semibold text-white hover:text-accent"
               >
-                Clips &amp; VODs
+                {t('video-player-clips-vods')}
               </button>
             )
           )}
@@ -4088,7 +4933,7 @@ const VideoPlayer = () => {
               grid cannot run would tear down what you were watching. */}
           {overlayButtonOn('multinook') && currentMediaType === 'live' && (
             <Tooltip
-              content={gridRefusal(streamProvider(currentStream)) ?? 'Add to MultiNook'}
+              content={gridRefusal(streamProvider(currentStream), t) ?? t('video-player-add-multinook')}
               side="bottom"
             >
             <button
@@ -4102,9 +4947,10 @@ const VideoPlayer = () => {
           )}
 
           {overlayButtonOn('refresh') && currentMediaType === 'live' && (
-            <Tooltip content="Reload stream & chat" side="bottom">
+            <Tooltip content={t('video-player-reload')} side="bottom">
             <button
               onClick={async () => {
+                resetAutoReloadTrack();
                 setIsRestarting(true);
                 try {
                   await reloadStreamAndChat();
@@ -4127,7 +4973,7 @@ const VideoPlayer = () => {
           )}
 
           {overlayButtonOn('close') && (
-          <Tooltip content="Close Stream" side="bottom">
+          <Tooltip content={t('video-player-close-stream')} side="bottom">
           <button
             onClick={() => exitStream()}
             className="flex items-center justify-center p-2 aspect-square chrome-glaze chrome-glaze--control chrome-glaze--frosted"
@@ -4169,7 +5015,7 @@ const VideoPlayer = () => {
                   }}
                   className="text-xs text-textSecondary underline-offset-2 hover:text-textPrimary hover:underline"
                 >
-                  Open in Settings
+                  {t('video-player-open-settings')}
                 </button>
               }
             />
@@ -4177,9 +5023,39 @@ const VideoPlayer = () => {
         )}
       </AnimatePresence>
 
+      {/* Solo Picture-in-Picture placeholder while the stream/VOD plays in the
+          titled always-on-top popout window (SN-933). */}
+      <AnimatePresence>
+        {soloPoppedOut && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={(e) => e.stopPropagation()}
+            className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-3 bg-black/80 p-6 text-center backdrop-blur-md"
+          >
+            <p className="text-sm font-semibold text-white">{t('video-player-pip-playing')}</p>
+            {currentStream && (
+              <p className="max-w-md truncate text-xs text-white/70">
+                {currentStream.user_name || currentStream.user_login}
+                {currentStream.title ? `: ${currentStream.title}` : ''}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => void toggleSoloPip()}
+              className="glass-button flex h-9 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium text-white hover:bg-white/15"
+            >
+              {t('video-player-pip-return')}
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Volume readout for wheel/middle-click changes. globals.css lifts it over
           Plyr's fullscreen element, which is fixed at z-index 10000000. */}
-      <PlayerVolumeOsd osd={osd} boost={audioBoostEnabled ? resolvedBoost.gain : 1} />
+      <PlayerVolumeOsd osd={osd} boost={audioBoostEnabled && AUDIO_GRAPH_SUPPORTED ? resolvedBoost.gain : 1} />
     </div>
   );
 };
@@ -4193,6 +5069,7 @@ export function StreamStoppedCard({ stoppedUrl, onReload }: { stoppedUrl: string
   const streamUrl = useAppStore((s) => s.streamUrl);
   const reloading = useAppStore((s) => s.isRestartingStream);
   const homeActive = useAppStore((s) => s.isHomeActive);
+  const t = useT();
   return (
     <AnimatePresence>
       {stoppedUrl !== null && stoppedUrl === streamUrl && !homeActive && (
@@ -4212,7 +5089,7 @@ export function StreamStoppedCard({ stoppedUrl, onReload }: { stoppedUrl: string
             style={{ borderRadius: 16, padding: 20 }}
           >
             <p className="text-sm font-medium text-textPrimary">
-              {reloading ? 'Reloading the stream.' : 'The stream stopped and could not restart on its own.'}
+              {reloading ? t('video-player-stopped-reloading') : t('video-player-stopped')}
             </p>
             <button
               type="button"
@@ -4221,7 +5098,7 @@ export function StreamStoppedCard({ stoppedUrl, onReload }: { stoppedUrl: string
               className="glass-button flex h-9 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium text-textPrimary disabled:cursor-default disabled:opacity-60"
             >
               <RefreshCcw className={`h-4 w-4 ${reloading ? 'animate-spin' : ''}`} />
-              {reloading ? 'Reloading' : 'Reload'}
+              {reloading ? t('video-player-reloading') : t('video-player-reload-button')}
             </button>
           </div>
         </motion.div>
@@ -4233,6 +5110,9 @@ export function StreamStoppedCard({ stoppedUrl, onReload }: { stoppedUrl: string
 /** The streamer dropped and Rust is waiting it out on the same stream: say so
  *  over the last frame, the way the platform's own player keeps you there. */
 function StreamReconnectingPill() {
+  const t = useT();
+  const titleBarAutoHides = useTitleBarAutoHide();
+  const isPlayerFullscreen = useAppStore((s) => s.isPlayerFullscreen);
   const name = useAppStore((s) => {
     const watching = s.currentStream;
     if (!watching || !s.streamReconnecting || watching.user_login !== s.streamReconnecting) return null;
@@ -4247,11 +5127,11 @@ function StreamReconnectingPill() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="glass-flyout pointer-events-none absolute left-1/2 top-3 z-50 flex -translate-x-1/2 items-center gap-2 text-xs font-medium text-textPrimary"
+          className={`glass-flyout pointer-events-none absolute left-1/2 ${titleBarAutoHides || isPlayerFullscreen ? 'top-10' : 'top-3'} z-50 flex -translate-x-1/2 items-center gap-2 text-xs font-medium text-textPrimary`}
           style={{ borderRadius: 999, padding: '6px 12px' }}
         >
           <Loader2 aria-hidden className="h-3 w-3 shrink-0 animate-spin text-textSecondary" />
-          Waiting for {name} to reconnect
+          {t('video-player-reconnecting', { name })}
         </motion.div>
       )}
     </AnimatePresence>

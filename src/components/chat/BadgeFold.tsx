@@ -12,6 +12,7 @@ import {
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, stagger } from 'framer-motion';
 import { IMG_DECODING, IS_MOBILE } from '../../utils/platform';
+import { useT } from '../../i18n';
 import { markBadgeArtFailed } from '../../utils/badgeArtFailures';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { chatHold } from '../../utils/hoverPause';
@@ -169,6 +170,7 @@ export function BadgeFoldChip({
   children: () => ReactNode;
   still?: boolean;
 }) {
+  const tr = useT();
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [token] = useState(() => ({}));
@@ -314,7 +316,7 @@ export function BadgeFoldChip({
   );
 
   const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
-  const label = count === 1 ? '1 more badge' : `${count} more badges`;
+  const label = tr('badge-fold-more-count', { count });
   // A chip inside another control: the face only (after every hook).
   if (still) {
     return (
@@ -386,7 +388,7 @@ export function BadgeFoldChip({
                   ref={stripRef}
                   id={stripId}
                   role="group"
-                  aria-label="More badges"
+                  aria-label={tr('badge-fold-more-badges')}
                   className="sn-badge-fold-strip fixed"
                   style={{ fontSize, ['--sn-badge-scale' as string]: String(badgeScale), transformOrigin: dir === 1 ? 'left center' : 'right center' }}
                   variants={STRIP}

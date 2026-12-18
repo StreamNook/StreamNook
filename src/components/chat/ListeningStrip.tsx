@@ -26,6 +26,7 @@ import { subscribeTheme } from '../../themes';
 import { readSurface } from '../../utils/coverTint';
 import { SongResultView } from './SongResultCard';
 import { ANSWER_ROW, ANSWER_SHELL, answerShadow, stripCancel, stripShows } from './stripRoom';
+import { useT } from '../../i18n';
 
 /** The house easing for these moves. */
 const EASE = [0.2, 0.8, 0.2, 1] as const;
@@ -67,6 +68,7 @@ const RING_C = 2 * Math.PI * RING_R;
  * (the bars' slow wave says it is working), and its place is kept.
  */
 function CancelRing({ listening, onCancel }: { listening: Listening; onCancel: (() => void) | null }) {
+  const t = useT();
   const arcRef = useRef<SVGCircleElement>(null);
   const { phase, startedAt, captureMs, attempt } = listening;
   const mode = motionMode();
@@ -97,7 +99,7 @@ function CancelRing({ listening, onCancel }: { listening: Listening; onCancel: (
       disabled={!onCancel}
       tabIndex={onCancel ? undefined : -1}
       aria-hidden={onCancel ? undefined : true}
-      aria-label="Cancel"
+      aria-label={t('common-cancel')}
       className={`relative flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full text-textMuted transition-[background-color,color,opacity] duration-150 hover:bg-glass-hover hover:text-textPrimary ${onCancel && !finding ? '' : 'pointer-events-none opacity-0'}`}
     >
       {mode !== 'off' && (

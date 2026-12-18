@@ -2,6 +2,7 @@
 // anyone sees when they click your name in chat (UserProfileCard), fed the edits in progress.
 // It sits above Settings so you can keep editing while it is open.
 
+import { useEffect, useMemo, useState } from 'react';
 import UserProfileCard from '../UserProfileCard';
 import { useAppStore } from '../../stores/AppStore';
 
@@ -13,10 +14,22 @@ const OwnProfilePreview = () => {
   const preview = useAppStore((s) => s.profileViewerPreview);
   const close = useAppStore((s) => s.closeProfileViewer);
   const me = useAppStore((s) => s.currentUser);
+  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
+
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // The card anchors to the LEFT of `position`; memoized so live preview edits
+  // never pass a fresh position object and re-trigger card layout effects.
+  const position = useMemo(
+    () => ({ x: Math.round((viewportWidth + MEMBER_CARD_WIDTH) / 2) + 10, y: 48 }),
+    [viewportWidth],
+  );
 
   if (!userId || !me || me.user_id !== userId) return null;
-  // The card anchors to the LEFT of `position`; this centers it.
-  const position = { x: Math.round((window.innerWidth + MEMBER_CARD_WIDTH) / 2) + 10, y: 48 };
   return (
     <div className="relative z-[60]">
       <UserProfileCard

@@ -360,18 +360,19 @@ fn registry_save_writes_a_temp_file_and_renames() {
 
 #[test]
 fn the_host_side_tells_background_mode() {
-    let process = norm(PROCESS);
-    let removal = "remove_if_owned(&mut *host.running.write().await, &plugin_id, generation);";
+    let full = norm(PROCESS);
+    let process = &full[..full.find("#[cfg(test)]").unwrap_or(full.len())];
+    let removal = "remove_if_owned(&mut *host.running.write().await, &plugin_id, generation)";
     assert_eq!(process.matches(removal).count(), 2);
     assert_eq!(
         process
             .matches(&format!(
-                "{removal}\n        if let Ok(mut slots) = host.slot_values.lock() {{\n            slots.remove(&plugin_id);\n        }}\n        // Whatever status this provider last sent no longer holds.\n        #[cfg(desktop)]\n        crate::services::background_mode::note_provider_stopped(&plugin_id);"
+                "let removed = {removal};\n        if removed {{\n            if let Ok(mut slots) = host.slot_values.lock() {{\n                slots.remove(&plugin_id);\n            }}\n            // Whatever status this provider last sent no longer holds.\n            #[cfg(desktop)]\n            crate::services::background_mode::note_provider_stopped(&plugin_id);"
             ))
             .count()
             + process
                 .matches(&format!(
-                    "{removal}\n    #[cfg(desktop)]\n    crate::services::background_mode::note_provider_stopped(&plugin_id);"
+                    "if {removal} {{\n        if let Ok(mut slots) = host.slot_values.lock() {{\n            slots.remove(&plugin_id);\n        }}\n        #[cfg(desktop)]\n        crate::services::background_mode::note_provider_stopped(&plugin_id);"
                 ))
                 .count(),
         2
@@ -729,4 +730,14 @@ fn only_the_counts_timer_awaits_the_manifest() {
         let live = &src[..src.find("#[cfg(test)]").unwrap_or(src.len())];
         assert_eq!(live.matches("client_config::get()").count(), calls, "{name}");
     }
+}
+
+#[test]
+fn account_change_always_re_emits_legendary_chest_status() {
+    const LEGENDARY_CHESTS: &str = include_str!("../src/services/legendary_chests.rs");
+    let bump = body(TWITCH_SERVICE, "pub(crate) fn bump_account_generation(");
+    assert!(bump.contains("legendary_chests::on_account_changed()"));
+    let changed = body(LEGENDARY_CHESTS, "pub fn on_account_changed(");
+    assert!(changed.contains("legendary_season::emit_status()"));
+    assert!(!changed.contains("if had && app().is_some()"));
 }

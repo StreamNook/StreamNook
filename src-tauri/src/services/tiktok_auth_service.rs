@@ -363,11 +363,13 @@ fn remember(id: &Identity) {
 /// Twitch, Kick and YouTube use, then read the session off its profile.
 #[cfg(desktop)]
 pub async fn connect() -> Result<()> {
+    use crate::services::i18n::{t, t_args};
     use crate::services::sign_in_profile;
+    use sn_i18n::FluentValue;
     use tauri::Manager;
 
     let app = crate::services::providers::app_handle()
-        .ok_or_else(|| anyhow!("app handle not available for TikTok sign-in"))?;
+        .ok_or_else(|| anyhow!("{}", t("rs-tiktok-auth-no-app-handle")))?;
 
     // Signing in while disconnected is a fresh sign-in, so whatever session the
     // profile still holds belongs to an account that was disconnected. The
@@ -382,7 +384,12 @@ pub async fn connect() -> Result<()> {
         "fullbody",
         Some("tiktok-account"),
     )
-    .map_err(|e| anyhow!("couldn't open the TikTok sign-in: {}", e))?;
+    .map_err(|e| {
+        anyhow!(
+            "{}",
+            t_args("rs-tiktok-auth-open-failed", &[("error", FluentValue::from(e))])
+        )
+    })?;
 
     // Rust asks, React measures, Rust builds: the window exists a moment later.
     let mut mounted = false;
@@ -395,7 +402,7 @@ pub async fn connect() -> Result<()> {
     }
     if !mounted {
         crate::commands::twitch::dismiss_login_overlay(&app, LOGIN_WINDOW_LABEL);
-        return Err(anyhow!("the TikTok sign-in never opened"));
+        return Err(anyhow!("{}", t("rs-tiktok-auth-never-opened")));
     }
 
     let cookies_now = || {
@@ -440,7 +447,7 @@ pub async fn connect() -> Result<()> {
         log::info!("[tiktok] sign-in overlay dismissed by the user");
         return Err(anyhow!("Sign-in was cancelled"));
     }
-    let cookies = harvested.ok_or_else(|| anyhow!("TikTok sign-in wasn't completed"))?;
+    let cookies = harvested.ok_or_else(|| anyhow!("{}", t("rs-tiktok-auth-incomplete")))?;
     if let Ok(mut s) = session_cell().lock() {
         *s = Some(TikTokSession {
             cookies,
@@ -461,7 +468,7 @@ pub async fn connect() -> Result<()> {
 
 #[cfg(mobile)]
 pub async fn connect() -> Result<()> {
-    Err(anyhow!("TikTok sign-in is only available in the desktop app so far"))
+    Err(anyhow!("{}", crate::services::i18n::t("rs-tiktok-auth-desktop-only")))
 }
 
 #[cfg(test)]

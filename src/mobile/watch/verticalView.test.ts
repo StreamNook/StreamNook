@@ -29,6 +29,7 @@ import {
   type VerticalChatInput,
   type VerticalChatState,
 } from './verticalView';
+import { t } from '../../i18n';
 
 const INPUTS: VerticalChatInput[] = [
   'swipeRight',
@@ -101,7 +102,7 @@ describe('vertical view, the shared case table', () => {
 
   it.each(cases.missedWords)('missed $count', (c) => {
     expect(missedWords(c.count)).toBe(c.words);
-    expect(missedSpoken(c.count)).toBe(c.spoken);
+    expect(missedSpoken(c.count, t)).toBe(c.spoken);
   });
 
   it('keeps one missed anchor per room', () => {
@@ -117,7 +118,7 @@ describe('vertical view, the shared case table', () => {
   });
 
   it.each(cases.pill)('pill while $served plays', (c) => {
-    expect(pill(c.served as StreamView)).toEqual({ text: c.text, spoken: c.spoken });
+    expect(pill(c.served as StreamView, t)).toEqual({ text: c.text, spoken: c.spoken });
   });
 
   it.each(cases.queueSkip)('queue skip: $note', (c) => {

@@ -27,6 +27,7 @@ interface SNBridge {
   scheduleBackgroundChecks?(intervalMinutes: number): void;
   cancelBackgroundChecks?(): void;
   runNotifyCheckNow?(): void;
+  refreshWidgets?(): void;
   consumePendingTap?(): string;
   consumePendingChannelIf?(at: number): boolean;
   consumePendingMentionIf?(at: number): boolean;
@@ -370,6 +371,14 @@ export function openNotificationSettings(): void {
 export function openChannelSettings(id: string): void {
   try {
     bridge()?.openChannelSettings?.(id);
+  } catch {
+    /* bridge absent */
+  }
+}
+
+export function refreshAndroidWidgets(): void {
+  try {
+    bridge()?.refreshWidgets?.();
   } catch {
     /* bridge absent */
   }

@@ -16,6 +16,7 @@ export const NOTICE_IDS = [
   'quality_changed',
   'stream_restarted',
   'vod_resumed',
+  'legendary_chests',
 ] as const;
 export type NoticeId = (typeof NOTICE_IDS)[number];
 

@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { DownloadCloud, Check, Loader2, Square, RefreshCw } from 'lucide-react';
 import { SettingsSection, SettingsRow } from './_primitives';
 import { inlineEmoteTier } from '../../services/emoteService';
+import { useT } from '../../i18n';
 import { Logger } from '../../utils/logger';
 import { IS_MOBILE } from '../../utils/platform';
 
@@ -30,6 +31,7 @@ function formatSize(bytes: number): string {
 }
 
 const EmotePrefetchSection = () => {
+  const t = useT();
   const [progress, setProgress] = useState<PrefetchProgress | null>(null);
 
   // Re-sync to any running job + listen for live updates while this tab is open.
@@ -83,8 +85,10 @@ const EmotePrefetchSection = () => {
     ? Math.round((progress.channels_done / progress.channels_total) * 100)
     : 0;
   const dlPct = progress && progress.to_download > 0
-    ? Math.round((progress.downloaded / progress.to_download) * 100)
+    ? Math.min(100, Math.round(((progress.downloaded + progress.failed) / progress.to_download) * 100))
     : 0;
+  const finishedWithErrors =
+    phase === 'complete' && !!progress && progress.failed > 0 && (progress.downloaded === 0 || progress.failed > progress.downloaded);
 
   // The phone's action buttons run the row's width.
   const primaryBtn = `px-4 py-2 rounded-lg bg-accent/15 text-accent text-sm font-semibold hover:bg-accent/25 transition-all flex items-center justify-center gap-2${IS_MOBILE ? ' w-full' : ''}`;
@@ -108,21 +112,21 @@ const EmotePrefetchSection = () => {
         )}
         {phase === 'idle' && (
           <button onClick={scan} className={primaryBtn}>
-            <RefreshCw size={15} /> Scan follows
+            <RefreshCw size={15} /> {t('emote-prefetch-scan')}
           </button>
         )}
 
         {phase === 'scanning' && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2 text-[13px] text-textPrimary">
-              <Loader2 size={14} className="animate-spin text-accent" /> Scanning your follows…
+              <Loader2 size={14} className="animate-spin text-accent" /> {t('emote-prefetch-scanning')}
             </div>
             <div className="h-1.5 bg-surface rounded-full overflow-hidden">
               <div className="h-full rounded-full bg-accent transition-all duration-300" style={{ width: `${scanPct}%` }} />
             </div>
             <div className="flex justify-between text-[11px] text-textSecondary tabular-nums">
-              <span>{progress?.channels_done ?? 0} / {progress?.channels_total ?? 0} channels</span>
-              <span>{progress?.total_emotes ?? 0} emotes found</span>
+              <span>{t('emote-prefetch-channels-progress', { done: progress?.channels_done ?? 0, total: progress?.channels_total ?? 0 })}</span>
+              <span>{t('emote-prefetch-emotes-found', { count: progress?.total_emotes ?? 0 })}</span>
             </div>
           </div>
         )}
@@ -132,22 +136,25 @@ const EmotePrefetchSection = () => {
             {progress.to_download === 0 ? (
               <div className="flex items-center gap-2 text-[13px] text-textPrimary">
                 <Check size={15} className="text-emerald-400" />
-                All {progress.total_emotes} emotes across {progress.channels_total} channels are already cached.
+                {t('emote-prefetch-all-cached', { emotes: progress.total_emotes, channels: progress.channels_total })}
               </div>
             ) : (
               <p className="text-[12px] text-textSecondary leading-relaxed">
-                <span className="text-textPrimary font-medium">{progress.to_download}</span> emotes to download
-                {' '}(~{formatSize(progress.estimated_bytes)}) across {progress.channels_total} channels.
-                {' '}<span className="text-textPrimary font-medium">{progress.already_cached}</span> already cached.
+                {t('emote-prefetch-plan', {
+                  count: progress.to_download,
+                  size: formatSize(progress.estimated_bytes),
+                  channels: progress.channels_total,
+                  cached: progress.already_cached,
+                })}
               </p>
             )}
             <div className="flex gap-2">
               {progress.to_download > 0 && (
                 <button onClick={startDownload} className={primaryBtn}>
-                  <DownloadCloud size={15} /> Download {progress.to_download} emotes
+                  <DownloadCloud size={15} /> {t('emote-prefetch-download', { count: progress.to_download })}
                 </button>
               )}
-              <button onClick={scan} className={ghostBtn}><RefreshCw size={14} /> Rescan</button>
+              <button onClick={scan} className={ghostBtn}><RefreshCw size={14} /> {t('emote-prefetch-rescan')}</button>
             </div>
           </div>
         )}
@@ -155,16 +162,16 @@ const EmotePrefetchSection = () => {
         {phase === 'downloading' && progress && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2 text-[13px] text-textPrimary">
-              <Loader2 size={14} className="animate-spin text-accent" /> Downloading emotes…
+              <Loader2 size={14} className="animate-spin text-accent" /> {t('emote-prefetch-downloading')}
             </div>
             <div className="h-1.5 bg-surface rounded-full overflow-hidden">
               <div className="h-full rounded-full bg-accent transition-all duration-300" style={{ width: `${dlPct}%` }} />
             </div>
             <div className="flex justify-between text-[11px] text-textSecondary tabular-nums">
               <span>{progress.downloaded} / {progress.to_download}</span>
-              <span>{progress.failed > 0 ? `${progress.failed} failed · ` : ''}{dlPct}%</span>
+              <span>{progress.failed > 0 ? `${t('emote-prefetch-failed', { count: progress.failed })} · ` : ''}{dlPct}%</span>
             </div>
-            <button onClick={stop} className={`${ghostBtn} mt-1 self-start`}><Square size={13} /> Stop</button>
+            <button onClick={stop} className={`${ghostBtn} mt-1 self-start`}><Square size={13} /> {t('emote-prefetch-stop')}</button>
           </div>
         )}
 
@@ -172,14 +179,20 @@ const EmotePrefetchSection = () => {
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2 text-[13px] text-textPrimary">
               {phase === 'complete'
-                ? <Check size={15} className="text-emerald-400" />
+                ? finishedWithErrors
+                  ? <span aria-hidden className="text-amber-400">⚠</span>
+                  : <Check size={15} className="text-emerald-400" />
                 : <Square size={14} className="text-textSecondary" />}
-              {phase === 'complete' ? 'Prefetch complete.' : 'Stopped.'}
-              {' '}Downloaded {progress.downloaded} emote{progress.downloaded === 1 ? '' : 's'}
-              {progress.already_cached > 0 ? `, ${progress.already_cached} already cached` : ''}
-              {progress.failed > 0 ? ` · ${progress.failed} failed` : ''}.
+              {phase === 'complete'
+                ? (finishedWithErrors ? t('emote-prefetch-finished-errors') : t('emote-prefetch-complete'))
+                : t('emote-prefetch-stopped')}
+              {' '}{[
+                t('emote-prefetch-result-downloaded', { count: progress.downloaded }),
+                progress.already_cached > 0 ? t('emote-prefetch-result-cached', { count: progress.already_cached }) : null,
+                progress.failed > 0 ? t('emote-prefetch-failed', { count: progress.failed }) : null,
+              ].filter(Boolean).join(' · ')}
             </div>
-            <button onClick={scan} className={`${ghostBtn} self-start`}><RefreshCw size={14} /> Scan again</button>
+            <button onClick={scan} className={`${ghostBtn} self-start`}><RefreshCw size={14} /> {t('emote-prefetch-scan-again')}</button>
           </div>
         )}
       </SettingsRow>

@@ -18,6 +18,7 @@ import { TabScroller } from '../ui/TabScroller';
 import { Tooltip } from '../ui/Tooltip';
 import { slotSevenTvId } from './slotSevenTvId';
 import { slotStream } from './slotStream';
+import { useT } from '../../i18n';
 
 const nameOf = (slot: MultiNookSlot) => slot.channelName || slot.channelLogin;
 
@@ -71,10 +72,12 @@ function StreamTab({
   canDock: boolean;
   onOpen: () => void;
 }) {
+  const t = useT();
   const { dockSlot, undockSlot, popInSlot, removeSlot } = usemultiNookStore.getState();
   const docked = place === 'docked';
   const { setNodeRef, listeners, isDragging } = useDraggable({ id: dragId, disabled: !docked });
   const name = nameOf(slot);
+  const stateText = state === 'Live' ? t('nook-stream-tabs-live') : state === 'Offline' ? t('nook-stream-tabs-offline') : null;
   const close = () => void removeSlot(slot.id);
   return (
     <div
@@ -94,7 +97,7 @@ function StreamTab({
       <Tooltip content={hint} delay={400} side="bottom">
         <button
           type="button"
-          aria-label={state ? `${name}, ${state}` : name}
+          aria-label={stateText ? `${name}, ${stateText}` : name}
           aria-pressed={place === 'front' || place === 'screen'}
           onClick={onOpen}
           onPointerDown={listeners?.onPointerDown as React.PointerEventHandler | undefined}
@@ -106,21 +109,21 @@ function StreamTab({
       </Tooltip>
       <span className="nook-tab-actions">
         {docked && (
-          <TabAction label="Put back on the grid" onClick={() => undockSlot(slot.id)}>
+          <TabAction label={t('nook-stream-tabs-put-back')} onClick={() => undockSlot(slot.id)}>
             <SquaresFour size={13} aria-hidden />
           </TabAction>
         )}
         {place === 'window' && (
-          <TabAction label="Pop back into the grid" onClick={() => void popInSlot(slot.id)}>
+          <TabAction label={t('nook-stream-tabs-pop-back')} onClick={() => void popInSlot(slot.id)}>
             <ArrowSquareIn size={13} aria-hidden />
           </TabAction>
         )}
         {canDock && (
-          <TabAction label="Dock as a tab" onClick={() => dockSlot(slot.id)}>
+          <TabAction label={t('nook-stream-tabs-dock')} onClick={() => dockSlot(slot.id)}>
             <Tabs size={13} aria-hidden />
           </TabAction>
         )}
-        <TabAction label="Close stream" onClick={close}>
+        <TabAction label={t('nook-stream-tabs-close')} onClick={close}>
           <X size={12} weight="bold" aria-hidden />
         </TabAction>
       </span>
@@ -128,7 +131,15 @@ function StreamTab({
   );
 }
 
-export function NookStreamTabs({ dockedPrefix, landing }: { dockedPrefix: string; landing: 'none' | 'ready' | 'over' }) {
+export function NookStreamTabs({
+  dockedPrefix,
+  landing,
+  clearTitleBar,
+}: {
+  dockedPrefix: string;
+  landing: 'none' | 'ready' | 'over';
+  clearTitleBar?: boolean;
+}) {
   const { slots, maximizedSlotId, swapDockedSlot, toggleFocusSlot, focusPopoutSlot } = usemultiNookStore(
     useShallow((s) => ({
       slots: s.slots,
@@ -138,6 +149,7 @@ export function NookStreamTabs({ dockedPrefix, landing }: { dockedPrefix: string
       focusPopoutSlot: s.focusPopoutSlot,
     })),
   );
+  const t = useT();
   const { active } = useDndContext();
   const tabbed = slots.some((s) => s.isMinimized || s.poppedOut);
   const sources = useMemo<LiveSource[]>(
@@ -167,12 +179,12 @@ export function NookStreamTabs({ dockedPrefix, landing }: { dockedPrefix: string
     const place: Place = slot.poppedOut ? 'window' : slot.isMinimized ? 'docked' : slot.id === front?.id ? 'front' : 'screen';
     const name = nameOf(slot);
     const hints: Record<Place, string> = {
-      front: `${name} is on screen`,
-      screen: `Focus ${name}`,
+      front: t('nook-stream-tabs-hint-front', { name }),
+      screen: t('nook-stream-tabs-hint-screen', { name }),
       docked: leaving
-        ? `Show ${name} in place of ${nameOf(leaving)}, or drag it onto the grid to add it`
-        : `Show ${name}`,
-      window: `Focus ${name}'s window`,
+        ? t('nook-stream-tabs-hint-docked-swap', { name, other: nameOf(leaving) })
+        : t('nook-stream-tabs-hint-docked', { name }),
+      window: t('nook-stream-tabs-hint-window', { name }),
     };
     const open: Record<Place, () => void> = {
       front: () => {},
@@ -197,14 +209,14 @@ export function NookStreamTabs({ dockedPrefix, landing }: { dockedPrefix: string
 
   return (
     <>
-      <div role="group" aria-label="MultiNook streams" className="chrome-glaze nook-tabs pointer-events-auto">
+      <div role="group" aria-label={t('nook-stream-tabs-group')} data-tuck-slide={clearTitleBar ? '' : undefined} className="chrome-glaze nook-tabs pointer-events-auto">
         <TabScroller activeKey={tabbed ? (front?.id ?? null) : null} count={slots.length}>
           <div className="flex min-w-0 flex-1 items-center gap-0.5">
             {tabbed && slots.map(tabFor)}
             {landing !== 'none' && (
               <span data-tab-landing className={`nook-tab nook-tab--landing ${landing === 'over' ? 'is-over' : ''}`}>
                 <Tabs size={14} aria-hidden className="flex-shrink-0" />
-                <span className="nook-tab-name">{landing === 'over' ? 'Release to dock' : 'Dock as a tab'}</span>
+                <span className="nook-tab-name">{landing === 'over' ? t('nook-stream-tabs-release-to-dock') : t('nook-stream-tabs-dock')}</span>
               </span>
             )}
           </div>

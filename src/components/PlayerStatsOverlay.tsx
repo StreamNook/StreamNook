@@ -2,11 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type Hls from 'hls.js';
 import { Activity, Radio, X } from 'lucide-react';
-import { behindLiveFromEdge } from '../utils/latency';
+import {
+  classifyLatencyHealth,
+  computeBufferSeconds,
+  computeLiveLatencySeconds,
+  type HlsLatencySource,
+} from '../utils/streamBarLatency';
 import { useAppStore, type AdSource } from '../stores/AppStore';
 import { usePlaybackStatus, liveStatusFor } from '../stores/playbackStatus';
 import { statsSourceLabel } from '../utils/adNote';
 import { SOLO_STREAM_ID } from '../utils/linkAdapt';
+import { useT } from '../i18n';
 
 // Live playback stats overlay (the "behind live" + FPS readout). Reads hls.js
 // and the <video> element directly each second while open, so it costs nothing
@@ -53,16 +59,15 @@ const EMPTY: Metrics = {
   playbackRate: null,
 };
 
-function readMetrics(hls: Hls | null, video: HTMLVideoElement | null): Metrics {
+function readMetrics(
+  hls: Hls | null,
+  video: HTMLVideoElement | null,
+  measuredFps: number | null = null,
+): Metrics {
   const m: Metrics = { ...EMPTY };
 
   if (video) {
-    try {
-      const b = video.buffered;
-      if (b.length > 0) m.bufferSec = Math.max(0, b.end(b.length - 1) - video.currentTime);
-    } catch {
-      /* buffered can throw if the element is mid-teardown */
-    }
+    m.bufferSec = computeBufferSeconds(video);
     if (typeof video.playbackRate === 'number') m.playbackRate = video.playbackRate;
     try {
       const q = video.getVideoPlaybackQuality?.();
@@ -94,30 +99,51 @@ function readMetrics(hls: Hls | null, video: HTMLVideoElement | null): Metrics {
       const frn = fr ? parseFloat(fr) : NaN;
       if (Number.isFinite(frn)) m.fps = Math.round(frn);
     }
+    // Proxied single-variant playlists on Windows have no #EXT-X-STREAM-INF
+    // master header, so hls.levels[0] reports height=0 and bitrate=0. Fall back
+    // to decoded video dimensions and rolling observed fragment bitrate (SN-582).
+    if (!m.resolution && video && video.videoHeight > 0) {
+      m.resolution =
+        video.videoHeight > video.videoWidth
+          ? `${video.videoWidth}x${video.videoHeight}`
+          : `${video.videoHeight}p`;
+    }
+    if (m.bitrateMbps == null) {
+      const obsBps = (hls as unknown as { __snObservedBitrateBps?: number }).__snObservedBitrateBps;
+      if (typeof obsBps === 'number' && Number.isFinite(obsBps) && obsBps > 0) {
+        m.bitrateMbps = obsBps / 1_000_000;
+      }
+    }
+    if (m.fps == null && measuredFps != null && measuredFps > 0) {
+      m.fps = measuredFps;
+    }
+    if (m.fps == null) {
+      const { activeQuality, sourceQuality } = useAppStore.getState();
+      const aq = activeQuality?.trim().toLowerCase() ?? '';
+      const isSource = !aq || aq === 'best' || aq === 'source' || aq === 'chunked';
+      const effective = isSource ? sourceQuality : aq === 'auto' ? null : activeQuality;
+      const match = effective ? effective.match(/(\d{3,4})p(\d{2,3})\b/i) : null;
+      if (match) {
+        const expectedHeight = parseInt(match[1], 10);
+        const parsedFps = parseInt(match[2], 10);
+        const actualHeight = video ? Math.min(video.videoWidth || expectedHeight, video.videoHeight || expectedHeight) : expectedHeight;
+        // Only apply label FPS when its height matches the decoded stream so
+        // manual lower qualities (e.g. 480p30) never inherit 1080p60's FPS (SN-582).
+        if (
+          Number.isFinite(parsedFps) &&
+          parsedFps > 0 &&
+          Math.abs(actualHeight - expectedHeight) <= 16
+        ) {
+          m.fps = parsedFps;
+        }
+      }
+    }
     if (typeof hls.bandwidthEstimate === 'number' && hls.bandwidthEstimate > 0) {
       m.bandwidthMbps = hls.bandwidthEstimate / 1_000_000;
     }
-    // "Behind live" = seconds behind the broadcaster as heard. On the parts
-    // tier that is the edge distance plus the measured delay of the origin's
-    // edge (the same figure the governor targets); the other tiers show the
-    // edge distance. Never the programme date: it is the broadcaster's clock
-    // and can sit tens of seconds off real time.
-    let lat: number | null = null;
-    const hlsLat = typeof hls.latency === 'number' && hls.latency > 0 ? hls.latency : null;
-    const playingDate = hls.playingDate;
-    const pdtLat = playingDate ? (Date.now() - playingDate.getTime()) / 1000 : null;
-    const pathHint = (hls as unknown as { __snPathHint?: string }).__snPathHint;
-    if (pathHint === 'll' && hlsLat != null) {
-      lat = behindLiveFromEdge(hlsLat);
-    } else if (hlsLat != null) {
-      lat = hlsLat;
-    } else if (pdtLat != null && pdtLat > 0.2 && pdtLat < 60) {
-      lat = pdtLat;
-    } else if (lvl?.details && video) {
-      const edge = lvl.details.edge;
-      if (Number.isFinite(edge)) lat = Math.max(0, edge - video.currentTime);
-    }
-    m.latency = lat;
+    // "Behind live" = seconds behind the broadcaster as heard. Shared with the
+    // stream-bar latency pill so both readouts agree on the exact same figure.
+    m.latency = computeLiveLatencySeconds(hls as unknown as HlsLatencySource, video);
     const sync = hls.config.liveSyncDuration;
     if (typeof sync === 'number' && Number.isFinite(sync)) m.syncTarget = sync;
   }
@@ -132,9 +158,9 @@ function readMetrics(hls: Hls | null, video: HTMLVideoElement | null): Metrics {
 // healthy non-LL channels permanently amber.
 function latencyClass(latency: number | null, syncTarget: number | null): string {
   if (latency == null) return 'text-textPrimary';
-  const target = syncTarget ?? 4;
-  if (latency <= target + 3) return 'text-emerald-400';
-  if (latency <= target + 6) return 'text-amber-400';
+  const health = classifyLatencyHealth(latency, syncTarget, false);
+  if (health === 'healthy') return 'text-emerald-400';
+  if (health === 'drifting') return 'text-amber-400';
   return 'text-red-400';
 }
 
@@ -178,6 +204,7 @@ function loadPos(): Pos | null {
 }
 
 const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSource }: Props) => {
+  const t = useT();
   const channel = useAppStore((s) => s.currentStream?.user_login);
   const liveStatus = usePlaybackStatus((s) => liveStatusFor(s.byStream, SOLO_STREAM_ID, channel));
   const [metrics, setMetrics] = useState<Metrics>(EMPTY);
@@ -246,7 +273,27 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
 
   useEffect(() => {
     if (!open) return;
-    const tick = () => setMetrics(readMetrics(hlsRef.current, videoRef.current));
+    let prevFrames: number | null = null;
+    let prevTimeMs = 0;
+    let measuredFps: number | null = null;
+    const tick = () => {
+      const video = videoRef.current;
+      const now = performance.now();
+      const q = video?.getVideoPlaybackQuality?.();
+      if (video && !video.paused && q && typeof q.totalVideoFrames === 'number') {
+        if (prevFrames !== null && now > prevTimeMs + 300 && q.totalVideoFrames >= prevFrames) {
+          const dt = (now - prevTimeMs) / 1000;
+          const df = q.totalVideoFrames - prevFrames;
+          const rate = Math.round(df / dt);
+          if (rate >= 10 && rate <= 240) measuredFps = rate;
+        }
+        prevFrames = q.totalVideoFrames;
+        prevTimeMs = now;
+      } else {
+        prevFrames = null;
+      }
+      setMetrics(readMetrics(hlsRef.current, video, measuredFps));
+    };
     tick();
     const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
@@ -269,7 +316,7 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
 
   if (!open) return null;
 
-  const sourceLabel = adSource ? statsSourceLabel(adSource, liveStatus) : null;
+  const sourceLabel = adSource ? statsSourceLabel(adSource, liveStatus, t) : null;
 
   // Go Live is for genuine drift (a scrub-back or latency creep), not the path's
   // natural floor: every mode rides ~syncTarget behind the download frontier plus
@@ -284,7 +331,7 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
       // Opt this panel out of the player's wheel/middle-click volume handling —
       // it's a draggable HUD, not part of the video surface.
       data-no-wheel-volume
-      className={`player-fs-popover absolute z-50 w-56 pointer-events-auto ${pos ? '' : 'bottom-16 left-4'}`}
+      className={`player-fs-popover absolute z-50 w-56 pointer-events-auto ${pos ? '' : 'bottom-24 right-4'}`}
       style={pos ? { left: pos.x, top: pos.y } : undefined}
     >
       <div className="stats-hud px-3.5 py-3 text-xs text-textPrimary">
@@ -297,15 +344,15 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
             className="flex items-center gap-1.5 flex-1 cursor-grab active:cursor-grabbing select-none touch-none"
           >
             <Activity size={13} className="text-accent" />
-            <span className="text-textPrimary font-semibold tracking-wide">Stream Stats</span>
+            <span className="text-textPrimary font-semibold tracking-wide">{t('player-stats-overlay-title')}</span>
           </div>
-          <button onClick={onToggle} aria-label="Close stats" className="text-textSecondary hover:text-textPrimary transition-colors">
+          <button onClick={onToggle} aria-label={t('player-stats-overlay-close')} className="text-textSecondary hover:text-textPrimary transition-colors">
             <X size={13} />
           </button>
         </div>
 
         <div className="flex items-end justify-between mb-3">
-          <span className="text-[10px] uppercase tracking-wider text-textSecondary">Behind live</span>
+          <span className="text-[10px] uppercase tracking-wider text-textSecondary">{t('player-stats-overlay-behind-live')}</span>
           <span className={`text-2xl font-semibold tabular-nums leading-none ${latencyClass(metrics.latency, metrics.syncTarget)}`}>
             {metrics.latency != null ? metrics.latency.toFixed(1) : '-'}
             {metrics.latency != null && <span className="text-sm font-medium text-textSecondary ml-0.5">s</span>}
@@ -314,7 +361,7 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
 
         <div className="space-y-1.5">
           <Row
-            label="Speed"
+            label={t('player-stats-overlay-speed')}
             value={metrics.playbackRate != null ? `${metrics.playbackRate.toFixed(2)}x` : '-'}
             valueClass={
               metrics.playbackRate != null && Math.abs(metrics.playbackRate - 1) > 0.005
@@ -324,20 +371,28 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
           />
           {metrics.sourceLowLatency != null && (
             <Row
-              label="Source low latency"
-              value={metrics.sourceLowLatency ? 'On (streamer)' : 'Off (streamer)'}
+              label={t('player-stats-overlay-source-low-latency')}
+              value={metrics.sourceLowLatency ? t('player-stats-overlay-streamer-on') : t('player-stats-overlay-streamer-off')}
               valueClass={metrics.sourceLowLatency ? 'text-emerald-400' : 'text-textSecondary'}
             />
           )}
           <Row
-            label="Resolution"
-            value={metrics.resolution ? `${metrics.resolution}${metrics.fps ? metrics.fps : ''}` : '-'}
+            label={t('player-stats-overlay-resolution')}
+            value={
+              metrics.resolution
+                ? metrics.fps
+                  ? metrics.resolution.endsWith('p')
+                    ? `${metrics.resolution}${metrics.fps}`
+                    : `${metrics.resolution} @ ${metrics.fps}fps`
+                  : metrics.resolution
+                : '-'
+            }
           />
-          <Row label="Dropped" value={`${metrics.dropped}${metrics.droppedPct != null ? ` (${metrics.droppedPct.toFixed(2)}%)` : ''}`} />
-          <Row label="Video bitrate" value={metrics.bitrateMbps != null ? `${metrics.bitrateMbps.toFixed(1)} Mbps` : '-'} />
-          <Row label="Bandwidth" value={metrics.bandwidthMbps != null ? `${metrics.bandwidthMbps.toFixed(1)} Mbps` : '-'} />
-          <Row label="Buffer" value={metrics.bufferSec != null ? `${metrics.bufferSec.toFixed(1)}s` : '-'} />
-          {sourceLabel && <Row label="Source" value={sourceLabel} />}
+          <Row label={t('player-stats-overlay-dropped')} value={`${metrics.dropped}${metrics.droppedPct != null ? ` (${metrics.droppedPct.toFixed(2)}%)` : ''}`} />
+          <Row label={t('player-stats-overlay-video-bitrate')} value={metrics.bitrateMbps != null ? `${metrics.bitrateMbps.toFixed(1)} Mbps` : '-'} />
+          <Row label={t('player-stats-overlay-bandwidth')} value={metrics.bandwidthMbps != null ? `${metrics.bandwidthMbps.toFixed(1)} Mbps` : '-'} />
+          <Row label={t('player-stats-overlay-buffer')} value={metrics.bufferSec != null ? `${metrics.bufferSec.toFixed(1)}s` : '-'} />
+          {sourceLabel && <Row label={t('player-stats-overlay-source')} value={sourceLabel} />}
         </div>
 
         {showGoLive && (
@@ -346,7 +401,7 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
             className="mt-3 w-full flex items-center justify-center gap-1.5 py-1.5 rounded-md glass-button text-white font-medium hover:bg-white/10 transition-colors"
           >
             <Radio size={13} className="text-red-400" />
-            Go Live
+            {t('player-stats-overlay-go-live')}
           </button>
         )}
       </div>

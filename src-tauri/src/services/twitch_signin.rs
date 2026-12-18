@@ -31,14 +31,47 @@ pub enum SignInReason {
     /// StreamNook now asks Twitch for a permission the stored sign-in never
     /// granted, so that sign-in was cleared.
     NewPermissions,
+    /// Twitch rejected the stored token and refreshing it failed, so the user
+    /// needs to sign in again to reconnect chat and account actions (SN-742).
+    SessionExpired,
 }
 
 impl SignInReason {
+    pub const ALL: &'static [SignInReason] = &[
+        SignInReason::NewPermissions,
+        SignInReason::SessionExpired,
+    ];
+
+    pub fn sentence_key(self) -> &'static str {
+        match self {
+            SignInReason::NewPermissions => "rs-twitch-signin-new-permissions-sentence",
+            SignInReason::SessionExpired => "rs-twitch-signin-session-expired-sentence",
+        }
+    }
+
+    pub fn short_key(self) -> &'static str {
+        match self {
+            SignInReason::NewPermissions => "rs-twitch-signin-new-permissions-short",
+            SignInReason::SessionExpired => "rs-twitch-signin-session-expired-short",
+        }
+    }
+
+    /// The reason spoken to the viewer as a full sentence, translated into the active locale.
+    pub fn sentence_text(self) -> String {
+        crate::services::i18n::t(self.sentence_key())
+    }
+
+    /// The reason as a short line, translated into the active locale.
+    pub fn short_text(self) -> String {
+        crate::services::i18n::t(self.short_key())
+    }
+
     /// The reason spoken to the viewer as a full sentence, for a signed-out
     /// screen.
     pub fn sentence(self) -> &'static str {
         match self {
             SignInReason::NewPermissions => "Twitch needs you to sign in again for new features.",
+            SignInReason::SessionExpired => "Your Twitch session expired. Sign in again to reconnect chat.",
         }
     }
 
@@ -46,6 +79,7 @@ impl SignInReason {
     pub fn short(self) -> &'static str {
         match self {
             SignInReason::NewPermissions => "Sign in again for new features",
+            SignInReason::SessionExpired => "Session expired, sign in again",
         }
     }
 }
@@ -137,5 +171,33 @@ mod tests {
         let reason = SignInReason::NewPermissions;
         assert_eq!(reason.sentence(), "Twitch needs you to sign in again for new features.");
         assert_eq!(reason.short(), "Sign in again for new features");
+        assert_eq!(reason.sentence_text(), reason.sentence());
+        assert_eq!(reason.short_text(), reason.short());
+        let expired = SignInReason::SessionExpired;
+        assert_eq!(expired.sentence(), "Your Twitch session expired. Sign in again to reconnect chat.");
+        assert_eq!(expired.short(), "Session expired, sign in again");
+        assert_eq!(expired.sentence_text(), expired.sentence());
+        assert_eq!(expired.short_text(), expired.short());
+    }
+
+    #[test]
+    fn every_reason_key_resolves_in_every_locale() {
+        for &locale in sn_i18n::LocaleId::ALL {
+            let tr = sn_i18n::Translator::new(locale);
+            for &reason in SignInReason::ALL {
+                assert!(
+                    tr.try_t(reason.sentence_key()).is_some(),
+                    "{:?} missing {}",
+                    locale,
+                    reason.sentence_key()
+                );
+                assert!(
+                    tr.try_t(reason.short_key()).is_some(),
+                    "{:?} missing {}",
+                    locale,
+                    reason.short_key()
+                );
+            }
+        }
     }
 }

@@ -18,8 +18,8 @@ import type {
   AutomationTrigger,
 } from '../types';
 import { makeKey, parseKey } from './providerKey';
-import { tOr } from '../i18n';
-import { formatWhen } from './formatWhen';
+import { t as translate, type TranslateFn } from '../i18n';
+import type { AppFormatter } from '../i18n/format';
 
 /** Each Activity entry, sent to the windows watching the log (`emit_to`). */
 export const AUTOMATION_ACTIVITY_EVENT = 'automations://activity';
@@ -34,7 +34,7 @@ export const ACTIVITY_PAGE = 100;
 /** Entries one view keeps (Rust keeps 500). */
 const ACTIVITY_KEPT = 500;
 /** What away says when no message was ever written. */
-export const DEFAULT_AWAY_MESSAGE = 'Back soon';
+export const DEFAULT_AWAY_MESSAGE_KEY = 'automations-away-default';
 
 /** A signed-in account the pickers offer. */
 export interface AutomationAccount {
@@ -277,9 +277,12 @@ export interface OwnReward {
 }
 
 /** A reward as the picker lists it: "Hydrate (100 points)", ", off" while it is switched off. */
-export function rewardLabel(r: OwnReward): string {
-  const title = r.title.trim() || 'Untitled reward';
-  return `${title} (${r.cost.toLocaleString('en-US')} points${r.enabled ? '' : ', off'})`;
+export function rewardLabel(r: OwnReward, t: TranslateFn, fmt: AppFormatter): string {
+  const title = r.title.trim() || t('automations-untitled-reward');
+  const points = fmt.number(r.cost);
+  return r.enabled
+    ? t('automations-reward-label', { title, count: r.cost, points })
+    : t('automations-reward-label-off', { title, count: r.cost, points });
 }
 
 export const automationsApi = {
@@ -315,8 +318,8 @@ export const automationsApi = {
 };
 
 /** What Check it says; the iPhone says the same two lines. */
-export const LINK_READY = 'The link is ready.';
-export const LINK_NOT_READY = "The link isn't ready yet.";
+export const LINK_READY_KEY = 'automations-link-ready';
+export const LINK_NOT_READY_KEY = 'automations-link-not-ready';
 
 let variables: Promise<AutomationVariable[]> | null = null;
 
@@ -333,10 +336,10 @@ export function loadAutomationVariables(): Promise<AutomationVariable[]> {
 export function errorText(e: unknown): string {
   if (typeof e === 'string' && e.trim()) return e;
   if (e instanceof Error && e.message) return e.message;
-  return "That didn't go through. Try again.";
+  return translate('automations-error-generic');
 }
 
-export const awayMessageOr = (typed: string): string => typed.trim() || DEFAULT_AWAY_MESSAGE;
+export const awayMessageOr = (typed: string): string => typed.trim() || translate(DEFAULT_AWAY_MESSAGE_KEY);
 
 /** Resume: back to Test or On, whichever was on before the pause. */
 export async function resumeAutomations(): Promise<AutomationRunState> {
@@ -478,20 +481,20 @@ export function actionOf(kind: AutomationAction['kind']): AutomationAction {
 
 /** The allowed Command forms, in the picker's order. Tested against
  *  `src-tauri/tests/fixtures/automation_command_forms.json`. */
-export const COMMAND_FORMS: readonly { word: string; label: string; arg: 'none' | 'seconds' | 'duration' | 'text' | 'required_text'; own_timed_only: boolean }[] = [
-  { word: 'slow', label: 'Slow mode on', arg: 'seconds', own_timed_only: false },
-  { word: 'slowoff', label: 'Slow mode off', arg: 'none', own_timed_only: false },
-  { word: 'followers', label: 'Followers-only on', arg: 'duration', own_timed_only: false },
-  { word: 'followersoff', label: 'Followers-only off', arg: 'none', own_timed_only: false },
-  { word: 'subscribers', label: 'Subscribers-only on', arg: 'none', own_timed_only: false },
-  { word: 'subscribersoff', label: 'Subscribers-only off', arg: 'none', own_timed_only: false },
-  { word: 'uniquechat', label: 'Unique chat on', arg: 'none', own_timed_only: false },
-  { word: 'uniquechatoff', label: 'Unique chat off', arg: 'none', own_timed_only: false },
-  { word: 'emoteonly', label: 'Emote-only on', arg: 'none', own_timed_only: false },
-  { word: 'emoteonlyoff', label: 'Emote-only off', arg: 'none', own_timed_only: false },
-  { word: 'marker', label: 'Add a stream marker', arg: 'text', own_timed_only: false },
-  { word: 'settitle', label: 'Set the stream title', arg: 'required_text', own_timed_only: true },
-  { word: 'setgame', label: 'Set the category', arg: 'required_text', own_timed_only: true },
+export const COMMAND_FORMS: readonly { word: string; labelKey: string; arg: 'none' | 'seconds' | 'duration' | 'text' | 'required_text'; own_timed_only: boolean }[] = [
+  { word: 'slow', labelKey: 'automations-cmd-slow', arg: 'seconds', own_timed_only: false },
+  { word: 'slowoff', labelKey: 'automations-cmd-slowoff', arg: 'none', own_timed_only: false },
+  { word: 'followers', labelKey: 'automations-cmd-followers', arg: 'duration', own_timed_only: false },
+  { word: 'followersoff', labelKey: 'automations-cmd-followersoff', arg: 'none', own_timed_only: false },
+  { word: 'subscribers', labelKey: 'automations-cmd-subscribers', arg: 'none', own_timed_only: false },
+  { word: 'subscribersoff', labelKey: 'automations-cmd-subscribersoff', arg: 'none', own_timed_only: false },
+  { word: 'uniquechat', labelKey: 'automations-cmd-uniquechat', arg: 'none', own_timed_only: false },
+  { word: 'uniquechatoff', labelKey: 'automations-cmd-uniquechatoff', arg: 'none', own_timed_only: false },
+  { word: 'emoteonly', labelKey: 'automations-cmd-emoteonly', arg: 'none', own_timed_only: false },
+  { word: 'emoteonlyoff', labelKey: 'automations-cmd-emoteonlyoff', arg: 'none', own_timed_only: false },
+  { word: 'marker', labelKey: 'automations-cmd-marker', arg: 'text', own_timed_only: false },
+  { word: 'settitle', labelKey: 'automations-cmd-settitle', arg: 'required_text', own_timed_only: true },
+  { word: 'setgame', labelKey: 'automations-cmd-setgame', arg: 'required_text', own_timed_only: true },
 ];
 
 /** The word and argument of a stored command line: `/slow 60` is ['slow', '60']. */
@@ -538,11 +541,17 @@ export async function resolveSetGames(
         out.push({ ...a, line: joinCommand('setgame', name) });
       } else {
         out.push(a);
-        problems.push({ path: `actions[${i}].line`, message: `No category named ${arg.trim()}` });
+        problems.push({
+          path: `actions[${i}].line`,
+          message: translate('automations-no-category-named', { name: arg.trim() }),
+        });
       }
     } catch (e) {
       out.push(a);
-      problems.push({ path: `actions[${i}].line`, message: `Couldn't look up categories: ${errorText(e)}` });
+      problems.push({
+        path: `actions[${i}].line`,
+        message: translate('automations-category-lookup-failed', { error: errorText(e) }),
+      });
     }
   }
   return { actions: out, problems };
@@ -818,7 +827,7 @@ export function duplicateRule(rule: AutomationRule): AutomationRule {
   return {
     ...copy,
     id: '',
-    name: `${rule.name} copy`.slice(0, 60).trim(),
+    name: translate('automations-rule-copy-name', { name: rule.name }).slice(0, 60).trim(),
     enabled: true,
     live: false,
     origin: null,
@@ -873,11 +882,11 @@ export function moveBeforeId(ids: readonly string[], index: number, dir: -1 | 1)
 }
 
 /** A sample that makes the draft act, for the editor's live preview. */
-export function previewSample(draft: AutomationRule): AutomationTestSample {
+export function previewSample(draft: AutomationRule, t: TranslateFn): AutomationTestSample {
   const scope = draft.only_if.channels;
   const channel = scope.kind === 'these' && scope.list[0] ? scope.list[0].name : draft.owner.login;
   const base: AutomationTestSample = {
-    text: 'Hello there',
+    text: t('automations-preview-hello'),
     channel,
     sender: draft.only_if.only_users[0] ?? 'viewer',
     roles: draft.only_if.roles.slice(0, 1),
@@ -891,9 +900,9 @@ export function previewSample(draft: AutomationRule): AutomationTestSample {
     case 'message':
       return { ...base, text: when.text.pattern.trim() || base.text };
     case 'mention':
-      return { ...base, text: `@${draft.owner.login} are you around?` };
+      return { ...base, text: t('automations-preview-mention', { user: draft.owner.login }) };
     case 'first_message':
-      return { ...base, first_message: true, text: 'Hi everyone!' };
+      return { ...base, first_message: true, text: t('automations-preview-first-message') };
     case 'channel_event':
       return {
         ...base,
@@ -918,7 +927,7 @@ export function previewSample(draft: AutomationRule): AutomationTestSample {
     case 'delay':
       return { ...base, text: '' };
     case 'whisper':
-      return { ...base, text: when.text?.pattern.trim() || 'Hello' };
+      return { ...base, text: when.text?.pattern.trim() || t('automations-preview-whisper') };
   }
 }
 
@@ -934,72 +943,66 @@ export function eventSample(kind: AutomationEventKind, amount: number): Automati
   };
 }
 
-export function amountLabel(kind: AutomationEventKind): string | null {
+export function amountLabel(kind: AutomationEventKind, t: TranslateFn): string | null {
   switch (kind) {
     case 'resub':
-      return 'Months';
+      return t('automations-amount-months');
     case 'gift':
     case 'gift_bomb':
-      return 'Gifts';
+      return t('automations-amount-gifts');
     case 'raid':
-      return 'Viewers';
+      return t('automations-amount-viewers');
     case 'cheer':
-      return 'Bits';
+      return t('automations-amount-bits');
     default:
       return null;
   }
 }
 
 /** "just now", "3 min ago", "2 h ago", "yesterday", "4 days ago". */
-export function agoText(ms: number, now: number): string {
+export function agoText(ms: number, now: number, t: TranslateFn): string {
   const s = Math.max(0, Math.round((now - ms) / 1000));
-  if (s < 60) return tOr('automations-time-just-now', 'just now');
+  if (s < 60) return t('automations-time-just-now');
   const m = Math.round(s / 60);
-  if (m < 60) return tOr('automations-time-min-ago', `${m} min ago`, { count: m });
+  if (m < 60) return t('automations-time-min-ago', { count: m });
   const h = Math.round(m / 60);
-  if (h < 24) return tOr('automations-time-h-ago', `${h} h ago`, { count: h });
+  if (h < 24) return t('automations-time-h-ago', { count: h });
   const d = Math.round(h / 24);
-  return d === 1
-    ? tOr('automations-time-yesterday', 'yesterday')
-    : tOr('automations-time-days-ago', `${d} days ago`, { count: d });
+  return d === 1 ? t('automations-time-yesterday') : t('automations-time-days-ago', { count: d });
 }
 
 /** How long since: "less than a minute", "12 minutes", "2 hours". */
-export function spanText(fromMs: number, now: number): string {
+export function spanText(fromMs: number, now: number, t: TranslateFn): string {
   const m = Math.max(0, Math.floor((now - fromMs) / 60_000));
-  if (m < 1) return tOr('automations-span-under-min', 'less than a minute');
+  if (m < 1) return t('automations-span-under-min');
   if (m < 60) {
-    return m === 1
-      ? tOr('automations-span-one-min', '1 minute')
-      : tOr('automations-span-mins', `${m} minutes`, { count: m });
+    return m === 1 ? t('automations-span-one-min') : t('automations-span-mins', { count: m });
   }
   const h = Math.floor(m / 60);
-  return h === 1
-    ? tOr('automations-span-one-hour', '1 hour')
-    : tOr('automations-span-hours', `${h} hours`, { count: h });
+  return h === 1 ? t('automations-span-one-hour') : t('automations-span-hours', { count: h });
 }
 
 /** A gap in seconds, short: "30 s", "1.5 min", "10 min". */
-export function secondsText(s: number): string {
-  if (s < 60) return `${s} s`;
+export function secondsText(s: number, t: TranslateFn): string {
+  if (s < 60) return t('automations-duration-seconds', { count: s });
   const m = s / 60;
-  return `${Number.isInteger(m) ? m : m.toFixed(1)} min`;
+  return t('automations-duration-minutes', { count: Number.isInteger(m) ? m : m.toFixed(1) });
 }
 
 /** A rule's record: "Hasn't acted yet", "Acted once, last 2 min ago". */
-export function actedText(count: number, lastMs: number | null, now: number): string {
-  if (count <= 0 || lastMs === null) return tOr('automations-not-acted-yet', "Hasn't acted yet");
-  const ago = agoText(lastMs, now);
+export function actedText(count: number, lastMs: number | null, now: number, t: TranslateFn): string {
+  if (count <= 0 || lastMs === null) return t('automations-not-acted-yet');
+  const ago = agoText(lastMs, now, t);
   return count === 1
-    ? tOr('automations-acted-once', `Acted once, last ${ago}`, { ago })
-    : tOr('automations-acted-many', `Acted ${count} times, last ${ago}`, { count, ago });
+    ? t('automations-acted-once', { ago })
+    : t('automations-acted-many', { count, ago });
 }
 
-export const clockText = (ms: number): string =>
-  formatWhen(new Date(ms), [], { hour: 'numeric', minute: '2-digit' });
+export const clockText = (ms: number, fmt: AppFormatter): string =>
+  fmt.time(ms, { hour: 'numeric', minute: '2-digit' });
 
-export const dayText = (ms: number): string =>
-  formatWhen(new Date(ms), [], { month: 'short', day: 'numeric' });
+export const dayText = (ms: number, fmt: AppFormatter): string =>
+  fmt.date(ms, { month: 'short', day: 'numeric' });
 
 const TIMEOUT_STEPS = [1, 10, 60, 300, 600, 1800, 3600, 21600, 86400, 259200, 604800, 1209600];
 
@@ -1009,9 +1012,9 @@ export function nextTimeout(seconds: number, dir: -1 | 1): number {
 }
 
 /** A Timeout length in words: "1 day", "2 hours", "10 min", "30 s". */
-export function timeoutWords(seconds: number): string {
-  if (seconds % 86400 === 0) return `${seconds / 86400} day${seconds === 86400 ? '' : 's'}`;
-  if (seconds % 3600 === 0) return `${seconds / 3600} hour${seconds === 3600 ? '' : 's'}`;
-  if (seconds % 60 === 0) return `${seconds / 60} min`;
-  return `${seconds} s`;
+export function timeoutWords(seconds: number, t: TranslateFn): string {
+  if (seconds % 86400 === 0) return t('automations-timeout-days', { count: seconds / 86400 });
+  if (seconds % 3600 === 0) return t('automations-timeout-hours', { count: seconds / 3600 });
+  if (seconds % 60 === 0) return t('automations-duration-minutes', { count: seconds / 60 });
+  return t('automations-duration-seconds', { count: seconds });
 }

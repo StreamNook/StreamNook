@@ -4,6 +4,7 @@ import { Gamepad2 } from 'lucide-react';
 import { Logger } from '../../utils/logger';
 import { categoryLookupNames, readCategoryList } from '../../utils/eligibleCategories';
 import { Tooltip } from '../ui/Tooltip';
+import { useT } from '../../i18n';
 
 interface HelixCategory {
   id: string;
@@ -64,6 +65,7 @@ export const BadgeEligibleCategories = ({
   text: string;
   onOpen: (name: string) => void;
 }) => {
+  const t = useT();
   const [categories, setCategories] = useState<Resolved[]>(() => cache.get(text) ?? []);
 
   useEffect(() => {
@@ -83,7 +85,7 @@ export const BadgeEligibleCategories = ({
   return (
     <div>
       <h4 className="text-[12px] font-semibold text-textSecondary uppercase tracking-wide mb-2">
-        Eligible categories
+        {t('badge-eligible-categories-title')}
       </h4>
       <div className="flex flex-wrap gap-1.5">
         {categories.map((c) => {

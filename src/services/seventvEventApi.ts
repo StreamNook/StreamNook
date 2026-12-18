@@ -17,6 +17,7 @@ import type { ProviderId } from '../types/providers';
 import { forceRefreshCosmetics } from '../services/cosmeticsCache';
 import { useAppStore } from '../stores/AppStore';
 import { Logger } from '../utils/logger';
+import { t as translate } from '../i18n';
 
 export interface EmoteSetUpdatePayload {
   channel: string; // lowercase channel key (login / slug / identifier)
@@ -77,14 +78,18 @@ export async function handleSeventvEmoteSetUpdate(payload: EmoteSetUpdatePayload
   const actor = actor_name || 'Someone';
   const source = systemSourceFor(chatKey);
   if (payload.switched_to !== undefined) {
-    const setName = payload.switched_to ? ` to ${payload.switched_to}` : '';
-    injectSystemMessage(chatKey, `${actor} switched the 7TV emote set${setName}`, undefined, source);
+    const text = payload.switched_to
+      ? translate('seventv-event-switched-set-to', { actor, set: payload.switched_to })
+      : translate('seventv-event-switched-set', { actor });
+    injectSystemMessage(chatKey, text, undefined, source);
   }
   for (const change of seventvEmoteChanges(payload, before)) {
     const text =
       change.action === 'renamed'
-        ? `${actor} renamed the emote ${change.oldName} to ${change.name}`
-        : `${actor} ${change.action} the emote ${change.name}`;
+        ? translate('seventv-event-renamed-emote', { actor, old: change.oldName ?? '', name: change.name })
+        : change.action === 'added'
+          ? translate('seventv-event-added-emote', { actor, name: change.name })
+          : translate('seventv-event-removed-emote', { actor, name: change.name });
     injectSystemMessage(chatKey, text, undefined, source, change);
   }
 }

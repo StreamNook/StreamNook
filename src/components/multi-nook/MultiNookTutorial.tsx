@@ -11,14 +11,17 @@ import { LayoutGrid, Plus, Volume2, Move, Minimize2, Maximize2, Bookmark, GripHo
 import { useTutorialStore } from '../../stores/tutorialStore';
 import { Tooltip } from '../ui/Tooltip';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useT } from '../../i18n';
+import { Rich, type RichTags } from '../../i18n/Rich';
 
 const DOCK_DROP_ID = 'dock-drop-zone';
 
 interface TutorialCardData {
   id: string;
   icon: React.ReactNode;
-  title: string;
-  desc: React.ReactNode;
+  titleKey: string;
+  descKey: string;
+  richTags?: RichTags;
   colorClass: string;
 }
 
@@ -26,77 +29,72 @@ const TUTORIAL_DATA: Record<string, TutorialCardData> = {
   'tutorial::add': {
     id: 'tutorial::add',
     icon: <Plus className="w-5 h-5 text-accent" />,
-    title: 'Add Streams',
-    desc: (
-      <span>
-        Use the <strong className="text-textPrimary">+</strong> button at the top right, right-click any stream, or click the <strong className="text-textPrimary">arrow</strong> at the top right of a stream card to add it to your grid.
-      </span>
-    ),
+    titleKey: 'multi-nook-tutorial-add-title',
+    descKey: 'multi-nook-tutorial-add-desc',
+    richTags: { b: (c) => <strong className="text-textPrimary">{c}</strong> },
     colorClass: 'text-accent',
   },
   'tutorial::focus': {
     id: 'tutorial::focus',
     icon: <Volume2 className="w-5 h-5 text-blue-400" />,
-    title: 'Smart Audio Focus',
-    desc: (
-      <span>
-        Click a stream to <strong>focus</strong> it: you hear only that one, and it gets a soft glow. Click it again to hear every stream at once.
-      </span>
-    ),
+    titleKey: 'multi-nook-tutorial-focus-title',
+    descKey: 'multi-nook-tutorial-focus-desc',
+    richTags: { b: (c) => <strong>{c}</strong> },
     colorClass: 'text-blue-400',
   },
   'tutorial::drag': {
     id: 'tutorial::drag',
     icon: <Move className="w-5 h-5 text-purple-400" />,
-    title: 'Drag to Rearrange',
-    desc: 'Grab the handle at the top of a stream and drag it to a new spot. The rest of the grid moves out of the way.',
+    titleKey: 'multi-nook-tutorial-drag-title',
+    descKey: 'multi-nook-tutorial-drag-desc',
     colorClass: 'text-purple-400',
   },
   'tutorial::dock': {
     id: 'tutorial::dock',
     icon: <Minimize2 className="w-5 h-5 text-emerald-400" />,
-    title: 'Docking',
-    desc: 'Try it here: drag this card up to the toolbar. A docked stream keeps playing as a tab up there. Click its tab to bring it up, or drag it back onto the grid.',
+    titleKey: 'multi-nook-tutorial-dock-title',
+    descKey: 'multi-nook-tutorial-dock-desc',
     colorClass: 'text-emerald-400',
   },
   'tutorial::chat': {
     id: 'tutorial::chat',
     icon: <MessageSquare className="w-5 h-5 text-pink-400" />,
-    title: 'Chat Control',
-    desc: 'Chat follows the stream you focus. Pick another stream above the chat, pin it to keep it there, or hide chat for a bigger grid.',
+    titleKey: 'multi-nook-tutorial-chat-title',
+    descKey: 'multi-nook-tutorial-chat-desc',
     colorClass: 'text-pink-400',
   },
   'tutorial::layout': {
     id: 'tutorial::layout',
     icon: <LayoutGrid className="w-5 h-5 text-sky-400" />,
-    title: 'Layouts',
-    desc: 'The layout button in the toolbar switches between an even grid and one main stream with the rest in a row or a column.',
+    titleKey: 'multi-nook-tutorial-layout-title',
+    descKey: 'multi-nook-tutorial-layout-desc',
     colorClass: 'text-sky-400',
   },
   'tutorial::spotlight': {
     id: 'tutorial::spotlight',
     icon: <Maximize2 className="w-5 h-5 text-amber-400" />,
-    title: 'Spotlight',
-    desc: 'Double-click a stream to fill the whole grid with it. Double-click again, or press Esc, to bring the others back.',
+    titleKey: 'multi-nook-tutorial-spotlight-title',
+    descKey: 'multi-nook-tutorial-spotlight-desc',
     colorClass: 'text-amber-400',
   },
   'tutorial::presets': {
     id: 'tutorial::presets',
     icon: <Bookmark className="w-5 h-5 text-teal-400" />,
-    title: 'Presets',
-    desc: 'Save the streams you watch together as a preset from the bookmark button, then open them all again with one click.',
+    titleKey: 'multi-nook-tutorial-presets-title',
+    descKey: 'multi-nook-tutorial-presets-desc',
     colorClass: 'text-teal-400',
   },
   'tutorial::sync': {
     id: 'tutorial::sync',
     icon: <RefreshCcw className="w-5 h-5 text-orange-400" />,
-    title: 'Stream Resync',
-    desc: 'Click the circular arrows in the toolbar to line every stream up at the same delay behind live. They stay together until you close MultiNook.',
+    titleKey: 'multi-nook-tutorial-sync-title',
+    descKey: 'multi-nook-tutorial-sync-desc',
     colorClass: 'text-orange-400',
   },
 };
 
 const TutorialUndockDropZone: React.FC<{ dropId: string }> = ({ dropId }) => {
+  const t = useT();
   const { setNodeRef, isOver } = useDroppable({ id: dropId });
 
   return (
@@ -117,7 +115,7 @@ const TutorialUndockDropZone: React.FC<{ dropId: string }> = ({ dropId }) => {
           className={`transition-colors duration-300 ${isOver ? 'text-emerald-400' : 'text-textMuted'}`}
         />
         <span className={`text-sm font-bold uppercase tracking-widest transition-colors duration-300 ${isOver ? 'text-emerald-400' : 'text-textMuted'}`}>
-          {isOver ? 'Release to restore' : 'Drop here to restore to grid'}
+          {isOver ? t('multi-nook-tutorial-release-restore') : t('multi-nook-tutorial-drop-restore')}
         </span>
       </div>
     </div>
@@ -137,52 +135,55 @@ const HelpCardVisual = React.forwardRef<
     dragAttributes?: any;
     dragListeners?: any;
   }
->(({ data, isFocused, isDockCard, isDraggingGhost, isOverlay, style, onClick, dragAttributes, dragListeners }, ref) => (
-  <div
-    ref={ref}
-    style={style}
-    onClick={onClick}
-    className={`
-      flex flex-col gap-2 p-5 rounded-xl bg-glass/10 border border-white/5 
-      transition-all duration-300 relative group select-none cursor-pointer
-      ${isDraggingGhost ? 'opacity-40 scale-95 border-dashed' : ''}
-      ${isOverlay ? 'opacity-100 scale-105 shadow-2xl rotate-2 ring-1 ring-white/20 z-50 bg-surface/90 backdrop-blur-xl' : 'hover:bg-glass/20'}
-      ${isFocused && !isDraggingGhost && !isOverlay ? 'shadow-[0_0_20px_color-mix(in_srgb,var(--color-info)_30%,transparent)]' : ''}
-    `}
-  >
-    {!isDraggingGhost && (
-      <div className="absolute inset-0 bg-accent/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none rounded-xl" />
-    )}
-    
-    {/* Always render the uniform grab handle, matching MultiNookCell */}
-    <div className="absolute left-1/2 -translate-x-1/2 top-1.5 z-20">
-      <Tooltip content="Drag to rearrange" delay={500} side="top">
-        <div 
-          onClick={(e) => e.stopPropagation()}
-          className={`cursor-grab active:cursor-grabbing px-3 py-1 rounded-md transition-colors [&_*]:cursor-grab flex items-center justify-center ${
-            isDockCard ? 'hover:bg-emerald-400/10 text-emerald-400/50' : 'hover:bg-white/10 text-white/50'
-          }`}
-          {...dragAttributes}
-          {...dragListeners}
-        >
-          <GripHorizontal className={`w-5 h-5 drop-shadow-md transition-colors ${
-            isDockCard ? 'group-hover:text-emerald-400/80' : 'group-hover:text-white/80'
-          }`} />
-        </div>
-      </Tooltip>
-    </div>
-
-    <div className="flex items-center gap-3 mb-1 relative z-10 pt-4">
-      <div className="p-2 rounded-lg bg-white/5">
-        {data.icon}
+>(({ data, isFocused, isDockCard, isDraggingGhost, isOverlay, style, onClick, dragAttributes, dragListeners }, ref) => {
+  const t = useT();
+  return (
+    <div
+      ref={ref}
+      style={style}
+      onClick={onClick}
+      className={`
+        flex flex-col gap-2 p-5 rounded-xl bg-glass/10 border border-white/5 
+        transition-all duration-300 relative group select-none cursor-pointer
+        ${isDraggingGhost ? 'opacity-40 scale-95 border-dashed' : ''}
+        ${isOverlay ? 'opacity-100 scale-105 shadow-2xl rotate-2 ring-1 ring-white/20 z-50 bg-surface/90 backdrop-blur-xl' : 'hover:bg-glass/20'}
+        ${isFocused && !isDraggingGhost && !isOverlay ? 'shadow-[0_0_20px_color-mix(in_srgb,var(--color-info)_30%,transparent)]' : ''}
+      `}
+    >
+      {!isDraggingGhost && (
+        <div className="absolute inset-0 bg-accent/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none rounded-xl" />
+      )}
+      
+      {/* Always render the uniform grab handle, matching MultiNookCell */}
+      <div className="absolute left-1/2 -translate-x-1/2 top-1.5 z-20">
+        <Tooltip content={t('multi-nook-tutorial-drag-rearrange')} delay={500} side="top">
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className={`cursor-grab active:cursor-grabbing px-3 py-1 rounded-md transition-colors [&_*]:cursor-grab flex items-center justify-center ${
+              isDockCard ? 'hover:bg-emerald-400/10 text-emerald-400/50' : 'hover:bg-white/10 text-white/50'
+            }`}
+            {...dragAttributes}
+            {...dragListeners}
+          >
+            <GripHorizontal className={`w-5 h-5 drop-shadow-md transition-colors ${
+              isDockCard ? 'group-hover:text-emerald-400/80' : 'group-hover:text-white/80'
+            }`} />
+          </div>
+        </Tooltip>
       </div>
-      <h3 className="font-semibold text-textPrimary">{data.title}</h3>
+
+      <div className="flex items-center gap-3 mb-1 relative z-10 pt-4">
+        <div className="p-2 rounded-lg bg-white/5">
+          {data.icon}
+        </div>
+        <h3 className="font-semibold text-textPrimary">{t(data.titleKey)}</h3>
+      </div>
+      <p className="text-sm text-textMuted leading-relaxed relative z-10 pointer-events-none">
+        {data.richTags ? <Rich id={data.descKey} tags={data.richTags} /> : t(data.descKey)}
+      </p>
     </div>
-    <p className="text-sm text-textMuted leading-relaxed relative z-10 pointer-events-none">
-      {data.desc}
-    </p>
-  </div>
-));
+  );
+});
 HelpCardVisual.displayName = 'HelpCardVisual';
 
 const InteractiveHelpCard: React.FC<{ data: TutorialCardData }> = ({ data }) => {
@@ -227,6 +228,7 @@ const InteractiveHelpCard: React.FC<{ data: TutorialCardData }> = ({ data }) => 
 };
 
 export const MultiNookTutorial: React.FC = () => {
+  const t = useT();
   const { order, setOrder, isDocked, setIsDocked, focusedId } = useTutorialStore();
   const [activeDragId, setActiveDragId] = React.useState<string | null>(null);
   const [isGridVisible, setIsGridVisible] = React.useState(false);
@@ -303,13 +305,19 @@ export const MultiNookTutorial: React.FC = () => {
           <LayoutGrid className={`w-8 h-8 transition-all duration-300 ${!isGridVisible ? 'text-accent group-hover:drop-shadow-[0_0_10px_rgba(var(--color-accent-rgb),0.6)]' : 'text-accent drop-shadow-[0_0_8px_rgba(var(--color-accent-rgb),0.5)]'}`} />
         </button>
         
-        <h2 className="text-2xl font-bold text-textPrimary mb-2 tracking-tight">Welcome to MultiNook</h2>
+        <h2 className="text-2xl font-bold text-textPrimary mb-2 tracking-tight">{t('multi-nook-tutorial-welcome')}</h2>
         <p className="text-textMuted text-center max-w-md mb-8 transition-opacity duration-300 leading-relaxed">
-          Watch several streams side by side. Hit the + button at the top right to add one, or {
-            !isGridVisible 
-              ? <span>click the <strong className="italic text-textPrimary">icon</strong> above to learn the ropes.</span> 
-              : <span>click the active <strong className="italic text-textPrimary">icon</strong> to pack up the sandbox.</span>
-          }
+          {!isGridVisible ? (
+            <Rich
+              id="multi-nook-tutorial-intro-open"
+              tags={{ icon: (c) => <strong className="italic text-textPrimary">{c}</strong> }}
+            />
+          ) : (
+            <Rich
+              id="multi-nook-tutorial-intro-close"
+              tags={{ icon: (c) => <strong className="italic text-textPrimary">{c}</strong> }}
+            />
+          )}
         </p>
 
         <AnimatePresence mode="wait">
@@ -323,7 +331,9 @@ export const MultiNookTutorial: React.FC = () => {
               className="w-full flex flex-col items-center"
             >
               <div className="flex items-center justify-start w-full max-w-[900px] mb-4">
-                <span className="text-xs font-bold text-textSecondary uppercase tracking-widest pl-2">Tutorial Sandbox</span>
+                <span className="text-xs font-bold text-textSecondary uppercase tracking-widest pl-2">
+                  {t('multi-nook-tutorial-sandbox')}
+                </span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 w-full">
                 <SortableContext items={visibleCardIds} strategy={rectSortingStrategy}>

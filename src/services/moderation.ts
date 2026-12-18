@@ -8,6 +8,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import { useAppStore } from '../stores/AppStore';
 import { Logger } from '../utils/logger';
+import { t } from '../i18n';
 
 export type ModAction =
   | { kind: 'timeout'; seconds: number }
@@ -146,7 +147,7 @@ export async function moderateWithToast(
     if (!opts.quietSuccess) {
       const undo = outcome.undoable
         ? {
-            label: 'Undo',
+            label: t('mod-undo'),
             onClick: () => {
               opts.onUndo?.();
               void moderateWithToast(liftRequest(request));

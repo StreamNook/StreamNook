@@ -11,6 +11,8 @@ import { CreatorChip } from '../../components/chat/CreatorChip';
 import type { EmoteCardTarget } from '../../stores/emoteCardStore';
 import { emoteLargeUrl, type EmoteCredit, type EmoteCreator } from '../../services/emoteCredit';
 import { openExternal } from '../../utils/openExternal';
+import { LegendaryName } from '../../components/chat/LegendaryName';
+import { useT } from '../../i18n';
 
 /** Art box: the emote large enough to read, wide emotes keep their shape. */
 const ART_PX = 112;
@@ -32,6 +34,7 @@ export interface EmoteSheetBodyProps {
 }
 
 export function EmoteSheetBody({ target, stack, credit, done, onClose, onSwitch, onOpenTwitch, onCopy }: EmoteSheetBodyProps) {
+  const t = useT();
   const [art, setArt] = useState(() => emoteLargeUrl(target.provider, target.id, target.url));
   const creators = credit?.creators ?? [];
   const pageUrl = credit?.pageUrl;
@@ -49,12 +52,14 @@ export function EmoteSheetBody({ target, stack, credit, done, onClose, onSwitch,
           }}
         />
       </span>
-      <h2 className="mt-3 text-[18px] font-semibold leading-tight text-textPrimary [overflow-wrap:anywhere]">{target.name}</h2>
+      <h2 className="mt-3 text-[18px] font-semibold leading-tight text-textPrimary [overflow-wrap:anywhere]">
+        <LegendaryName name={target.name} legendary={credit?.legendary} />
+      </h2>
       {/* Held at its height from the first frame, so nothing moves when Rust's line lands. */}
       <p className="mt-1 min-h-[18px] max-w-full truncate text-[13px] leading-[18px] text-textSecondary">{done ? (credit?.subtitle ?? '') : ''}</p>
       {stack.length > 1 && (
         // Every emote of the stack, the one shown marked: a tap moves only the mark.
-        <div className="mt-3 flex max-w-full gap-2 overflow-x-auto px-1 py-1" role="tablist" aria-label="Emotes stacked here">
+        <div className="mt-3 flex max-w-full gap-2 overflow-x-auto px-1 py-1" role="tablist" aria-label={t('m-emote-sheet-stacked')}>
           {stack.map((s) => {
             const on = s.provider === target.provider && s.id === target.id;
             return (
@@ -74,7 +79,7 @@ export function EmoteSheetBody({ target, stack, credit, done, onClose, onSwitch,
         </div>
       )}
       {!done ? (
-        <p className="mt-4 text-[13px] text-textMuted">Looking up who made it...</p>
+        <p className="mt-4 text-[13px] text-textMuted">{t('m-emote-sheet-looking')}</p>
       ) : (
         <motion.div
           className="mt-4 flex w-full flex-col gap-3 text-left"
@@ -108,7 +113,7 @@ export function EmoteSheetBody({ target, stack, credit, done, onClose, onSwitch,
               className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-glass px-3 text-[13px] font-medium text-textPrimary"
             >
               <Copy size={15} />
-              Copy name
+              {t('m-emote-sheet-copy-name')}
             </button>
           </div>
         </motion.div>

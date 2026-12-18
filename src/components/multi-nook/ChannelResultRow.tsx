@@ -5,6 +5,7 @@ import { SevenTvAvatar } from '../SevenTvAvatar';
 import { ProviderLogo } from '../ProviderLogo';
 import { Tooltip } from '../ui/Tooltip';
 import { lastLiveLabel } from '../../utils/lastLive';
+import { useT } from '../../i18n';
 
 /** One row in a channel smart-list. Renders live follows and search hits from
  *  every platform identically, with an optional trailing slot for a non-add
@@ -25,6 +26,7 @@ export const ChannelResultRow: React.FC<{
   onSelect: (item: ChannelItem) => void;
   onHover: (index: number) => void;
 }> = ({ item, index, highlighted, disabled = false, reason, trailing, onSelect, onHover }) => {
+  const t = useT();
   const blocked = !!reason;
   const row = (
     <button
@@ -91,9 +93,9 @@ export const ChannelResultRow: React.FC<{
           {item.isLive && item.gameName
             ? item.gameName
             : item.isLive
-              ? 'Live'
+              ? t('multi-nook-channel-result-row-live')
               : item.lastLiveAt !== undefined
-                ? lastLiveLabel(item.lastLiveAt)
+                ? lastLiveLabel(item.lastLiveAt, t)
                 : item.login}
         </span>
       </div>

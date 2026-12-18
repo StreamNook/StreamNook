@@ -53,7 +53,8 @@ vi.mock('./drops/ChannelPickerModal', () => ({
 import { invoke } from '@tauri-apps/api/core';
 import BadgeDetailOverlay from './BadgeDetailOverlay';
 import type { SelectedBadge } from './BadgeDetailSlot';
-import { BADGE_LOAD_FAILED_TEXT, BADGE_NOT_FOUND_TEXT } from '../utils/badgeLinkOpen';
+import { BADGE_LOAD_FAILED_KEY, BADGE_NOT_FOUND_KEY } from '../utils/badgeLinkOpen';
+import { t } from '../i18n';
 
 const badge = {
   id: '2',
@@ -179,15 +180,15 @@ describe('BadgeDetailOverlay with a link placeholder', () => {
 
   it('missing: the not-found words and no button in the body', async () => {
     await show(link('missing'));
-    expect(text()).toContain(BADGE_NOT_FOUND_TEXT);
+    expect(text()).toContain(t(BADGE_NOT_FOUND_KEY));
     expect(q('.custom-scrollbar button')).toBeNull();
     expect(q('.animate-pulse')).toBeNull();
   });
 
   it('failed: the could-not-load words and one Try again that asks the owner to read again', async () => {
     await show(link('failed'));
-    expect(text()).toContain(BADGE_LOAD_FAILED_TEXT);
-    expect(text()).not.toContain(BADGE_NOT_FOUND_TEXT);
+    expect(text()).toContain(t(BADGE_LOAD_FAILED_KEY));
+    expect(text()).not.toContain(t(BADGE_NOT_FOUND_KEY));
     await click(q('.custom-scrollbar button'));
     expect(onRetry).toHaveBeenCalledTimes(1);
     expect(onRetry).toHaveBeenCalledWith('clover/2');
@@ -219,7 +220,7 @@ describe('BadgeDetailOverlay with a link placeholder', () => {
     await show(link('failed', 2, true));
     await show(link('loading', 3, false, 'other/1'));
     expect(text()).toContain('Loading badge');
-    expect(text()).not.toContain(BADGE_LOAD_FAILED_TEXT);
+    expect(text()).not.toContain(t(BADGE_LOAD_FAILED_KEY));
     expect(q('.custom-scrollbar button')).toBeNull();
   });
 
@@ -229,7 +230,7 @@ describe('BadgeDetailOverlay with a link placeholder', () => {
     await show(link('loading', 2, true));
     await show(link('loading', 3));
     expect(text()).toContain('Loading badge');
-    expect(text()).not.toContain(BADGE_LOAD_FAILED_TEXT);
+    expect(text()).not.toContain(t(BADGE_LOAD_FAILED_KEY));
   });
 
   it('keeps the same card and backdrop when the badge arrives', async () => {
@@ -339,5 +340,101 @@ describe('BadgeDetailOverlay with a link placeholder', () => {
     expect(text()).toContain('View the drops campaign');
     expect(text()).toContain("D&D Dungeon Masters: Heroes of Baldur's Gate");
     expect(text()).not.toContain('on the channel during');
+  });
+
+  it('renders structured BadgeBase headings, bullets, Important lead-in, and event siblings cleanly', async () => {
+    const gifterBadge = {
+      ...badge,
+      id: '1',
+      title: 'Ultimate Gifter 2026',
+      description: 'Reach Level 9 during Bonus Round 2026',
+    };
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_active_drop_campaigns') return [];
+      if (cmd === 'get_drops_inventory') return { items: [] };
+      if (cmd === 'get_badge_drop_campaign') return null;
+      if (cmd === 'get_badge_earn_guide') return null;
+      if (cmd === 'get_cached_global_badges') {
+        return {
+          data: [
+            {
+              set_id: 'epic-gifter-2026',
+              versions: [{ id: '1', title: 'Epic Gifter 2026', image_url_2x: 'https://example.invalid/epic.png' }],
+            },
+          ],
+        };
+      }
+      if (cmd === 'fetch_badge_metadata') {
+        return {
+          date_added: '10 December 2026',
+          usage_stats: '4,210 users seen with this badge',
+          more_info: [
+            'Ultimate Gifter 2026 is awarded during Bonus Round 2026.',
+            'Participating Channels',
+            'Bonus Round is available on channels with Shared Discount Promotions enabled.',
+            'Important: Gifting at any point during the event unlocks all 3 badges.',
+            'Event duration: 2026-12-18T18:00:00Z – 2027-01-01T07:59:00Z',
+            'You can also check out the other badges from this event:\n\n• Epic Gifter 2026 (Level 1)\n• Ultra Gifter 2026 (Level 6)',
+          ].join('\n\n'),
+          enrichment: { action: 'Reach Level 9 during Bonus Round' },
+          info_url: 'https://badgebase.co/badges/ultimate-gifter-2026-v1/',
+        };
+      }
+      if (cmd === 'resolve_watch_places') return { categories: [], channels: [] };
+      return new Promise(() => {});
+    });
+
+    await show({ kind: 'badge', badge: gifterBadge, setId: 'ultimate-gifter-2026' });
+    for (let i = 0; i < 40; i += 1) {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 5));
+      });
+    }
+
+    const headings = Array.from(document.body.querySelectorAll('h5')).map((el) => el.textContent?.trim());
+    expect(headings).toContain('Participating Channels');
+    const strongs = Array.from(document.body.querySelectorAll('strong')).map((el) => el.textContent?.trim());
+    expect(strongs).toContain('Important:');
+    // Sibling list was split out into BadgeSiblingChips with clean title + Level pill.
+    expect(text()).toContain('Epic Gifter 2026');
+    expect(text()).toContain('Level 1');
+    expect(text()).not.toContain('You can also check out the other badges');
+  });
+
+  it('collapses duplicate caveats differing only by trailing punctuation', async () => {
+    const dinoBadge = {
+      ...badge,
+      id: '1',
+      title: 'Two Point Dino',
+      description: 'Subscribe in Two Point Museum',
+    };
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_active_drop_campaigns') return [];
+      if (cmd === 'get_drops_inventory') return { items: [] };
+      if (cmd === 'get_badge_drop_campaign') return null;
+      if (cmd === 'get_badge_earn_guide') return null;
+      if (cmd === 'fetch_badge_metadata') {
+        return {
+          date_added: '1 December 2026',
+          usage_stats: null,
+          more_info:
+            'Subscribe or gift a subscription in Two Point Museum\n\nPrime subscriptions do not count\n\nPrime subscriptions do not count.',
+          enrichment: { action: 'Subscribe or gift a subscription in Two Point Museum' },
+          info_url: 'https://badgebase.co/badges/two-point-dino-v1/',
+        };
+      }
+      if (cmd === 'resolve_watch_places') return { categories: [], channels: [] };
+      return new Promise(() => {});
+    });
+
+    await show({ kind: 'badge', badge: dinoBadge, setId: 'two-point-dino' });
+    for (let i = 0; i < 40; i += 1) {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 5));
+      });
+    }
+
+    const matches = text().match(/Prime subscriptions do not count/gi) ?? [];
+    expect(matches.length).toBe(1);
   });
 });

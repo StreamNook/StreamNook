@@ -5,9 +5,11 @@
 use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
+use sn_i18n::FluentValue;
 
 use crate::models::settings::Settings;
 use crate::rt::AppHandle;
+use crate::services::i18n::{t, t_args};
 
 /// Larger than any notification sound needs; keeps a stray music file out.
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
@@ -31,7 +33,8 @@ fn sounds_dir() -> Result<PathBuf, String> {
     let dir = crate::services::cache_service::get_app_data_dir()
         .map_err(|e| e.to_string())?
         .join(FOLDER);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("could not create the sounds folder: {e}"))?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| t_args("rs-sounds-create-folder-failed", &[("error", FluentValue::from(e.to_string()))]))?;
     Ok(dir)
 }
 
@@ -42,22 +45,24 @@ fn sound_extension(path: &Path) -> Option<String> {
 }
 
 fn import_into(src: &Path, dir: &Path) -> Result<ImportedSound, String> {
-    let ext = sound_extension(src).ok_or("That file type is not a supported sound (mp3, wav, ogg, m4a, flac).")?;
-    let meta = std::fs::metadata(src).map_err(|e| format!("could not read the file: {e}"))?;
+    let ext = sound_extension(src).ok_or_else(|| t("rs-sounds-unsupported-type"))?;
+    let meta = std::fs::metadata(src)
+        .map_err(|e| t_args("rs-sounds-read-failed", &[("error", FluentValue::from(e.to_string()))]))?;
     if !meta.is_file() {
-        return Err("That is not a file.".into());
+        return Err(t("rs-sounds-not-a-file"));
     }
     if meta.len() > MAX_BYTES {
-        return Err("That sound is over 2 MB. Pick a short clip.".into());
+        return Err(t("rs-sounds-too-large"));
     }
     let id = uuid::Uuid::new_v4().simple().to_string();
     let dest = dir.join(format!("{id}.{ext}"));
-    std::fs::copy(src, &dest).map_err(|e| format!("could not copy the sound: {e}"))?;
+    std::fs::copy(src, &dest)
+        .map_err(|e| t_args("rs-sounds-copy-failed", &[("error", FluentValue::from(e.to_string()))]))?;
     let name = src
         .file_stem()
         .and_then(|s| s.to_str())
-        .unwrap_or("Custom sound")
-        .to_string();
+        .map(str::to_string)
+        .unwrap_or_else(|| t("rs-sounds-default-name"));
     Ok(ImportedSound {
         id,
         name,
@@ -81,7 +86,8 @@ pub fn remove_custom_sound(path: String) -> Result<(), String> {
         return Ok(());
     };
     if target.parent() == Some(dir.as_path()) {
-        std::fs::remove_file(&target).map_err(|e| format!("could not delete the sound: {e}"))?;
+        std::fs::remove_file(&target)
+            .map_err(|e| t_args("rs-sounds-delete-failed", &[("error", FluentValue::from(e.to_string()))]))?;
     }
     Ok(())
 }

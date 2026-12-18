@@ -21,6 +21,7 @@ import {
   type ModeWanted,
 } from './managerStore';
 import { GroupCard, MenuRow, RowButton, ValuePicker, type Layout } from './managerKit';
+import { useT, type TranslateFn } from '../../i18n';
 
 const ICON: Record<ChatModeKind, ReactNode> = {
   followers: <Users size={16} />,
@@ -32,7 +33,12 @@ const ICON: Record<ChatModeKind, ReactNode> = {
 };
 
 /** A length the list does not offer (set on twitch.tv), in words. */
-const lengthWords = (kind: ChatModeKind, v: number) => (kind === 'slow' ? `${v}s` : v === 0 ? 'Any follower' : `${v} min`);
+const lengthWords = (t: TranslateFn, kind: ChatModeKind, v: number) =>
+  kind === 'slow'
+    ? t('chat-modes-group-length-seconds', { count: v })
+    : v === 0
+      ? t('chat-modes-group-any-follower')
+      : t('chat-modes-group-length-minutes', { count: v });
 
 export function ChatModesGroup({
   layout,
@@ -50,6 +56,7 @@ export function ChatModesGroup({
   /** The window's Chat modes page already says what this is. */
   hideTitle?: boolean;
 }) {
+  const t = useT();
   const v = useManagerStore();
   const uid = useId();
   const [confirmShield, setConfirmShield] = useState(false);
@@ -76,7 +83,7 @@ export function ChatModesGroup({
   };
 
   return (
-    <GroupCard title="Chat modes" layout={layout} hideTitle={hideTitle}>
+    <GroupCard title={t('chat-modes-group-title')} layout={layout} hideTitle={hideTitle}>
       {chat.modes.map((m) => {
         const kind = m.kind as ChatModeKind;
         const key = toolKey(channelId, `chat:${kind}`);
@@ -102,8 +109,8 @@ export function ChatModesGroup({
                   <ValuePicker
                     value={value}
                     options={m.options}
-                    shown={listed ? null : lengthWords(kind, value)}
-                    ariaLabel={`${m.label} length`}
+                    shown={listed ? null : lengthWords(t, kind, value)}
+                    ariaLabel={t('chat-modes-group-length-label', { name: m.label })}
                     onChange={(n) => {
                       if (entry.phase !== 'working') send(kind, true, n);
                     }}
@@ -135,8 +142,8 @@ export function ChatModesGroup({
             <MenuRow
               layout={layout}
               icon={icons ? <ShieldWarning size={16} /> : undefined}
-              label="Turn on Shield Mode?"
-              detail="It can clear chat and tighten every mode."
+              label={t('chat-modes-group-shield-confirm')}
+              detail={t('chat-modes-group-shield-detail')}
               wrapDetail
               below={
                 <>
@@ -149,10 +156,10 @@ export function ChatModesGroup({
                       sendShield(true);
                     }}
                   >
-                    Turn on
+                    {t('common-turn-on')}
                   </RowButton>
                   <RowButton layout={layout} onClick={() => setConfirmShield(false)}>
-                    Cancel
+                    {t('common-cancel')}
                   </RowButton>
                 </>
               }
@@ -162,7 +169,7 @@ export function ChatModesGroup({
           <MenuRow
             layout={layout}
             icon={icons ? <ShieldWarning size={16} /> : undefined}
-            label="Shield Mode"
+            label={t('chat-modes-group-shield-mode')}
             labelFor={`${uid}-shield`}
             line={shieldEntry.phase === 'failed' ? shieldEntry.line : null}
             failed
@@ -170,7 +177,7 @@ export function ChatModesGroup({
               <Toggle
                 id={`${uid}-shield`}
                 enabled={shieldOn}
-                ariaLabel="Shield Mode"
+                ariaLabel={t('chat-modes-group-shield-mode')}
                 onChange={() => {
                   if (shieldEntry.phase === 'working') return;
                   if (shieldOn) sendShield(false);

@@ -28,8 +28,10 @@ use crate::twitch_login_plugin as overlay;
 #[cfg(target_os = "ios")]
 use crate::services::ios_sheet as overlay;
 
+use crate::services::i18n;
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
@@ -99,7 +101,8 @@ pub async fn import(interactive: bool) -> Result<KickImportReport> {
     #[cfg(mobile)]
     {
         let _ = interactive;
-        let app = app_handle().ok_or_else(|| anyhow!("app handle not available for Kick sync"))?;
+        let app = app_handle()
+            .ok_or_else(|| anyhow!("{}", i18n::t("rs-kick-account-sync-no-app")))?;
         let jar = without_edge_cookies(jar_from_header(&overlay::cookies_for(&app, "https://kick.com")));
         return match follows_from_jar(&jar).await {
             Some(channels) => Ok(KickImportReport {
@@ -115,7 +118,8 @@ pub async fn import(interactive: bool) -> Result<KickImportReport> {
         use crate::rt::WebviewWindowBuilder;
         use tauri::{Manager, WebviewUrl};
 
-        let app = app_handle().ok_or_else(|| anyhow!("app handle not available for Kick sync"))?;
+        let app = app_handle()
+            .ok_or_else(|| anyhow!("{}", i18n::t("rs-kick-account-sync-no-app")))?;
         // A window the viewer can see is a user window (`app_exit::is_user_window`
         // matches `kick-sync-shown-*`); the silent probe stays a hidden helper.
         let label = if interactive {
@@ -148,7 +152,9 @@ pub async fn import(interactive: bool) -> Result<KickImportReport> {
             .data_directory(profile)
             .initialization_script(&script);
         builder = if interactive {
-            builder.title("Sign in to Kick").inner_size(520.0, 720.0)
+            builder
+                .title(i18n::t("rs-kick-account-sign-in-title"))
+                .inner_size(520.0, 720.0)
         } else {
             builder
                 .visible(false)
@@ -156,9 +162,15 @@ pub async fn import(interactive: bool) -> Result<KickImportReport> {
                 .focused(false)
                 .inner_size(1.0, 1.0)
         };
-        let win = builder
-            .build()
-            .map_err(|e| anyhow!("Kick sync window failed: {}", e))?;
+        let win = builder.build().map_err(|e| {
+            anyhow!(
+                "{}",
+                i18n::t_args(
+                    "rs-kick-account-sync-window-failed",
+                    &[("error", FluentValue::from(e.to_string()))],
+                )
+            )
+        })?;
 
         // Interactive gets a long budget (the user is typing a password, maybe
         // doing 2FA); the silent probe should not hang the caller.
@@ -183,8 +195,8 @@ pub async fn import(interactive: bool) -> Result<KickImportReport> {
                 );
                 Ok(report)
             }
-            Ok(Err(_)) => Err(anyhow!("Kick sync window closed before reporting")),
-            Err(_) if interactive => Err(anyhow!("Kick sign-in timed out")),
+            Ok(Err(_)) => Err(anyhow!("{}", i18n::t("rs-kick-account-sync-window-closed"))),
+            Err(_) if interactive => Err(anyhow!("{}", i18n::t("rs-kick-account-sign-in-timed-out"))),
             Err(_) => Err(anyhow!("not signed in to kick.com")),
         }
     }
@@ -525,7 +537,8 @@ pub async fn sign_in() -> Result<KickImportReport> {
     use crate::services::sign_in_profile;
     use tauri::Manager;
 
-    let app = app_handle().ok_or_else(|| anyhow!("app handle not available for Kick sign-in"))?;
+    let app = app_handle()
+        .ok_or_else(|| anyhow!("{}", i18n::t("rs-kick-account-sign-in-no-app")))?;
 
     // With no Kick connection this is a fresh sign-in, and the profile may still
     // hold the kick.com and id.kick.com sessions of an account that signed out.
@@ -546,7 +559,7 @@ pub async fn sign_in() -> Result<KickImportReport> {
     )
     .map_err(|e| {
         log::warn!("[Kick] could not ask for the sign-in window: {}", e);
-        anyhow!("The Kick sign-in window could not open.")
+        anyhow!("{}", i18n::t("rs-kick-account-window-open-failed"))
     })?;
 
     // The overlay mounts asynchronously (Rust asks, React measures, Rust builds),
@@ -562,7 +575,7 @@ pub async fn sign_in() -> Result<KickImportReport> {
     let win = win.ok_or_else(|| {
         crate::commands::twitch::dismiss_login_overlay(&app, LOGIN_LABEL);
         log::warn!("[Kick] the sign-in overlay never mounted");
-        anyhow!("The Kick sign-in window could not open.")
+        anyhow!("{}", i18n::t("rs-kick-account-window-open-failed"))
     })?;
 
     // Belt and braces: the session the profile held when this began is never
@@ -606,9 +619,7 @@ pub async fn sign_in() -> Result<KickImportReport> {
         if let Some(old) = stale.as_deref() {
             if still_holds(&app, old).await {
                 crate::commands::twitch::dismiss_login_overlay(&app, LOGIN_LABEL);
-                return Err(anyhow!(
-                    "The Kick sign-in window kept the account you signed out of. Try connecting again."
-                ));
+                return Err(anyhow!("{}", i18n::t("rs-kick-account-kept-old-account")));
             }
         }
         log::warn!("[Kick] no kick.com session appeared; continuing to authorization");
@@ -650,7 +661,7 @@ pub async fn sign_in() -> Result<KickImportReport> {
         }
         // Authorization may still have succeeded, so this is a failed follow
         // import rather than necessarily a failed sign-in.
-        None => Err(anyhow!("Signed in, but couldn't read your Kick follows")),
+        None => Err(anyhow!("{}", i18n::t("rs-kick-account-follows-unreadable"))),
     }
 }
 
@@ -661,11 +672,12 @@ pub async fn sign_in() -> Result<KickImportReport> {
 /// `kick_auth_service`.
 #[cfg(mobile)]
 pub async fn sign_in() -> Result<KickImportReport> {
-    const TITLE: &str = "Sign in to Kick";
-    let app = app_handle().ok_or_else(|| anyhow!("app handle not available for Kick sign-in"))?;
-    overlay::open_overlay(&app, "https://kick.com/login", TITLE).map_err(|e| {
+    let title = i18n::t("rs-kick-account-sign-in-title");
+    let app = app_handle()
+        .ok_or_else(|| anyhow!("{}", i18n::t("rs-kick-account-sign-in-no-app")))?;
+    overlay::open_overlay(&app, "https://kick.com/login", &title).map_err(|e| {
         log::warn!("[Kick] could not open the sign-in overlay: {}", e);
-        anyhow!("The Kick sign-in window could not open.")
+        anyhow!("{}", i18n::t("rs-kick-account-window-open-failed"))
     })?;
 
     // Leg 1: the site session. The overlay's jar sees HttpOnly cookies.
@@ -706,7 +718,7 @@ pub async fn sign_in() -> Result<KickImportReport> {
     // redirect off the navigation; this relays it to the waiting exchange.
     match crate::services::kick_auth_service::begin_auth().await {
         Ok((auth_url, auth_pending)) => {
-            let _ = overlay::open_overlay(&app, &auth_url, TITLE);
+            let _ = overlay::open_overlay(&app, &auth_url, &title);
             let relay = async {
                 loop {
                     tokio::time::sleep(Duration::from_millis(400)).await;
@@ -752,7 +764,7 @@ pub async fn sign_in() -> Result<KickImportReport> {
         }
         // Authorization may still have succeeded, so this is a failed follow
         // import rather than necessarily a failed sign-in.
-        None => Err(anyhow!("Signed in, but couldn't read your Kick follows")),
+        None => Err(anyhow!("{}", i18n::t("rs-kick-account-follows-unreadable"))),
     }
 }
 

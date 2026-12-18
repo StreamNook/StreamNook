@@ -26,6 +26,7 @@ import { ArrowDownLeft, ArrowUpFromLine, ExternalLink } from 'lucide-react';
 import { Tabs } from 'phosphor-react';
 import { AnimatePresence } from 'framer-motion';
 import { MultiNookCell } from './MultiNookCell';
+import { showMultiNookCategory } from './multiNookCategory';
 import MultiNookToolbar from './MultiNookToolbar';
 import { MultiNookTutorial } from './MultiNookTutorial';
 import { MultiNookTileMenu } from './MultiNookTileMenu';
@@ -49,6 +50,7 @@ import {
   type TilePlace,
 } from './nookLayout';
 import {
+  TITLE_BAR_H,
   dockBandPlacement,
   holdOverlaps,
   sameOverlaps,
@@ -62,7 +64,7 @@ import {
 import { setTuckFlip, useTuckHeldStore } from '../../stores/tuckHeldStore';
 import { useTitleBarAutoHide, useTitleBarAutoRevealed } from '../../hooks/useTitleBarAutoHide';
 import { Tooltip } from '../ui/Tooltip';
-import { useT } from '../../i18n';
+import { t as translate, useT } from '../../i18n';
 
 const DOCK_DROP_ID = 'dock-drop-zone';
 const STAGE_PAD = 8;
@@ -320,8 +322,8 @@ export const MultiNookView: React.FC = () => {
             if (removed) {
               const { channelLogin, channelName, provider } = removed;
               const label = channelName || channelLogin;
-              useAppStore.getState().addToast(`Removed ${label} from MultiNook`, 'info', {
-                label: 'Undo',
+              useAppStore.getState().addToast(translate('multi-nook-view-removed', { name: label }), 'info', {
+                label: translate('common-undo'),
                 onClick: () => {
                   void usemultiNookStore.getState().addSlot(channelLogin, provider);
                 },
@@ -836,15 +838,29 @@ export const MultiNookView: React.FC = () => {
     };
   }, [tucked]);
 
-  // The top row's tile controls move down out from under a shown toolbar; a
-  // tile keeps its offset until the pointer leaves it.
+  // The top row's tile controls move down out from under a shown toolbar (tucked
+  // or shifted down to clear an auto-revealed TitleBar); a tile keeps its offset
+  // until the pointer leaves it.
+  const untuckedClearsTitleBar = !tucked && titleBarAutoHides && titleBarShown;
+  const overlapActive = tucked || titleBarAutoHides;
   const [pointerTile, setPointerTile] = useState<string | null>(null);
-  const targetOverlaps = useMemo(
-    () => tileOverlapsFor(placeById, { tucked, shown: reveal.shown, placement, stagePad: STAGE_PAD, dragId }),
-    [placeById, tucked, reveal.shown, placement, dragId],
-  );
+  const targetOverlaps = useMemo(() => {
+    const base = tileOverlapsFor(placeById, { tucked, shown: reveal.shown, placement, stagePad: STAGE_PAD, dragId });
+    if (!untuckedClearsTitleBar) return base;
+    const out: Record<string, number> = { ...base };
+    if (isMaximizing && maximizedSlotId && maximizedSlotId !== dragId) {
+      out[maximizedSlotId] = Math.max(out[maximizedSlotId] ?? 0, TITLE_BAR_H);
+      return out;
+    }
+    for (const [id, place] of placeById) {
+      if (!place || id === dragId) continue;
+      const px = Math.max(0, TITLE_BAR_H - (STAGE_PAD + place.y));
+      if (px > (out[id] ?? 0)) out[id] = px;
+    }
+    return out;
+  }, [placeById, tucked, reveal.shown, placement, dragId, untuckedClearsTitleBar, isMaximizing, maximizedSlotId]);
   const [tileOverlaps, setTileOverlaps] = useState<Record<string, number>>({});
-  const nextOverlaps = holdOverlaps(tileOverlaps, targetOverlaps, tucked ? pointerTile : null);
+  const nextOverlaps = holdOverlaps(tileOverlaps, targetOverlaps, overlapActive ? pointerTile : null);
   if (!sameOverlaps(nextOverlaps, tileOverlaps)) setTileOverlaps(nextOverlaps);
   const onStagePointerOver = (e: React.PointerEvent) => {
     const tile = (e.target as Element).closest?.('[data-nook-tile]')?.getAttribute('data-nook-tile') ?? null;
@@ -887,11 +903,9 @@ export const MultiNookView: React.FC = () => {
   const trayCount = dockedCount + poppedOutCount;
   const tuckTooltip =
     poppedOutCount > 0 && dockedCount > 0
-      ? `${dockedCount} docked, ${poppedOutCount} popped out`
+      ? t('multi-nook-view-tuck-mixed', { docked: dockedCount, popped: poppedOutCount })
       : poppedOutCount > 0
-        ? poppedOutCount === 1
-          ? '1 stream popped out'
-          : `${poppedOutCount} streams popped out`
+        ? t('multi-nook-view-tuck-popped', { count: poppedOutCount })
         : dockedCount === 1
           ? t('multinook-tuck-docked-one')
           : t('multinook-tuck-docked-many', { count: dockedCount });
@@ -909,6 +923,7 @@ export const MultiNookView: React.FC = () => {
           isDragging={showDockZone}
           dockDropId={DOCK_DROP_ID}
           dockedPrefix={DOCKED_PREFIX}
+          clearTitleBar={untuckedClearsTitleBar}
           tuck={
             tucked
               ? { shown: reveal.shown, top: placement.top, dockTop: dockPlacement.top, animate: tuckAnimate }
@@ -952,8 +967,8 @@ export const MultiNookView: React.FC = () => {
         <div
           className={`flex-1 w-full relative overflow-hidden ${isMaximizing ? '' : 'p-2'}`}
           ref={containerRef}
-          onPointerOver={tucked ? onStagePointerOver : undefined}
-          onPointerLeave={tucked ? () => setPointerTile(null) : undefined}
+          onPointerOver={overlapActive ? onStagePointerOver : undefined}
+          onPointerLeave={overlapActive ? () => setPointerTile(null) : undefined}
         >
           {visibleSlots.length === 0 && !showUndockZone ? (
             trayCount > 0 ? (
@@ -968,17 +983,15 @@ export const MultiNookView: React.FC = () => {
                 <div className="space-y-1">
                   <h2 className="text-base font-semibold text-textPrimary">
                     {poppedOutSlots.length === 0
-                      ? 'Every stream is docked'
+                      ? t('multi-nook-view-all-docked-title')
                       : minimizedSlots.length > 0
-                        ? 'Streams are popped out or docked'
-                        : 'All streams are popped out'}
+                        ? t('multi-nook-view-mixed-title')
+                        : t('multi-nook-view-all-popped-title')}
                   </h2>
                   <p className="text-xs text-textSecondary">
                     {poppedOutSlots.length === 0
-                      ? 'They are still playing. Click a tab at the top to bring one up.'
-                      : poppedOutSlots.length === 1
-                        ? '1 stream is open in its own window.'
-                        : `${poppedOutSlots.length} streams are open in their own windows.`}
+                      ? t('multi-nook-view-all-docked-body')
+                      : t('multi-nook-view-popped-body', { count: poppedOutSlots.length })}
                   </p>
                 </div>
                 <button
@@ -990,7 +1003,7 @@ export const MultiNookView: React.FC = () => {
                   className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold chrome-glaze chrome-glaze--control text-textPrimary hover:text-accent"
                 >
                   <ArrowDownLeft size={14} />
-                  {poppedOutSlots.length === 0 ? 'Put them all back' : 'Pop all back in'}
+                  {poppedOutSlots.length === 0 ? t('multi-nook-view-put-all-back') : t('multi-nook-view-pop-all-in')}
                 </button>
               </div>
             ) : (
@@ -1041,9 +1054,17 @@ export const MultiNookView: React.FC = () => {
                         customStyle={cellStyle}
                         isMaximized={isThisMaximized}
                         sizeTier={isThisMaximized ? 'full' : (place?.tier ?? 'full')}
+                        showCategory={showMultiNookCategory({
+                          layoutMode: layout.mode,
+                          visibleCount: visibleSlots.length,
+                          isMain: Boolean(place?.main),
+                          isMaximized: isThisMaximized,
+                          isPipOverlay,
+                          gameName: slot.gameName,
+                        })}
                         hideUptime={!isThisMaximized && (place ? place.w < 395 : false)}
                         canMakeMain={(mainLayout || layout.mode === 'pip') && !isMaximizing && !!place && !place.main}
-                        tuckOverlap={tucked ? (tileOverlaps[slot.id] ?? 0) : undefined}
+                        tuckOverlap={overlapActive ? (tileOverlaps[slot.id] ?? 0) : undefined}
                         snapLayout={isResizingLayout}
                         isPipOverlay={isPipOverlay}
                         onPipMoveStart={handlePipMoveStart}
@@ -1102,6 +1123,7 @@ export const MultiNookView: React.FC = () => {
 
 /** Undock droppable overlay that appears over the grid when dragging a docked stream */
 const UndockDropZone: React.FC<{ dropId: string }> = ({ dropId }) => {
+  const t = useT();
   const { setNodeRef, isOver } = useDroppable({ id: dropId });
 
   return (
@@ -1122,7 +1144,7 @@ const UndockDropZone: React.FC<{ dropId: string }> = ({ dropId }) => {
           className={`transition-colors duration-200 ${isOver ? 'text-accent' : 'text-textSecondary'}`}
         />
         <span className="text-[13px] font-semibold text-textPrimary">
-          {isOver ? 'Release to add it to the grid' : 'Drop here to add it to the grid'}
+          {isOver ? t('multi-nook-view-release-to-add') : t('multi-nook-view-drop-to-add')}
         </span>
       </div>
     </div>

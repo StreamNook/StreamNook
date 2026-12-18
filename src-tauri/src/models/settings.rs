@@ -267,6 +267,19 @@ pub struct VideoPlayerSettings {
     /// keeps it through every other save), read only by the core.
     #[serde(default)]
     pub vertical_view: bool,
+    /// Desktop player control bar: show the live latency pill next to the LIVE
+    /// button (e.g. `1.8s` with health state, click to jump live, Shift+click
+    /// or right-click to toggle stats). On by default.
+    #[serde(default = "default_true")]
+    pub show_stream_bar_latency: bool,
+    /// Mirror the video picture left-to-right (`scaleX(-1)` on `<video>` only,
+    /// leaving controls, overlays, and captions unflipped). Off by default.
+    #[serde(default)]
+    pub flip_video_horizontal: bool,
+    /// Desktop only (SN-901): keep stream title, tags, action buttons, and the
+    /// bottom player control bar visible without hovering the video. Off by default.
+    #[serde(default)]
+    pub always_show_stream_info: bool,
 }
 
 fn default_background_mode() -> String {
@@ -321,6 +334,9 @@ impl Default for VideoPlayerSettings {
             zoom_to_fill: false,
             swipe_dials: true,
             vertical_view: false,
+            show_stream_bar_latency: true,
+            flip_video_horizontal: false,
+            always_show_stream_info: false,
         }
     }
 }
@@ -1064,12 +1080,20 @@ pub struct LiveNotificationSettings {
     pub show_update_notifications: bool,
     #[serde(default = "default_true")]
     pub show_drops_notifications: bool,
+    /// A notification when a new emote you can earn appears, and before one
+    /// you started closes (services/emote_alerts.rs). Desktop and Android.
+    #[serde(default = "default_true")]
+    pub show_emote_drop_notifications: bool,
     #[serde(default = "default_true")]
     pub show_favorite_drops_notifications: bool,
     #[serde(default = "default_true")]
     pub show_channel_points_notifications: bool,
     #[serde(default = "default_true")]
     pub show_badge_notifications: bool,
+    #[serde(default)]
+    pub show_badge_ending_soon_notifications: bool,
+    #[serde(default = "default_badge_ending_soon_timing")]
+    pub badge_ending_soon_timing: String,
     /// Gift subs you RECEIVE, polled off Twitch's own notification feed.
     /// Nothing else can see these: EventSub's gift subscription authorizes as
     /// the broadcaster, and Hermes' sub-gift topic is channel-scoped.
@@ -1096,6 +1120,10 @@ pub struct LiveNotificationSettings {
     /// while StreamNook is not the window in use.
     #[serde(default)]
     pub show_prediction_notifications: bool,
+    /// A notification when Emote Chests arrive (Twitch Legendary Emotes;
+    /// services/legendary_season.rs). Desktop.
+    #[serde(default = "default_true")]
+    pub show_legendary_chest_notifications: bool,
     // Notification method toggles (Dynamic Island vs Toast)
     #[serde(default = "default_true")]
     pub use_dynamic_island: bool,
@@ -1149,10 +1177,16 @@ pub struct LiveNotificationSettings {
     pub notice_stream_restarted: bool,
     #[serde(default = "default_true")]
     pub notice_vod_resumed: bool,
+    #[serde(default = "default_true")]
+    pub notice_legendary_chests: bool,
 }
 
 fn default_true() -> bool {
     true
+}
+
+fn default_badge_ending_soon_timing() -> String {
+    "24h_and_2h".to_string()
 }
 
 /// WorkManager's floor is 15 minutes and it will not schedule anything tighter.
@@ -1182,15 +1216,19 @@ impl Default for LiveNotificationSettings {
             show_whisper_notifications: true,
             show_update_notifications: true,
             show_drops_notifications: true,
+            show_emote_drop_notifications: true,
             show_favorite_drops_notifications: true,
             show_channel_points_notifications: true,
             show_badge_notifications: true,
+            show_badge_ending_soon_notifications: false,
+            badge_ending_soon_timing: default_badge_ending_soon_timing(),
             show_gift_sub_notifications: true,
             show_twitch_reward_notifications: true,
             show_mention_notifications: true,
             points_rewards_button: false,
             points_next_reward: false,
             show_prediction_notifications: false,
+            show_legendary_chest_notifications: true,
             use_dynamic_island: true,
             use_toast: true,
             use_native_notifications: false,
@@ -1208,6 +1246,7 @@ impl Default for LiveNotificationSettings {
             notice_quality_changed: true,
             notice_stream_restarted: true,
             notice_vod_resumed: true,
+            notice_legendary_chests: true,
         }
     }
 }
@@ -1750,6 +1789,15 @@ pub struct Settings {
     /// turned on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pin_mentions_enabled_at_ms: Option<i64>,
+    /// When Emote drops alerts were last turned on (together with
+    /// notifications as a whole): a campaign that started before it is never
+    /// announced as new. Rust-owned exactly like `pin_mentions_enabled_at_ms`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emote_drops_enabled_at_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub badge_ending_soon_24h_enabled_at_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub badge_ending_soon_2h_enabled_at_ms: Option<i64>,
     #[serde(default)]
     pub compact_view: Option<CompactViewSettings>,
     /// Whether diagnostic logging is enabled (defaults to true)
@@ -1855,6 +1903,10 @@ pub struct Settings {
     /// on their first frame. Typed beside `performance_mode` for the same reason.
     #[serde(default)]
     pub performance_still_chat: bool,
+    /// Animate the gold/silver/bronze shimmer on the top three rows of the Stats
+    /// channel points leaderboard (SN-619). On by default.
+    #[serde(default = "default_true")]
+    pub animate_leaderboard: bool,
     /// Account automations: run state, this device's away and the rules (raw
     /// JSON values). Backend-owned: only the automations commands write it,
     /// and a window's save never carries it back (`adopt_backend_owned`).
@@ -2079,6 +2131,9 @@ pub struct ChatInputSettings {
     /// (3+ characters) on desktop, without requiring a leading `:` (SN-764).
     #[serde(default)]
     pub emote_suggest_on_type: bool,
+    /// Only suggest emotes when prefixed with `:` (or `@` for chatters) (SN-904).
+    #[serde(default)]
+    pub emote_suggest_colon_only: bool,
     #[serde(default = "default_true")]
     pub emote_picker_live_search: bool,
     /// The composer keys this struct does not name (placeholder, buttons,
@@ -2098,6 +2153,7 @@ impl Default for ChatInputSettings {
             match_chat_font_size: false,
             show_emote_preview: true,
             emote_suggest_on_type: false,
+            emote_suggest_colon_only: false,
             emote_picker_live_search: true,
             extra: HashMap::new(),
         }
@@ -2750,6 +2806,9 @@ impl Default for Settings {
             install_marked: false,
             first_run_look_adopted: true, // already starts with that look
             pin_mentions_enabled_at_ms: None,
+            emote_drops_enabled_at_ms: None,
+            badge_ending_soon_24h_enabled_at_ms: None,
+            badge_ending_soon_2h_enabled_at_ms: None,
             compact_view: None,
             error_reporting_enabled: true, // Diagnostics enabled by default
             multi_nook_slots: Vec::new(),
@@ -2764,6 +2823,7 @@ impl Default for Settings {
             close_to_tray: CloseToTrayMode::default(),
             performance_mode: PerformanceMode::default(),
             performance_still_chat: false,
+            animate_leaderboard: true,
             automations: Automations::default(),
             automation_prefs: AutomationPrefs::default(),
             chat_profiles: ChatProfilesSettings::default(),
@@ -3506,6 +3566,9 @@ impl Settings {
         // The Pin mentions stamp changes only in the settings writers
         // (`stamp_pin_mentions`): a window's copy is stale at best.
         self.pin_mentions_enabled_at_ms = authoritative.pin_mentions_enabled_at_ms;
+        self.emote_drops_enabled_at_ms = authoritative.emote_drops_enabled_at_ms;
+        self.badge_ending_soon_24h_enabled_at_ms = authoritative.badge_ending_soon_24h_enabled_at_ms;
+        self.badge_ending_soon_2h_enabled_at_ms = authoritative.badge_ending_soon_2h_enabled_at_ms;
         // The badge order and the badge services (SN-296) change only through
         // `commands::settings::commit_badge_lists`: a window's stale
         // `chat_design` copy never moves or turns them back.
@@ -3527,6 +3590,72 @@ impl Settings {
             return true;
         }
         false
+    }
+
+    /// Emote drops alerts can go out: notifications on and their own switch on.
+    pub fn emote_drops_on(&self) -> bool {
+        self.live_notifications.enabled && self.live_notifications.show_emote_drop_notifications
+    }
+
+    /// The Emote drops stamp: `now_ms` when alerts go from off to on, against
+    /// the settings held before. The same writers and lock as
+    /// `stamp_pin_mentions`. Answers whether it stamped.
+    pub fn stamp_emote_drops(&mut self, prior_on: bool, now_ms: i64) -> bool {
+        if self.emote_drops_on() && !prior_on {
+            self.emote_drops_enabled_at_ms = Some(now_ms);
+            return true;
+        }
+        false
+    }
+
+    /// The load fill for the Emote drops stamp: alerts on with no stamp (a
+    /// first run, or a file from before the stamp) is stamped with now, once.
+    pub fn fill_emote_drops_stamp(&mut self, now_ms: i64) -> bool {
+        if self.emote_drops_on() && self.emote_drops_enabled_at_ms.is_none() {
+            self.emote_drops_enabled_at_ms = Some(now_ms);
+            return true;
+        }
+        false
+    }
+
+    pub fn badge_ending_soon_tiers(&self) -> (bool, bool) {
+        let on = self.live_notifications.enabled
+            && self.live_notifications.show_badge_ending_soon_notifications;
+        if !on {
+            return (false, false);
+        }
+        let timing = crate::services::badge_reminders::ReminderTiming::from_setting(
+            &self.live_notifications.badge_ending_soon_timing,
+        );
+        (timing.includes_24h(), timing.includes_2h())
+    }
+
+    pub fn stamp_badge_ending_soon(&mut self, prior: (bool, bool), now_ms: i64) -> bool {
+        let cur = self.badge_ending_soon_tiers();
+        let mut changed = false;
+        if cur.0 && (!prior.0 || self.badge_ending_soon_24h_enabled_at_ms.is_none()) {
+            self.badge_ending_soon_24h_enabled_at_ms = Some(now_ms);
+            changed = true;
+        }
+        if cur.1 && (!prior.1 || self.badge_ending_soon_2h_enabled_at_ms.is_none()) {
+            self.badge_ending_soon_2h_enabled_at_ms = Some(now_ms);
+            changed = true;
+        }
+        changed
+    }
+
+    pub fn fill_badge_ending_soon_stamps(&mut self, now_ms: i64) -> bool {
+        let cur = self.badge_ending_soon_tiers();
+        let mut changed = false;
+        if cur.0 && self.badge_ending_soon_24h_enabled_at_ms.is_none() {
+            self.badge_ending_soon_24h_enabled_at_ms = Some(now_ms);
+            changed = true;
+        }
+        if cur.1 && self.badge_ending_soon_2h_enabled_at_ms.is_none() {
+            self.badge_ending_soon_2h_enabled_at_ms = Some(now_ms);
+            changed = true;
+        }
+        changed
     }
 
     /// The load fill: a file with Pin mentions on and no stamp (written
@@ -4277,6 +4406,39 @@ mod backup_persistence_tests {
         assert!(parsed.video_player.zoom_to_fill);
         let saved = serde_json::to_value(&parsed).expect("serialize");
         assert_eq!(saved["video_player"]["zoom_to_fill"], serde_json::Value::Bool(true));
+    }
+
+    #[test]
+    fn flip_video_horizontal_defaults_off_and_round_trips() {
+        assert!(!Settings::default().video_player.flip_video_horizontal);
+        let mut value = serde_json::to_value(Settings::default()).expect("serialize");
+        value["video_player"]["flip_video_horizontal"] = serde_json::Value::Bool(true);
+        let parsed: Settings = serde_json::from_value(value).expect("parse");
+        assert!(parsed.video_player.flip_video_horizontal);
+        let saved = serde_json::to_value(&parsed).expect("serialize");
+        assert_eq!(saved["video_player"]["flip_video_horizontal"], serde_json::Value::Bool(true));
+    }
+
+    #[test]
+    fn always_show_stream_info_defaults_off_and_round_trips() {
+        assert!(!Settings::default().video_player.always_show_stream_info);
+        let mut value = serde_json::to_value(Settings::default()).expect("serialize");
+        value["video_player"]["always_show_stream_info"] = serde_json::Value::Bool(true);
+        let parsed: Settings = serde_json::from_value(value).expect("parse");
+        assert!(parsed.video_player.always_show_stream_info);
+        let saved = serde_json::to_value(&parsed).expect("serialize");
+        assert_eq!(saved["video_player"]["always_show_stream_info"], serde_json::Value::Bool(true));
+    }
+
+    #[test]
+    fn animate_leaderboard_defaults_on_and_round_trips() {
+        assert!(Settings::default().animate_leaderboard);
+        let mut value = serde_json::to_value(Settings::default()).expect("serialize");
+        value["animate_leaderboard"] = serde_json::Value::Bool(false);
+        let parsed: Settings = serde_json::from_value(value).expect("parse");
+        assert!(!parsed.animate_leaderboard);
+        let saved = serde_json::to_value(&parsed).expect("serialize");
+        assert_eq!(saved["animate_leaderboard"], serde_json::Value::Bool(false));
     }
 
     #[test]

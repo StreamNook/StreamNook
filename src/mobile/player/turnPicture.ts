@@ -19,6 +19,13 @@ export function turnLabel(turn: PictureTurn): string {
   return 'Turn back';
 }
 
+/** The catalog key for the same label, for screens that draw it through `t`. */
+export function turnLabelKey(turn: PictureTurn): string {
+  if (turn === 'none') return 'm-turn-picture-turn';
+  if (turn === 'cw') return 'm-turn-picture-other-way';
+  return 'm-turn-picture-back';
+}
+
 export function turnDegrees(turn: PictureTurn): number {
   if (turn === 'cw') return 90;
   if (turn === 'ccw') return -90;
@@ -38,12 +45,17 @@ export function effectiveTurn(turn: PictureTurn, landscape: boolean, tall: boole
 }
 
 /** The video's box at a turn, in the player's container-query units: width and height swap
- *  against the container when turned, so the rotated box fits the player (contain). */
-export function turnBox(turn: PictureTurn): { width: string; height: string; transform: string } {
+ *  against the container when turned, so the rotated box fits the player (contain).
+ *  When `flipHorizontal` is on, `scaleX(-1)` is composed BEFORE `rotate(...)` so the
+ *  picture mirrors screen-horizontally even when turned sideways. */
+export function turnBox(
+  turn: PictureTurn,
+  flipHorizontal = false,
+): { width: string; height: string; transform: string } {
   const turned = turn !== 'none';
   return {
     width: turned ? '100cqh' : '100cqw',
     height: turned ? '100cqw' : '100cqh',
-    transform: `translate(-50%, -50%) rotate(${turnDegrees(turn)}deg)`,
+    transform: `translate(-50%, -50%)${flipHorizontal ? ' scaleX(-1)' : ''} rotate(${turnDegrees(turn)}deg)`,
   };
 }

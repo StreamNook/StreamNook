@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notification channels -->
+    <string name="sn_channel_live_name">Canales que empiezan directo</string>
+    <string name="sn_channel_live_desc">Un canal que sigues empezó a transmitir</string>
+    <string name="sn_channel_drops_name">Drops</string>
+    <string name="sn_channel_drops_desc">Recompensas listas para reclamar y recompensas reclamadas para ti</string>
+    <string name="sn_channel_badges_name">Insignias nuevas</string>
+    <string name="sn_channel_badges_desc">Hay una nueva insignia global disponible</string>
+    <string name="sn_channel_badge_reminders_name">Insignias por expirar</string>
+    <string name="sn_channel_badge_reminders_desc">Recordatorios antes de que cierre una insignia obtenible</string>
+    <string name="sn_channel_points_name">Puntos de canal</string>
+    <string name="sn_channel_points_desc">Cofres de bonificación recogidos en segundo plano</string>
+    <string name="sn_channel_mentions_name">Menciones y respuestas</string>
+    <string name="sn_channel_mentions_desc">Alguien te mencionó o te respondió en un chat</string>
+    <string name="sn_channel_whispers_name">Susurros</string>
+    <string name="sn_channel_whispers_desc">Alguien te susurró en Twitch</string>
+    <string name="sn_channel_playback_name">Reproducción</string>
+    <string name="sn_channel_playback_desc">Controles multimedia del directo que estás escuchando</string>
+
+    <!-- Picture-in-picture & media playback controls -->
+    <string name="sn_pip_mute">Silenciar</string>
+    <string name="sn_pip_unmute">Activar sonido</string>
+    <string name="sn_media_play">Reproducir</string>
+    <string name="sn_media_pause">Pausar</string>
+    <string name="sn_media_stop">Detener</string>
+
+    <!-- Mentions, whispers & live notifications -->
+    <string name="sn_notify_you">Tú</string>
+    <string name="sn_whisper_reply_action">Responder</string>
+    <string name="sn_whisper_reply_failed_title">No se pudo enviar tu respuesta a %1$s</string>
+    <string name="sn_whisper_reply_empty">Escribe un mensaje para enviar.</string>
+    <string name="sn_whisper_reply_send_failed">No se pudo enviar el mensaje. Inténtalo de nuevo.</string>
+    <string name="sn_mention_subtext">Menciones</string>
+    <string name="sn_mention_summary_chats">De %1$d chats</string>
+    <string name="sn_streamnook_alert_title">%1$s (StreamNook) en #%2$s</string>
+    <string name="sn_notify_live_fallback_title">%1$s está en directo</string>
+
+    <!-- Cast & TV screen mode -->
+    <string name="sn_cast_card_title_tv">Transmitiendo a la tele</string>
+    <string name="sn_cast_card_title_device">Transmitiendo a %1$s</string>
+    <string name="sn_cast_card_subtitle_tv">%1$s, en la tele</string>
+    <string name="sn_cast_card_subtitle_device">%1$s, en %2$s</string>
+    <string name="sn_tv_fallback_name">TV</string>
+    <string name="sn_tv_error_refused">La tele dejó de aceptar la imagen.</string>
+    <string name="sn_tv_error_playback">La tele no pudo reproducir este directo.</string>
+
+    <!-- In-app sign-in & security check -->
+    <string name="sn_login_default_title">Iniciar sesión en Twitch</string>
+    <string name="sn_login_close">Cerrar</string>
+    <string name="sn_login_checking_twitch">Comprobando con Twitch…</string>
+    <!-- Widgets de pantalla de inicio -->
+    <string name="sn_widget_ending_soonest_name">Termina antes</string>
+    <string name="sn_widget_ending_soonest_desc">Cuenta atrás de la próxima insignia de Twitch por expirar</string>
+    <string name="sn_widget_schedule_name">Calendario de insignias</string>
+    <string name="sn_widget_schedule_desc">Ventanas activas y próximas para conseguir insignias de Twitch</string>
+    <string name="sn_widget_schedule_meta">%1$d activas · %2$d pronto</string>
+    <string name="sn_widget_radar_name">Radar de vencimiento</string>
+    <string name="sn_widget_radar_desc">Insignias que aún no tienes y cierran antes</string>
+    <string name="sn_widget_radar_count">%1$d por expirar</string>
+    <string name="sn_widget_progress_name">Progreso de visualización</string>
+    <string name="sn_widget_progress_desc">Seguimiento activo de insignias y drops por ver streams</string>
+    <string name="sn_widget_showcase_name">Vitrina de insignias</string>
+    <string name="sn_widget_showcase_desc">Tus insignias de Twitch recientes o fijadas</string>
+    <string name="sn_widget_section_live">Activas ahora</string>
+    <string name="sn_widget_section_soon">Próximamente</string>
+    <string name="sn_widget_section_quick_earn">Obtención rápida</string>
+    <string name="sn_widget_section_pinned_spotlight">Destacada fijada</string>
+    <string name="sn_widget_section_recent_haul">Recién conseguidas</string>
+    <string name="sn_widget_open_to_sync_title">Abre StreamNook para sincronizar</string>
+    <string name="sn_widget_open_to_sync_sub">El calendario se actualizará tras sincronizar</string>
+    <string name="sn_widget_caught_up_title">Todo al día</string>
+    <string name="sn_widget_caught_up_sub">No hay insignias pendientes por expirar pronto</string>
+    <string name="sn_widget_no_live_title">Sin insignias activas</string>
+    <string name="sn_widget_no_progress_title">Sin progresos activos</string>
+    <string name="sn_widget_sync_badges_title">Abre StreamNook para sincronizar tus insignias</string>
+    <string name="sn_widget_no_pinned_title">Fija insignias favoritas en Recompensas</string>
+    <string name="sn_widget_claim_ready">Lista para reclamar</string>
+    <string name="sn_widget_in_span">en %1$s</string>
+    <string name="sn_widget_cfg_scope">Mostrar insignias</string>
+    <string name="sn_widget_cfg_unowned_only">Solo las que no tienes</string>
+    <string name="sn_widget_cfg_all_badges">Todas las insignias</string>
+    <string name="sn_widget_cfg_filter">Filtro del calendario</string>
+    <string name="sn_widget_cfg_live_and_upcoming">Activas y próximas</string>
+    <string name="sn_widget_cfg_live_only">Solo activas</string>
+    <string name="sn_widget_cfg_upcoming_only">Solo próximas</string>
+    <string name="sn_widget_cfg_horizon">Plazo de cierre</string>
+    <string name="sn_widget_cfg_horizon_any">Cualquier plazo</string>
+    <string name="sn_widget_cfg_horizon_week">En 7 días</string>
+    <string name="sn_widget_cfg_horizon_day">En 24 horas</string>
+    <string name="sn_widget_cfg_source">Fuente de la vitrina</string>
+    <string name="sn_widget_cfg_source_recent">Recién conseguidas</string>
+    <string name="sn_widget_cfg_source_favorites">Favoritas fijadas</string>
+    <string name="sn_widget_cfg_include_emotes">Incluir drops de emoticonos</string>
+    <string name="sn_widget_cfg_save">Guardar widget</string>
+</resources>

@@ -10,7 +10,8 @@
 
 use crate::commands::badges::{get_cached_global_badges, prefetch_global_badges};
 use crate::models::drops::{
-    CompletedDrop, DropCampaign, DropProgress, DropsStatistics, InventoryItem, InventoryResponse,
+    CampaignStatus, CompletedDrop, DropCampaign, DropProgress, DropsStatistics, InventoryItem,
+    InventoryResponse,
 };
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -29,7 +30,7 @@ static BADGE_TITLES: Mutex<Option<(Instant, BadgeTitles)>> = Mutex::new(None);
 /// instead of a spinner for the whole read. A new or removed Drops token (a
 /// sign-out, another account) changes the epoch, so another account's drops
 /// are never shown.
-static LAST: Mutex<Option<(u64, u64, DropsOverview)>> = Mutex::new(None);
+static LAST: Mutex<Option<(u64, u64, sn_i18n::LocaleId, DropsOverview)>> = Mutex::new(None);
 
 /// Numbers each build as it starts, so a slow build can't replace the model a
 /// later one (a claim's rebuild) already kept.
@@ -45,23 +46,117 @@ pub fn next_build() -> u64 {
 /// filed under the old token and never shown for the new one. A build that
 /// started before the kept one (same token) is older news and is dropped.
 pub fn remember(epoch: u64, build: u64, overview: &DropsOverview) {
+    let locale = crate::services::i18n::locale();
     if let Ok(mut slot) = LAST.lock() {
-        if slot.as_ref().is_some_and(|(e, b, _)| *e == epoch && *b > build) {
+        if slot.as_ref().is_some_and(|(e, b, l, _)| *e == epoch && *l == locale && *b > build) {
             return;
         }
-        *slot = Some((epoch, build, overview.clone()));
+        *slot = Some((epoch, build, locale, overview.clone()));
     }
 }
 
 /// The last overview built for the current Drops token, at any age. No lock on
-/// the drops service and no network, so it answers at once.
+/// the drops service and no network, so it answers at once. Any campaign whose
+/// end time passed while cached is pruned before returning (SN-725).
 pub fn last() -> Option<DropsOverview> {
     let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
+    let locale = crate::services::i18n::locale();
     LAST.lock()
         .ok()?
         .as_ref()
-        .filter(|(at, _, _)| *at == epoch)
-        .map(|(_, _, overview)| overview.clone())
+        .filter(|(at, _, loc, _)| *at == epoch && *loc == locale)
+        .map(|(_, _, _, overview)| {
+            let mut snapshot = overview.clone();
+            prune_expired_overview(&mut snapshot, chrono::Utc::now());
+            snapshot
+        })
+}
+
+fn prune_expired_overview(overview: &mut DropsOverview, now: chrono::DateTime<chrono::Utc>) {
+    for game in &mut overview.games {
+        let before = game.active_campaigns.len();
+        game.active_campaigns.retain(|c| c.end_at >= now);
+        if game.active_campaigns.len() != before {
+            game.total_active_drops = game
+                .active_campaigns
+                .iter()
+                .flat_map(|c| &c.time_based_drops)
+                .filter(|d| crate::services::drops_service::is_earnable_drop(d))
+                .count();
+            game.drops_in_progress = game
+                .active_campaigns
+                .iter()
+                .flat_map(|c| &c.time_based_drops)
+                .filter(|d| {
+                    !overview.locked_drops.contains_key(&d.id)
+                        && d.progress
+                            .as_ref()
+                            .is_some_and(|p| !p.is_claimed && p.current_minutes_watched > 0)
+                })
+                .count();
+            game.release_ms = game
+                .active_campaigns
+                .iter()
+                .map(|c| c.start_at.timestamp_millis())
+                .max()
+                .unwrap_or(0);
+        }
+        for item in &mut game.inventory_items {
+            if item.status != CampaignStatus::Expired && item.campaign.end_at < now {
+                item.status = CampaignStatus::Expired;
+            }
+        }
+    }
+    overview.games.retain(|g| !g.active_campaigns.is_empty());
+    for item in &mut overview.inventory_items {
+        if item.status != CampaignStatus::Expired && item.campaign.end_at < now {
+            item.status = CampaignStatus::Expired;
+        }
+    }
+}
+
+/// When a publisher ends a campaign early, Twitch drops it from the active
+/// dashboard list while `Inventory.dropCampaignsInProgress` can still return it
+/// with its original future `endAt` and no `EXPIRED` status. Whenever the live
+/// standard campaign list succeeded (non-empty) and we know when it was fetched
+/// (`Some(fetched_at)`), demote any standard inventory item marked Active whose
+/// campaign id is absent from `campaigns` AND whose `start_at <= fetched_at`
+/// (so a brand-new campaign that launched after a cached fetch is never falsely
+/// marked expired, SN-725).
+pub(crate) fn reconcile_inventory_against_active(
+    inv: &mut InventoryResponse,
+    campaigns: &[DropCampaign],
+    campaigns_fetched_at: Option<chrono::DateTime<chrono::Utc>>,
+) {
+    let Some(fetched_at) = campaigns_fetched_at else {
+        return;
+    };
+    let has_standard_campaigns = campaigns.iter().any(|c| !c.separate_progress);
+    if !has_standard_campaigns {
+        return;
+    }
+    let active_ids: HashSet<&str> = campaigns.iter().map(|c| c.id.as_str()).collect();
+    let mut active = 0;
+    let mut upcoming = 0;
+    let mut expired = 0;
+    for item in &mut inv.items {
+        if !item.campaign.separate_progress
+            && item.status == CampaignStatus::Active
+            && item.campaign.start_at <= fetched_at
+            && !active_ids.contains(item.campaign.id.as_str())
+        {
+            item.status = CampaignStatus::Expired;
+        }
+        match item.status {
+            CampaignStatus::Active => active += 1,
+            CampaignStatus::Upcoming => upcoming += 1,
+            CampaignStatus::Expired => expired += 1,
+        }
+    }
+    inv.active_campaigns = active;
+    inv.upcoming_campaigns = upcoming;
+    inv.expired_campaigns = expired;
+    inv.total_campaigns = inv.items.len() as i32;
 }
 
 /// Badge titles, lowercased: the ones this account has earned, and those plus
@@ -273,17 +368,17 @@ fn build_with_locked(
     }
     if let Some(inv) = inventory {
         for item in &inv.items {
-            let name = if item.campaign.game_name.is_empty() {
-                "Unknown Game"
+            let (id_source, display_name) = if item.campaign.game_name.is_empty() {
+                ("Unknown Game", crate::services::i18n::t("rs-drops-overview-unknown-game"))
             } else {
-                item.campaign.game_name.as_str()
+                (item.campaign.game_name.as_str(), item.campaign.game_name.clone())
             };
             let id = if item.campaign.game_id.is_empty() {
-                format!("generated-{}", name.to_lowercase().split_whitespace().collect::<Vec<_>>().join("-"))
+                format!("generated-{}", id_source.to_lowercase().split_whitespace().collect::<Vec<_>>().join("-"))
             } else {
                 item.campaign.game_id.clone()
             };
-            let key = game_for(&id, name, &item.campaign.image_url);
+            let key = game_for(&id, &display_name, &item.campaign.image_url);
             inventory_rows.push((key, item.clone()));
         }
     }
@@ -469,6 +564,31 @@ fn seen_path(app: &crate::rt::AppHandle) -> Option<PathBuf> {
         .map(|d| d.join("favorite_drop_campaigns.json"))
 }
 
+/// The campaigns the Emote drops alert announces itself, by game, so the
+/// favorite-games alert never announces the same campaign twice.
+fn announced_as_emote_drops(app: &crate::rt::AppHandle, games: &[DropGame]) -> SeenCampaigns {
+    use tauri::Manager;
+    let mut out = SeenCampaigns::new();
+    let floor = app.try_state::<crate::models::settings::AppState>().and_then(|state| {
+        let s = state.settings.lock().unwrap_or_else(|e| e.into_inner());
+        s.emote_drops_on().then_some(s.emote_drops_enabled_at_ms).flatten()
+    });
+    let Some(floor) = floor else { return out };
+    let now = chrono::Utc::now().timestamp_millis();
+    for game in games {
+        let covered = crate::services::emote_standing::emote_campaigns(&game.active_campaigns, now);
+        let ids: Vec<String> = covered
+            .into_iter()
+            .filter(|c| crate::services::emote_alerts::announces_as_new(c.start_ms, floor, now))
+            .map(|c| c.id)
+            .collect();
+        if !ids.is_empty() {
+            out.insert(game.name.to_lowercase(), ids);
+        }
+    }
+    out
+}
+
 /// Announce new campaigns in favourite games (`new-favorite-drops`, one event
 /// per game), and remember what was seen.
 pub fn announce_new_favorite_campaigns(
@@ -482,6 +602,12 @@ pub fn announce_new_favorite_campaigns(
     let seen: Option<SeenCampaigns> = std::fs::read_to_string(&path)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok());
+    let seen = seen.map(|mut s| {
+        for (game, ids) in announced_as_emote_drops(app, games) {
+            s.entry(game).or_default().extend(ids);
+        }
+        s
+    });
     let (found, next) = diff_favorite_campaigns(games, favorites, seen.as_ref());
     if enabled {
         for game in &found {
@@ -504,7 +630,7 @@ pub(crate) fn badge_key(name: &str) -> String {
 
 /// A badge reward's name without the "Chat Badge" / "Badge" Twitch appends
 /// ("WSCI Chat Badge" names the WSCI badge).
-fn badge_reward_key(name: &str) -> String {
+pub(crate) fn badge_reward_key(name: &str) -> String {
     let lower = name.trim().to_lowercase();
     let stem = lower
         .strip_suffix("chat badge")
@@ -651,11 +777,24 @@ pub fn overview(
     titles: BadgeTitles,
     locked: &HashMap<String, String>,
 ) -> DropsOverview {
+    overview_with_campaigns_fetched_at(campaigns, None, progress, inventory, statistics, titles, locked)
+}
+
+pub fn overview_with_campaigns_fetched_at(
+    campaigns: &[DropCampaign],
+    campaigns_fetched_at: Option<chrono::DateTime<chrono::Utc>>,
+    progress: Vec<DropProgress>,
+    inventory: Option<InventoryResponse>,
+    statistics: Option<DropsStatistics>,
+    titles: BadgeTitles,
+    locked: &HashMap<String, String>,
+) -> DropsOverview {
     // The campaign list read beside this inventory has run by now, so every
     // link it saw (expired campaigns too) is known.
     let mut inventory = inventory;
     if let Some(inv) = inventory.as_mut() {
         crate::services::drops_service::fill_account_links(&mut inv.items);
+        reconcile_inventory_against_active(inv, campaigns, campaigns_fetched_at);
     }
     // Chained drops whose earlier drops are not claimed yet are out of reach too.
     let claimed: HashSet<String> = progress.iter().filter(|p| p.is_claimed).map(|p| p.drop_id.clone()).collect();
@@ -1131,5 +1270,69 @@ mod tests {
         assert_eq!(games[0].active_campaigns.len(), 2);
         assert_eq!(games[0].total_active_drops, 5);
         assert!(games[0].all_drops_claimed);
+    }
+
+    #[test]
+    fn early_ended_inventory_campaign_absent_from_live_list_is_demoted_to_expired() {
+        let fetched_at = Utc.with_ymd_and_hms(2026, 9, 10, 12, 0, 0).unwrap();
+        let live_campaign = campaign("live-1", "Active Game", 1, vec![drop("d1", 60, "Reward")]);
+        let mut ended_early = campaign("vault-ended", "Vaultbreakers", 1, vec![drop("d2", 60, "Badge")]);
+        ended_early.end_at = Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap();
+        let mut newly_launched = campaign("brand-new", "Fresh Launch", 11, vec![drop("d3", 60, "Hat")]);
+        newly_launched.start_at = Utc.with_ymd_and_hms(2026, 9, 10, 12, 1, 0).unwrap();
+        newly_launched.end_at = Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap();
+
+        let inv = inventory(
+            vec![
+                item(live_campaign.clone(), 0),
+                item(ended_early, 0),
+                item(newly_launched, 0),
+            ],
+            vec![],
+        );
+        let view = overview_with_campaigns_fetched_at(
+            &[live_campaign],
+            Some(fetched_at),
+            vec![],
+            Some(inv),
+            None,
+            BadgeTitles::default(),
+            &HashMap::new(),
+        );
+        let live_row = view.inventory_items.iter().find(|i| i.campaign.id == "live-1").unwrap();
+        let vault_row = view.inventory_items.iter().find(|i| i.campaign.id == "vault-ended").unwrap();
+        let fresh_row = view.inventory_items.iter().find(|i| i.campaign.id == "brand-new").unwrap();
+        assert_eq!(live_row.status, CampaignStatus::Active);
+        assert_eq!(vault_row.status, CampaignStatus::Expired);
+        assert_eq!(fresh_row.status, CampaignStatus::Active, "a campaign launched after the cached list was fetched must stay Active");
+    }
+
+    #[test]
+    fn cached_overview_prunes_campaigns_whose_end_date_passed() {
+        let now = Utc.with_ymd_and_hms(2026, 10, 2, 0, 0, 0).unwrap();
+        let expired_camp = campaign("old", "Vaultbreakers", 1, vec![drop("d1", 60, "Badge")]);
+        let mut future_camp = campaign("live", "Other Game", 1, vec![drop("d2", 60, "Skin")]);
+        future_camp.end_at = Utc.with_ymd_and_hms(2026, 10, 10, 0, 0, 0).unwrap();
+        let mut multi_expired = campaign("multi-old", "Other Game", 2, vec![drop("d3", 60, "Old")]);
+        multi_expired.end_at = Utc.with_ymd_and_hms(2026, 10, 1, 0, 0, 0).unwrap();
+
+        let inv = inventory(
+            vec![item(expired_camp.clone(), 0), item(future_camp.clone(), 0)],
+            vec![],
+        );
+        let mut view = overview(
+            &[expired_camp, future_camp, multi_expired],
+            vec![],
+            Some(inv),
+            None,
+            BadgeTitles::default(),
+            &HashMap::new(),
+        );
+        prune_expired_overview(&mut view, now);
+        assert_eq!(view.games.len(), 1);
+        assert_eq!(view.games[0].name, "Other Game");
+        assert_eq!(view.games[0].total_active_drops, 1);
+        let old_inv = view.inventory_items.iter().find(|i| i.campaign.id == "old").unwrap();
+        assert_eq!(old_inv.status, CampaignStatus::Expired);
     }
 }

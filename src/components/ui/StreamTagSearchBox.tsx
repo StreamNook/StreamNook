@@ -5,8 +5,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { useStreamTagSearch } from '../../hooks/useStreamTagSearch';
-import { ENTER_HINT, enterPick, TAG_COPY } from '../../utils/streamTags';
+import { ENTER_HINT_KEYS, enterPick, TAG_COPY_KEYS } from '../../utils/streamTags';
 import { TagSuggestionList } from './TagSuggestionList';
+import { useT } from '../../i18n';
 
 export interface StreamTagSearchBoxProps {
     onPick: (tag: string) => void;
@@ -18,6 +19,7 @@ export interface StreamTagSearchBoxProps {
 }
 
 export function StreamTagSearchBox({ onPick, onClose, onHint }: StreamTagSearchBoxProps) {
+    const t = useT();
     const [query, setQuery] = useState('');
     const view = useStreamTagSearch({ query, limit: 8, enabled: true, debounceMs: 250 });
     const pendingEnter = useRef<string | null>(null);
@@ -33,8 +35,8 @@ export function StreamTagSearchBox({ onPick, onClose, onHint }: StreamTagSearchB
         if (pick.kind === 'wait') return;
         pendingEnter.current = null;
         if (pick.kind === 'pick') onPick(pick.tag);
-        else onHint(ENTER_HINT[pick.why]);
-    }, [view, query, onPick, onHint]);
+        else onHint(t(ENTER_HINT_KEYS[pick.why]));
+    }, [view, query, onPick, onHint, t]);
 
     const shown = view !== null && (view.labels.length > 0 || view.typed !== null || view.failed === true);
 
@@ -46,8 +48,8 @@ export function StreamTagSearchBox({ onPick, onClose, onHint }: StreamTagSearchB
                     autoFocus
                     type="text"
                     value={query}
-                    aria-label={TAG_COPY.addTag}
-                    placeholder={TAG_COPY.searchTags}
+                    aria-label={t(TAG_COPY_KEYS.addTag)}
+                    placeholder={t(TAG_COPY_KEYS.searchTags)}
                     onChange={(e) => {
                         pendingEnter.current = null;
                         setQuery(e.target.value);
@@ -57,7 +59,7 @@ export function StreamTagSearchBox({ onPick, onClose, onHint }: StreamTagSearchB
                             e.preventDefault();
                             const pick = enterPick(view, query);
                             if (pick.kind === 'pick') onPick(pick.tag);
-                            else if (pick.kind === 'none') onHint(ENTER_HINT[pick.why]);
+                            else if (pick.kind === 'none') onHint(t(ENTER_HINT_KEYS[pick.why]));
                             else pendingEnter.current = query;
                         } else if (e.key === 'Escape') {
                             e.preventDefault();
@@ -76,7 +78,7 @@ export function StreamTagSearchBox({ onPick, onClose, onHint }: StreamTagSearchB
                     className="absolute top-full left-0 right-0 mt-1 z-30 rounded-lg overflow-hidden border border-white/10 bg-glass-ink/95 backdrop-blur-3xl shadow-[0_12px_32px_rgba(0,0,0,0.6)]"
                 >
                     <TagSuggestionList
-                        heading={`Tags matching "${query.trim()}"`}
+                        heading={t('stream-tag-search-box-matching', { query: query.trim() })}
                         labels={view.labels}
                         typed={view.typed}
                         failed={view.failed === true}

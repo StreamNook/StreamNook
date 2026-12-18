@@ -8,6 +8,7 @@ import { IS_WEBKITGTK } from '../utils/platform';
 import { useAppStore } from '../stores/AppStore';
 import { useFollowsStore } from '../stores/followsStore';
 import { settleOwnSub, subscribePanelLogin } from '../utils/ownSubWatch';
+import { t as translate, useT } from '../i18n';
 
 // In-app Twitch overlay (login, drops sign-in, subscribe): React owns the chrome, the Twitch
 // page is a single native child webview because Twitch can't be iframed.
@@ -110,6 +111,7 @@ function computeLayout(mode: OverlayMode): Layout {
 }
 
 export default function TwitchOverlay() {
+  const t = useT();
   const [overlay, setOverlay] = useState<OverlayState | null>(null);
   const [displayUrl, setDisplayUrl] = useState('');
   const switchToAnotherDevice = useAppStore((s) => s.switchTwitchLoginToAnotherDevice);
@@ -273,7 +275,7 @@ export default function TwitchOverlay() {
         lastKeyRef.current = key;
         invoke('mount_twitch_overlay', { label: overlay.label, url: overlay.url, profile: overlay.profile ?? null, ...args }).catch((e) => {
           Logger.warn('[TwitchOverlay] open failed:', e);
-          useAppStore.getState().addToast(`The Twitch window couldn't open (${String(e)}). Try again.`, 'error');
+          useAppStore.getState().addToast(translate('twitch-overlay-open-failed', { error: String(e) }), 'error');
           // No page means no way to close it from inside: drop the frame too, or
           // it sits over the app empty (the address bar and nothing else).
           setOverlay((cur) => (cur?.label === overlay.label ? null : cur));
@@ -339,14 +341,14 @@ export default function TwitchOverlay() {
             onClick={switchToAnotherDevice}
             className="shrink-0 rounded px-2 py-1 text-[12px] leading-none text-white/60 transition-colors hover:bg-white/10 hover:text-white/90"
           >
-            Sign in on another device
+            {t('twitch-overlay-sign-in-other-device')}
           </button>
         )}
         {withClose && (
           <button
             type="button"
             onClick={close}
-            aria-label="Close"
+            aria-label={t('common-close')}
             className="shrink-0 -mr-1 rounded p-1 text-white/50 transition-colors hover:bg-white/10 hover:text-white/90"
           >
             <X size={15} />

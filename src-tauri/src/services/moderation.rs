@@ -151,10 +151,10 @@ impl ModStep {
         ModStep { action: StepAction::Timeout, seconds: Some(seconds), label: duration_label(seconds) }
     }
     fn delete() -> Self {
-        ModStep { action: StepAction::Delete, seconds: None, label: "Delete".to_string() }
+        ModStep { action: StepAction::Delete, seconds: None, label: tr(ModText::StepDelete) }
     }
     fn ban() -> Self {
-        ModStep { action: StepAction::Ban, seconds: None, label: "Ban".to_string() }
+        ModStep { action: StepAction::Ban, seconds: None, label: tr(ModText::StepBan) }
     }
 }
 
@@ -237,7 +237,7 @@ pub fn parse_timeout_text(text: &str) -> Option<u32> {
 pub fn typed_timeout_step(text: &str) -> Result<ModStep, String> {
     parse_timeout_text(text)
         .map(ModStep::timeout)
-        .ok_or_else(|| "Type a length like 45m, 2h or 3d, up to 14 days.".to_string())
+        .ok_or_else(|| tr(ModText::LengthInvalid))
 }
 
 /// A short label in the largest unit that fits: one part when it divides
@@ -423,10 +423,14 @@ pub fn press_ban(armed: &mut std::collections::HashMap<String, i64>, key: &str, 
 /// The answer to a press that has not banned yet. `say` is false for a press
 /// too soon after the first, which leaves the first prompt to speak.
 pub fn confirm_outcome(platform: Platform, name: &str, left_ms: u32, say: bool) -> ModOutcome {
-    let what = if platform == Platform::YouTube { format!("hide {name} from chat") } else { format!("ban {name}") };
+    let text = if platform == Platform::YouTube { ModText::ConfirmHide } else { ModText::ConfirmBan };
     ModOutcome {
         applied_seconds: None,
-        message: if say { format!("Press again within {} seconds to {what}", BAN_CONFIRM_MS / 1000) } else { String::new() },
+        message: if say {
+            tr_args(text, &[("name", shown(name).into()), ("seconds", (BAN_CONFIRM_MS / 1000).into())])
+        } else {
+            String::new()
+        },
         undoable: false,
         confirm_ms: Some(left_ms),
     }
@@ -444,7 +448,90 @@ fn name_of(req: &ModRequest) -> String {
         .map(str::trim)
         .filter(|n| !n.is_empty())
         .map(str::to_string)
-        .unwrap_or_else(|| "that chatter".to_string())
+        .unwrap_or_default()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ModText {
+    StepDelete,
+    StepBan,
+    LengthInvalid,
+    ConfirmBan,
+    ConfirmHide,
+    Someone,
+    DoneTimeout,
+    DoneBan,
+    DoneHide,
+    DoneUntimeout,
+    DoneUnhide,
+    DoneUnban,
+    DoneDelete,
+    DoneDeleteFrom,
+    DoneWarn,
+    WarnNeedsReason,
+    WarnTwitchOnly,
+}
+
+impl ModText {
+    #[cfg(test)]
+    const ALL: &'static [Self] = &[
+        Self::StepDelete,
+        Self::StepBan,
+        Self::LengthInvalid,
+        Self::ConfirmBan,
+        Self::ConfirmHide,
+        Self::Someone,
+        Self::DoneTimeout,
+        Self::DoneBan,
+        Self::DoneHide,
+        Self::DoneUntimeout,
+        Self::DoneUnhide,
+        Self::DoneUnban,
+        Self::DoneDelete,
+        Self::DoneDeleteFrom,
+        Self::DoneWarn,
+        Self::WarnNeedsReason,
+        Self::WarnTwitchOnly,
+    ];
+
+    const fn label_key(self) -> &'static str {
+        match self {
+            Self::StepDelete => "mod-step-delete",
+            Self::StepBan => "mod-step-ban",
+            Self::LengthInvalid => "mod-length-invalid",
+            Self::ConfirmBan => "mod-confirm-ban",
+            Self::ConfirmHide => "mod-confirm-hide",
+            Self::Someone => "mod-someone",
+            Self::DoneTimeout => "mod-done-timeout",
+            Self::DoneBan => "mod-done-ban",
+            Self::DoneHide => "mod-done-hide",
+            Self::DoneUntimeout => "mod-done-untimeout",
+            Self::DoneUnhide => "mod-done-unhide",
+            Self::DoneUnban => "mod-done-unban",
+            Self::DoneDelete => "mod-done-delete",
+            Self::DoneDeleteFrom => "mod-done-delete-from",
+            Self::DoneWarn => "mod-done-warn",
+            Self::WarnNeedsReason => "mod-warn-needs-reason",
+            Self::WarnTwitchOnly => "mod-warn-twitch-only",
+        }
+    }
+}
+
+fn tr(text: ModText) -> String {
+    crate::services::i18n::t(text.label_key())
+}
+
+fn tr_args(text: ModText, args: &[(&str, sn_i18n::FluentValue<'_>)]) -> String {
+    crate::services::i18n::t_args(text.label_key(), args)
+}
+
+/// The chatter's name, or the words for one when the request named nobody.
+fn shown(name: &str) -> String {
+    if name.is_empty() { tr(ModText::Someone) } else { name.to_string() }
+}
+
+fn about(text: ModText, name: &str) -> String {
+    tr_args(text, &[("name", shown(name).into())])
 }
 
 /// What a successful action did, in words.
@@ -454,7 +541,7 @@ pub fn outcome_for(platform: Platform, action: &ModAction, name: &str) -> ModOut
             let applied = applied_timeout(platform, *seconds);
             ModOutcome {
                 applied_seconds: Some(applied),
-                message: format!("Timed out {} for {}", name, duration_label(applied)),
+                message: tr_args(ModText::DoneTimeout, &[("name", shown(name).into()), ("length", duration_label(applied).into())]),
                 undoable: true,
                 confirm_ms: None,
             }
@@ -463,9 +550,9 @@ pub fn outcome_for(platform: Platform, action: &ModAction, name: &str) -> ModOut
         ModAction::Ban => ModOutcome {
             applied_seconds: None,
             message: if platform == Platform::YouTube {
-                format!("Hid {} from chat", name)
+                about(ModText::DoneHide, name)
             } else {
-                format!("Banned {}", name)
+                about(ModText::DoneBan, name)
             },
             undoable: true,
             confirm_ms: None,
@@ -473,50 +560,64 @@ pub fn outcome_for(platform: Platform, action: &ModAction, name: &str) -> ModOut
         ModAction::Unban { timeout } => ModOutcome {
             applied_seconds: None,
             message: if *timeout {
-                format!("Removed the timeout on {}", name)
+                about(ModText::DoneUntimeout, name)
             } else if platform == Platform::YouTube {
-                format!("{} can chat again", name)
+                about(ModText::DoneUnhide, name)
             } else {
-                format!("Unbanned {}", name)
+                about(ModText::DoneUnban, name)
             },
             undoable: false,
             confirm_ms: None,
         },
         ModAction::Delete { .. } => ModOutcome {
             applied_seconds: None,
-            message: if name == "that chatter" {
-                "Deleted the message".to_string()
-            } else {
-                format!("Deleted a message from {}", name)
-            },
+            message: if name.is_empty() { tr(ModText::DoneDelete) } else { about(ModText::DoneDeleteFrom, name) },
             undoable: false,
             confirm_ms: None,
         },
         ModAction::Warn => ModOutcome {
             applied_seconds: None,
-            message: format!("Warned {}", name),
+            message: about(ModText::DoneWarn, name),
             undoable: false,
             confirm_ms: None,
         },
     }
 }
 
-fn need<'a>(value: &'a Option<String>, what: &str) -> Result<&'a str> {
+#[derive(Debug, Clone, Copy)]
+enum NeedField {
+    Channel,
+    Chatter,
+}
+
+fn need<'a>(value: &'a Option<String>, what: NeedField) -> Result<&'a str> {
     value
         .as_deref()
         .map(str::trim)
         .filter(|v| !v.is_empty())
-        .ok_or_else(|| anyhow!("Missing {} for this moderation action", what))
+        .ok_or_else(|| {
+            let msg = match what {
+                NeedField::Channel => crate::services::i18n::t("rs-moderation-missing-channel"),
+                NeedField::Chatter => crate::services::i18n::t("rs-moderation-missing-chatter"),
+            };
+            anyhow!(msg)
+        })
 }
 
-fn kick_id(value: &Option<String>, what: &str) -> Result<u64> {
+fn kick_id(value: &Option<String>, what: NeedField) -> Result<u64> {
     need(value, what)?
         .parse::<u64>()
-        .map_err(|_| anyhow!("That Kick {} is not a number", what))
+        .map_err(|_| {
+            let msg = match what {
+                NeedField::Channel => crate::services::i18n::t("rs-moderation-kick-channel-not-number"),
+                NeedField::Chatter => crate::services::i18n::t("rs-moderation-kick-chatter-not-number"),
+            };
+            anyhow!(msg)
+        })
 }
 
 fn youtube_slug(req: &ModRequest) -> Result<String> {
-    let raw = need(&req.channel, "channel")?;
+    let raw = need(&req.channel, NeedField::Channel)?;
     Ok(raw.strip_prefix("youtube:").unwrap_or(raw).to_string())
 }
 
@@ -581,8 +682,8 @@ pub async fn moderate(mut req: ModRequest) -> Result<ModOutcome> {
     match (&req.action, platform) {
         (ModAction::Timeout { seconds }, Platform::Twitch) => {
             TwitchService::ban_user(
-                need(&req.broadcaster_id, "channel")?,
-                need(&req.target_user_id, "chatter")?,
+                need(&req.broadcaster_id, NeedField::Channel)?,
+                need(&req.target_user_id, NeedField::Chatter)?,
                 Some(applied_timeout(platform, *seconds)),
                 reason.as_deref(),
             )
@@ -590,8 +691,8 @@ pub async fn moderate(mut req: ModRequest) -> Result<ModOutcome> {
         }
         (ModAction::Ban, Platform::Twitch) => {
             TwitchService::ban_user(
-                need(&req.broadcaster_id, "channel")?,
-                need(&req.target_user_id, "chatter")?,
+                need(&req.broadcaster_id, NeedField::Channel)?,
+                need(&req.target_user_id, NeedField::Chatter)?,
                 None,
                 reason.as_deref(),
             )
@@ -599,18 +700,18 @@ pub async fn moderate(mut req: ModRequest) -> Result<ModOutcome> {
         }
         (ModAction::Unban { .. }, Platform::Twitch) => {
             TwitchService::unban_user(
-                need(&req.broadcaster_id, "channel")?,
-                need(&req.target_user_id, "chatter")?,
+                need(&req.broadcaster_id, NeedField::Channel)?,
+                need(&req.target_user_id, NeedField::Chatter)?,
             )
             .await?
         }
         (ModAction::Delete { message_id }, Platform::Twitch) => {
-            TwitchService::delete_chat_message(need(&req.broadcaster_id, "channel")?, message_id).await?
+            TwitchService::delete_chat_message(need(&req.broadcaster_id, NeedField::Channel)?, message_id).await?
         }
         (ModAction::Timeout { seconds }, Platform::Kick) => {
             crate::services::providers::kick::ban_user(
-                kick_id(&req.broadcaster_id, "channel")?,
-                kick_id(&req.target_user_id, "chatter")?,
+                kick_id(&req.broadcaster_id, NeedField::Channel)?,
+                kick_id(&req.target_user_id, NeedField::Chatter)?,
                 Some(kick_minutes(*seconds)),
                 reason,
             )
@@ -618,8 +719,8 @@ pub async fn moderate(mut req: ModRequest) -> Result<ModOutcome> {
         }
         (ModAction::Ban, Platform::Kick) => {
             crate::services::providers::kick::ban_user(
-                kick_id(&req.broadcaster_id, "channel")?,
-                kick_id(&req.target_user_id, "chatter")?,
+                kick_id(&req.broadcaster_id, NeedField::Channel)?,
+                kick_id(&req.target_user_id, NeedField::Chatter)?,
                 None,
                 reason,
             )
@@ -627,8 +728,8 @@ pub async fn moderate(mut req: ModRequest) -> Result<ModOutcome> {
         }
         (ModAction::Unban { .. }, Platform::Kick) => {
             crate::services::providers::kick::unban_user(
-                kick_id(&req.broadcaster_id, "channel")?,
-                kick_id(&req.target_user_id, "chatter")?,
+                kick_id(&req.broadcaster_id, NeedField::Channel)?,
+                kick_id(&req.target_user_id, NeedField::Chatter)?,
             )
             .await?
         }
@@ -638,7 +739,7 @@ pub async fn moderate(mut req: ModRequest) -> Result<ModOutcome> {
         (ModAction::Timeout { .. }, Platform::YouTube) => {
             crate::services::providers::youtube::ban_user(
                 &youtube_slug(&req)?,
-                need(&req.target_user_id, "chatter")?,
+                need(&req.target_user_id, NeedField::Chatter)?,
                 Some(YOUTUBE_TIMEOUT_SECS),
             )
             .await?
@@ -646,7 +747,7 @@ pub async fn moderate(mut req: ModRequest) -> Result<ModOutcome> {
         (ModAction::Ban, Platform::YouTube) => {
             crate::services::providers::youtube::ban_user(
                 &youtube_slug(&req)?,
-                need(&req.target_user_id, "chatter")?,
+                need(&req.target_user_id, NeedField::Chatter)?,
                 None,
             )
             .await?
@@ -654,7 +755,7 @@ pub async fn moderate(mut req: ModRequest) -> Result<ModOutcome> {
         (ModAction::Unban { .. }, Platform::YouTube) => {
             crate::services::providers::youtube::unban_user(
                 &youtube_slug(&req)?,
-                need(&req.target_user_id, "chatter")?,
+                need(&req.target_user_id, NeedField::Chatter)?,
             )
             .await?
         }
@@ -662,15 +763,15 @@ pub async fn moderate(mut req: ModRequest) -> Result<ModOutcome> {
             crate::services::providers::youtube::delete_message(&youtube_slug(&req)?, message_id).await?
         }
         (ModAction::Warn, Platform::Twitch) => {
-            let reason = reason.as_deref().ok_or_else(|| anyhow!("A warning needs a reason they will see"))?;
+            let reason = reason.as_deref().ok_or_else(|| anyhow!(tr(ModText::WarnNeedsReason)))?;
             TwitchService::warn_chat_user(
-                need(&req.broadcaster_id, "channel")?,
-                need(&req.target_user_id, "chatter")?,
+                need(&req.broadcaster_id, NeedField::Channel)?,
+                need(&req.target_user_id, NeedField::Chatter)?,
                 reason,
             )
             .await?
         }
-        (ModAction::Warn, _) => return Err(anyhow!("Warnings are a Twitch feature")),
+        (ModAction::Warn, _) => return Err(anyhow!(tr(ModText::WarnTwitchOnly))),
     }
 
     Ok(outcome_for(platform, &req.action, &name_of(&req)))
@@ -695,17 +796,25 @@ pub(crate) async fn moderate_token_bound(
                 base,
                 token,
                 moderator_id,
-                need(&req.broadcaster_id, "channel")?,
-                need(&req.target_user_id, "chatter")?,
+                need(&req.broadcaster_id, NeedField::Channel)?,
+                need(&req.target_user_id, NeedField::Chatter)?,
                 *seconds,
                 req.reason.as_deref(),
             )
             .await
         }
         ModAction::Delete { message_id } if !message_id.trim().is_empty() => {
-            TwitchService::delete_chat_message_engine(client, base, token, moderator_id, need(&req.broadcaster_id, "channel")?, message_id).await
+            TwitchService::delete_chat_message_engine(
+                client,
+                base,
+                token,
+                moderator_id,
+                need(&req.broadcaster_id, NeedField::Channel)?,
+                message_id,
+            )
+            .await
         }
-        _ => Err(anyhow!("That moderation step is not available to automations")),
+        _ => Err(anyhow!(crate::services::i18n::t("rs-moderation-automation-step-unavailable"))),
     }
 }
 
@@ -775,6 +884,21 @@ pub fn steps_within(steps: Vec<ModStep>, reach: MessageReach) -> Vec<ModStep> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_mod_text_key_resolves_in_every_locale() {
+        for &locale in sn_i18n::LocaleId::ALL {
+            let tr = sn_i18n::Translator::new(locale);
+            for &item in ModText::ALL {
+                assert!(
+                    tr.try_t(item.label_key()).is_some(),
+                    "{} missing in {}",
+                    item.label_key(),
+                    locale.code()
+                );
+            }
+        }
+    }
 
     #[test]
     fn a_warning_is_worded_and_cannot_be_undone() {

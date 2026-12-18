@@ -216,19 +216,64 @@ export function rankResults(twitch: ChannelItem[], others: ChannelItem[]): Chann
   return [...twitch.slice(0, TWITCH_LEAD), ...others, ...twitch.slice(TWITCH_LEAD)];
 }
 
-/** Read a channel the user typed by hand. Accepts the app's own `provider:channel`
- *  form, so typing `kick:xqc` adds a Kick channel instead of a Twitch channel
- *  literally named "kick:xqc".
+const WATCH_URL_RE = /^(?:https?:\/\/)?(?:www\.|m\.)?(?:twitch\.tv|kick\.com|youtube\.com|youtu\.be|tiktok\.com)\//i;
+
+/** True when the input looks like a pasted stream watch URL. */
+export function isWatchUrl(raw: string): boolean {
+  return WATCH_URL_RE.test(raw.trim());
+}
+
+/** Read a channel the user typed or pasted by hand. Accepts watch URLs
+ *  (twitch.tv/name, kick.com/slug, youtube.com/watch?v=... / youtu.be/... / @handle,
+ *  tiktok.com/@user), leading `@` on bare Twitch logins, and the app's own
+ *  `provider:channel` form (e.g. `kick:xqc`).
  *
- *  parseKey alone is not enough: it reads an unrecognised prefix as a legacy
- *  Twitch login and hands back the whole string, colon included. Anything still
- *  containing a colon after parsing was therefore NOT a provider form, so it is
- *  rejected rather than guessed at. */
+ *  Rejects multi-word queries, punctuation, and unrecognised colon prefixes so
+ *  normal search phrases never turn into broken "+ Add ..." tiles. */
 export function parseTypedChannel(raw: string): { provider: ProviderId; channel: string } | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  const { provider, channel } = parseKey(trimmed);
+
+  // Match pasted watch URLs before colon checks so `https://...` works seamlessly.
+  const twitchUrl = trimmed.match(/^(?:https?:\/\/)?(?:www\.|m\.)?twitch\.tv\/([a-zA-Z0-9_]+)(?:[/?#]|$)/i);
+  if (twitchUrl) {
+    const login = twitchUrl[1].toLowerCase();
+    if (!['videos', 'directory', 'downloads', 'settings', 'moderator', 'popout', 'u', 'p'].includes(login)) {
+      return { provider: 'twitch', channel: login };
+    }
+    return null;
+  }
+  const kickUrl = trimmed.match(/^(?:https?:\/\/)?(?:www\.)?kick\.com\/([a-zA-Z0-9_-]+)(?:[/?#]|$)/i);
+  if (kickUrl) {
+    const slug = kickUrl[1].toLowerCase();
+    if (!['categories', 'browse', 'following', 'video', 'videos'].includes(slug)) {
+      return { provider: 'kick', channel: slug };
+    }
+    return null;
+  }
+  const ytWatch = trimmed.match(/^(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|live\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{6,})/i);
+  if (ytWatch) {
+    return { provider: 'youtube', channel: ytWatch[1] };
+  }
+  const ytHandle = trimmed.match(/^(?:https?:\/\/)?(?:www\.|m\.)?youtube\.com\/(@[a-zA-Z0-9._-]+)(?:[/?#]|$)/i);
+  if (ytHandle) {
+    return { provider: 'youtube', channel: ytHandle[1] };
+  }
+  const tiktokUrl = trimmed.match(/^(?:https?:\/\/)?(?:www\.|m\.)?tiktok\.com\/@([a-zA-Z0-9._-]+)(?:[/?#]|$)/i);
+  if (tiktokUrl) {
+    return { provider: 'tiktok', channel: tiktokUrl[1].toLowerCase() };
+  }
+
+  const normalized = !trimmed.includes(':') ? trimmed.replace(/^@+/, '') : trimmed;
+  if (!normalized || /\s/.test(normalized)) return null;
+  const { provider, channel } = parseKey(normalized);
   if (!channel || channel.includes(':')) return null;
+
+  if (provider === 'twitch' && !/^[a-z0-9_]{1,25}$/i.test(channel)) return null;
+  if (provider === 'kick' && !/^[a-z0-9_-]{1,50}$/i.test(channel)) return null;
+  if (provider === 'youtube' && !/^(@[a-zA-Z0-9._-]+|[a-zA-Z0-9_-]{6,})$/.test(channel)) return null;
+  if (provider === 'tiktok' && !/^@?[a-z0-9._-]+$/i.test(channel)) return null;
+
   return { provider, channel };
 }
 

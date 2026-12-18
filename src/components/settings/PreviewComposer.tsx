@@ -3,14 +3,14 @@
 // here sends or opens anything; the field is read-only.
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import { PaperPlaneTilt } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
-import { composerInputLook, composerLook, composerPaddingLeft, sendButtonClass } from '../chat/composerParts';
+import { composerInputLook, composerLook, composerPaddingLeft, composerVerticalPadding } from '../chat/composerParts';
+import { ComposerSendButton } from '../chat/ComposerSendButton';
 import { EmoteDeckButton } from '../chat/EmoteDeckButton';
 import { fanCards } from '../chat/composerHints';
 import { RoomModeIndicator } from '../chat/RoomModeIndicator';
 import { WalletFace, type WalletPoints } from '../chat/ChannelWallet';
-import { DropsChatBarView, PREVIEW_LINE } from '../chat/DropsChatBar';
+import { DropsChatBarView, previewLine } from '../chat/DropsChatBar';
 import EmoteAutocomplete from '../chat/EmoteAutocomplete';
 import EmoteSearchList from '../chat/EmoteSearchList';
 import { SpellcheckUnderlay } from '../chat/SpellcheckUnderlay';
@@ -56,6 +56,7 @@ export function PreviewComposer({
   }, t);
   const typed = TYPED[section] ?? '';
   const paddingLeft = composerPaddingLeft(false, look.showEmoteButton);
+  const vertical = composerVerticalPadding(14, false, false);
   const field = composerInputLook({ remindOverlay: false, watchStreak: false, commandValid: false, isCommand: false, paddingLeft });
   const spellRanges = useSpellcheck(typed, { enabled: prefs?.spellcheck_enabled ?? true, emoteKey: null });
   const walletButton = useRef<HTMLButtonElement>(null);
@@ -84,7 +85,7 @@ export function PreviewComposer({
     <>
       {section === 'drops' && dropsOn && (
         <div className="px-2">
-          <DropsChatBarView line={PREVIEW_LINE} open={false} />
+          <DropsChatBarView line={previewLine(t)} open={false} />
         </div>
       )}
       <div
@@ -115,7 +116,7 @@ export function PreviewComposer({
                     cards={fanCards('moment', { slash: true, gifs: true })}
                     moment={null}
                     smiley="😀"
-                    label="Emotes, GIFs and commands"
+                    label={t('preview-composer-emote-deck-label')}
                   />
                 )}
                 <AnimatePresence>
@@ -150,13 +151,11 @@ export function PreviewComposer({
                     text={shown}
                     ranges={spellRanges}
                     className="text-sm leading-[1.4]"
-                    style={{ paddingTop: '8px', paddingBottom: '8px', paddingLeft, paddingRight: 'var(--sn-room-pad, 12px)' }}
+                    style={{ paddingTop: vertical.paddingTop, paddingBottom: vertical.paddingBottom, paddingLeft, paddingRight: 'var(--sn-room-pad, 12px)' }}
                   />
                 )}
               </div>
-              <button type="button" tabIndex={-1} className={sendButtonClass(false)} disabled={!shown.trim()}>
-                <PaperPlaneTilt size={20} weight="bold" aria-hidden />
-              </button>
+              <ComposerSendButton tabIndex={-1} disabled={!shown.trim()} ready={!!shown.trim()} />
             </div>
           </div>
         </div>

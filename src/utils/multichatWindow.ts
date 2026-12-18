@@ -3,6 +3,7 @@
 // by `WINDOW_LABEL`; a second call focuses it and emits `multichat-add-channel`
 // so it appends the channel as a tab.
 
+import { t as translate } from '../i18n';
 import { Logger } from './logger';
 
 export interface OpenMultiChatOptions {
@@ -152,7 +153,7 @@ export async function openMultiChatWindow(options: OpenMultiChatOptions = {}): P
     const title =
       options.title ??
       (channelList.length > 1
-        ? `StreamNook MultiChat — ${channelList.length} channels`
+        ? translate('multichat-window-title-count', { count: channelList.length })
         : channelList.length === 1
           ? `StreamNook MultiChat — ${channelList[0].channelName}`
           : 'StreamNook MultiChat');

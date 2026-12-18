@@ -11,7 +11,9 @@
 //! colors of their own. A regular train sends no palette: the apps keep their
 //! own theme-colored rainbow for it.
 
+use crate::services::i18n::{t, t_args};
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 
 /// Where Twitch keeps its hype train marks (read from twitch.tv's banner
 /// code, 2026-11-21; each one checked to answer).
@@ -50,7 +52,7 @@ pub struct Palette {
 /// The kind of train and everything the bars and badges say about it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrainLook {
-    /// `regular`, `golden_kappa`, `treasure`, `mythic`, `community` or `pinata`.
+    /// `regular`, `golden_kappa`, `treasure`, `mythic`, `community`, `pinata` or `promo`.
     pub kind: String,
     /// `heist` for a regular train in the GTA VI theme.
     pub theme: Option<String>,
@@ -102,6 +104,7 @@ pub struct Facts<'a> {
     pub train_type: Option<&'a str>,
     pub golden_kappa: bool,
     pub treasure: bool,
+    pub promo: bool,
     pub shared: bool,
     pub all_time_high: bool,
     /// `treasureTrainDetails`: discount percent and the level it unlocks at.
@@ -114,15 +117,20 @@ pub struct Facts<'a> {
 
 fn kind_of(f: &Facts) -> &'static str {
     match f.train_type.map(str::to_ascii_uppercase).as_deref() {
+        Some("PROMO") | Some("PROMO_TRAIN") | Some("BONUS_ROUND") => "promo",
+        Some("REGULAR") if f.promo => "promo",
         Some("REGULAR") => "regular",
         Some("GOLDEN_KAPPA") => "golden_kappa",
         Some("TREASURE") => "treasure",
         Some("MYTHIC") => "mythic",
         Some("COMMUNITY") => "community",
         Some("PINATA") => "pinata",
-        // No type (an older answer): the flags still say golden or treasure.
+        // No type (an older answer): the flags still say promo, golden or treasure.
+        None if f.promo => "promo",
         None if f.golden_kappa => "golden_kappa",
         None if f.treasure => "treasure",
+        // A promo train with an unrecognized type string still shows as promo.
+        _ if f.promo => "promo",
         // A kind Twitch adds later draws as a regular train until it has a look.
         _ => "regular",
     }
@@ -136,6 +144,102 @@ fn palette(fill: &[&str], accent: &str, badge: &str) -> Option<Palette> {
     })
 }
 
+#[derive(Clone, Copy)]
+enum TrainVariant {
+    Regular,
+    Heist,
+    GoldenKappa,
+    Treasure,
+    Mythic,
+    Community,
+    Pinata,
+    Promo,
+}
+
+#[derive(Clone, Copy)]
+struct TrainKey {
+    variant: TrainVariant,
+    shared: bool,
+}
+
+impl TrainKey {
+    fn name_key(self) -> &'static str {
+        self.variant.name_key(self.shared)
+    }
+}
+impl TrainVariant {
+    #[cfg(test)]
+    const ALL: [TrainVariant; 8] = [
+        TrainVariant::Regular,
+        TrainVariant::Heist,
+        TrainVariant::GoldenKappa,
+        TrainVariant::Treasure,
+        TrainVariant::Mythic,
+        TrainVariant::Community,
+        TrainVariant::Pinata,
+        TrainVariant::Promo,
+    ];
+
+    fn name_key(self, shared: bool) -> &'static str {
+        match (self, shared) {
+            (TrainVariant::Regular, false) => "rs-hype-train-name-regular",
+            (TrainVariant::Heist, false) => "rs-hype-train-name-heist",
+            (TrainVariant::GoldenKappa, false) => "rs-hype-train-name-golden-kappa",
+            (TrainVariant::Treasure, false) => "rs-hype-train-name-treasure",
+            (TrainVariant::Mythic, false) => "rs-hype-train-name-mythic",
+            (TrainVariant::Community, false) => "rs-hype-train-name-community",
+            (TrainVariant::Pinata, false) => "rs-hype-train-name-pinata",
+            (TrainVariant::Promo, false) => "rs-hype-train-name-promo",
+            (TrainVariant::Regular, true) => "rs-hype-train-name-shared-regular",
+            (TrainVariant::Heist, true) => "rs-hype-train-name-shared-heist",
+            (TrainVariant::GoldenKappa, true) => "rs-hype-train-name-shared-golden-kappa",
+            (TrainVariant::Treasure, true) => "rs-hype-train-name-shared-treasure",
+            (TrainVariant::Mythic, true) => "rs-hype-train-name-shared-mythic",
+            (TrainVariant::Community, true) => "rs-hype-train-name-shared-community",
+            (TrainVariant::Pinata, true) => "rs-hype-train-name-shared-pinata",
+            (TrainVariant::Promo, true) => "rs-hype-train-name-shared-promo",
+        }
+    }
+
+    fn short_key(self) -> Option<&'static str> {
+        match self {
+            TrainVariant::Regular => None,
+            TrainVariant::Heist => Some("rs-hype-train-short-heist"),
+            TrainVariant::GoldenKappa => Some("rs-hype-train-short-golden"),
+            TrainVariant::Treasure => Some("rs-hype-train-short-treasure"),
+            TrainVariant::Mythic => Some("rs-hype-train-short-mythic"),
+            TrainVariant::Community => Some("rs-hype-train-short-community"),
+            TrainVariant::Pinata => Some("rs-hype-train-short-pinata"),
+            TrainVariant::Promo => Some("rs-hype-train-short-promo"),
+        }
+    }
+
+    fn bar_name_key(self, shared: bool) -> Option<&'static str> {
+        match (self, shared) {
+            (TrainVariant::Regular, false) => None,
+            (TrainVariant::GoldenKappa, false) => Some("rs-hype-train-bar-golden-kappa"),
+            (TrainVariant::GoldenKappa, true) => Some("rs-hype-train-bar-shared-golden-kappa"),
+            _ => Some(self.name_key(shared)),
+        }
+    }
+
+    fn bar_short_key(self, shared: bool) -> Option<&'static str> {
+        match (self, shared) {
+            (TrainVariant::Regular, false) => None,
+            (TrainVariant::Regular, true) => Some("rs-hype-train-bar-short-shared-regular"),
+            (TrainVariant::GoldenKappa, false) => Some("rs-hype-train-bar-golden-kappa"),
+            (TrainVariant::GoldenKappa, true) => Some("rs-hype-train-bar-shared-golden-kappa"),
+            (other, false) => other.short_key(),
+            (TrainVariant::Heist, true) => Some("rs-hype-train-bar-short-shared-heist"),
+            (TrainVariant::Treasure, true) => Some("rs-hype-train-bar-short-shared-treasure"),
+            (TrainVariant::Mythic, true) => Some("rs-hype-train-bar-short-shared-mythic"),
+            (TrainVariant::Community, true) => Some("rs-hype-train-bar-short-shared-community"),
+            (TrainVariant::Pinata, true) => Some("rs-hype-train-bar-short-shared-pinata"),
+            (TrainVariant::Promo, true) => Some("rs-hype-train-bar-short-shared-promo"),
+        }
+    }
+}
+
 /// The look for one train.
 pub fn train_look(f: &Facts) -> TrainLook {
     let kind = kind_of(f);
@@ -143,56 +247,69 @@ pub fn train_look(f: &Facts) -> TrainLook {
     // Each type's colors, after Twitch's own banners: heist's GTA blue, pink
     // and orange; golden's gold; treasure's cyan to purple; mythic's bronze
     // to gold; community's blue; pinata's party colors (ours).
-    let (base, short, colors) = match (kind, heist) {
-        (_, true) => ("Heist Train", "Heist", palette(&["#445ed6", "#fc52ae", "#ed815f", "#fc52ae", "#445ed6"], "#fc52ae", "#fc52ae")),
+    let (variant, colors) = match (kind, heist) {
+        (_, true) => (
+            TrainVariant::Heist,
+            palette(&["#445ed6", "#fc52ae", "#ed815f", "#fc52ae", "#445ed6"], "#fc52ae", "#fc52ae"),
+        ),
         ("golden_kappa", _) => (
-            "Golden Kappa Train",
-            "Golden",
+            TrainVariant::GoldenKappa,
             palette(&["#b8860b", "#ffd700", "#fff1b8", "#ffd700", "#b8860b"], "#f0b400", "#ffc83d"),
         ),
-        ("treasure", _) => ("Treasure Train", "Treasure", palette(&["#22c7e6", "#7c3aed", "#22c7e6"], "#22b8dd", "#3fd0ff")),
+        ("treasure", _) => (
+            TrainVariant::Treasure,
+            palette(&["#22c7e6", "#7c3aed", "#22c7e6"], "#22b8dd", "#3fd0ff"),
+        ),
         ("mythic", _) => (
-            "Mythic Train",
-            "Mythic",
+            TrainVariant::Mythic,
             palette(&["#8c5a2b", "#d9a94a", "#ffd760", "#d9a94a", "#8c5a2b"], "#d9a94a", "#ffd760"),
         ),
-        ("community", _) => ("Community Train", "Community", palette(&["#1f69ff", "#9ec3ff", "#1f69ff"], "#4d8dff", "#6aa5ff")),
+        ("community", _) => (
+            TrainVariant::Community,
+            palette(&["#1f69ff", "#9ec3ff", "#1f69ff"], "#4d8dff", "#6aa5ff"),
+        ),
         ("pinata", _) => (
-            "Piñata Train",
-            "Piñata",
+            TrainVariant::Pinata,
             palette(&["#d9407a", "#f08a24", "#2fb3c4", "#f08a24", "#d9407a"], "#f08a24", "#f08a24"),
         ),
-        _ => ("Hype Train", "", None),
+        ("promo", _) => (
+            TrainVariant::Promo,
+            palette(&["#7c3aed", "#38bdf8", "#ec4899", "#38bdf8", "#7c3aed"], "#c084fc", "#a855f7"),
+        ),
+        _ => (TrainVariant::Regular, None),
     };
-    let name = if f.shared { format!("Shared {base}") } else { base.to_string() };
+    let train = TrainKey { variant, shared: f.shared };
+    let name = t(train.name_key());
+    let short_name = variant.short_key().map(t).unwrap_or_default();
     let treasure = (kind == "treasure")
         .then_some(f.treasure_details)
         .flatten()
         .filter(|(pct, _)| *pct > 0)
         .map(|(discount_percent, unlock_level)| Treasure { discount_percent, unlock_level: unlock_level.max(1) });
-    let treasure_words = treasure
-        .as_ref()
-        .map(|t| format!("-{}% gifts from L{}", t.discount_percent, t.unlock_level));
-    let treasure_short = treasure.as_ref().map(|t| format!("-{}% at L{}", t.discount_percent, t.unlock_level));
+    let treasure_words = treasure.as_ref().map(|tr| {
+        t_args(
+            "rs-hype-train-treasure-words",
+            &[
+                ("percent", FluentValue::from(i64::from(tr.discount_percent))),
+                ("level", FluentValue::from(i64::from(tr.unlock_level))),
+            ],
+        )
+    });
+    let treasure_short = treasure.as_ref().map(|tr| {
+        t_args(
+            "rs-hype-train-treasure-short",
+            &[
+                ("percent", FluentValue::from(i64::from(tr.discount_percent))),
+                ("level", FluentValue::from(i64::from(tr.unlock_level))),
+            ],
+        )
+    });
     // The bar's type words: the kind's name ("Golden Kappa" without "Train",
     // which reads as one already), "Shared" before it; shortened to the
     // kind's word for a tight row ("Golden Kappa" keeps both, "Golden" alone
     // reads as a color).
-    let label = match base {
-        "Golden Kappa Train" => "Golden Kappa",
-        other => other,
-    };
-    let label_short = match short {
-        "Golden" => "Golden Kappa",
-        "" => "Hype",
-        other => other,
-    };
-    let (bar_name, bar_name_short) = match (f.shared, kind == "regular" && !heist) {
-        (false, true) => (String::new(), String::new()),
-        (true, true) => ("Shared Hype Train".to_string(), "Shared".to_string()),
-        (true, false) => (format!("Shared {label}"), format!("Shared {label_short}")),
-        (false, false) => (label.to_string(), label_short.to_string()),
-    };
+    let bar_name = variant.bar_name_key(f.shared).map(t).unwrap_or_default();
+    let bar_name_short = variant.bar_short_key(f.shared).map(t).unwrap_or_default();
     // Twitch's own mark per type; a plain train keeps the app's train glyph.
     let icon = match (kind, heist) {
         (_, true) => Some(format!("{TWITCH_ASSETS}/heist-train-glitch.png")),
@@ -210,8 +327,8 @@ pub fn train_look(f: &Facts) -> TrainLook {
         all_time_high: f.all_time_high,
         treasure,
         name,
-        short_name: short.to_string(),
-        kickoff: heist.then(|| "The Heist Is On!".to_string()),
+        short_name,
+        kickoff: heist.then(|| t("rs-hype-train-heist-kickoff")),
         treasure_words,
         bar_name,
         bar_name_short,
@@ -246,6 +363,9 @@ mod tests {
             ("MYTHIC", "mythic", "Mythic Train"),
             ("COMMUNITY", "community", "Community Train"),
             ("PINATA", "pinata", "Piñata Train"),
+            ("PROMO", "promo", "Bonus Round"),
+            ("PROMO_TRAIN", "promo", "Bonus Round"),
+            ("BONUS_ROUND", "promo", "Bonus Round"),
         ] {
             let look = train_look(&facts(Some(twitch)));
             assert_eq!(look.kind, kind, "{twitch}");
@@ -260,6 +380,8 @@ mod tests {
         assert_eq!((look.kind.as_str(), look.palette.is_none()), ("regular", true));
         assert_eq!(train_look(&Facts { golden_kappa: true, ..facts(None) }).kind, "golden_kappa");
         assert_eq!(train_look(&Facts { treasure: true, ..facts(None) }).kind, "treasure");
+        assert_eq!(train_look(&Facts { promo: true, ..facts(None) }).kind, "promo");
+        assert_eq!(train_look(&Facts { promo: true, ..facts(Some("REGULAR")) }).kind, "promo");
         assert_eq!(train_look(&facts(None)).kind, "regular");
         // The type wins over a stale flag.
         assert_eq!(train_look(&Facts { golden_kappa: true, ..facts(Some("MYTHIC")) }).kind, "mythic");
@@ -324,5 +446,27 @@ mod tests {
         assert_eq!(look.channel_color.as_deref(), Some("#9147FF"));
         assert!(look.palette.is_none(), "a regular train keeps the app's own look");
         assert_eq!(TrainLook::default().name, "Hype Train");
+    }
+
+    #[test]
+    fn every_train_variant_key_resolves_in_all_locales() {
+        for &locale in sn_i18n::LocaleId::ALL {
+            let tr = sn_i18n::Translator::new(locale);
+            for variant in TrainVariant::ALL {
+                for shared in [false, true] {
+                    let key = variant.name_key(shared);
+                    assert!(tr.try_t(key).is_some(), "{key} missing in {}", locale.code());
+                    if let Some(k) = variant.short_key() {
+                        assert!(tr.try_t(k).is_some(), "{k} missing in {}", locale.code());
+                    }
+                    if let Some(k) = variant.bar_name_key(shared) {
+                        assert!(tr.try_t(k).is_some(), "{k} missing in {}", locale.code());
+                    }
+                    if let Some(k) = variant.bar_short_key(shared) {
+                        assert!(tr.try_t(k).is_some(), "{k} missing in {}", locale.code());
+                    }
+                }
+            }
+        }
     }
 }

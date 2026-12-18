@@ -16,9 +16,10 @@
 //! account, so switching accounts neither replays nor swallows anything.
 
 use anyhow::{anyhow, Result};
-use chrono::{DateTime, TimeZone, Utc};
+use chrono::{DateTime, Datelike, TimeZone, Utc};
 use log::{debug, info, warn};
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
@@ -30,6 +31,7 @@ use crate::models::settings::Settings;
 use crate::rt::AppHandle;
 use crate::services::account_store::AccountStore;
 use crate::services::cache_service;
+use crate::services::i18n::{t, t_args};
 
 const PATH: &str = "/api/v1/membership/gifts";
 
@@ -138,7 +140,29 @@ fn long_date<Tz: TimeZone>(at: &DateTime<Utc>, tz: &Tz) -> String
 where
     Tz::Offset: std::fmt::Display,
 {
-    at.with_timezone(tz).format("%B %-d, %Y").to_string()
+    let local = at.with_timezone(tz);
+    let month = t(match local.month() {
+        1 => "rs-membership-gifts-month-1",
+        2 => "rs-membership-gifts-month-2",
+        3 => "rs-membership-gifts-month-3",
+        4 => "rs-membership-gifts-month-4",
+        5 => "rs-membership-gifts-month-5",
+        6 => "rs-membership-gifts-month-6",
+        7 => "rs-membership-gifts-month-7",
+        8 => "rs-membership-gifts-month-8",
+        9 => "rs-membership-gifts-month-9",
+        10 => "rs-membership-gifts-month-10",
+        11 => "rs-membership-gifts-month-11",
+        _ => "rs-membership-gifts-month-12",
+    });
+    t_args(
+        "rs-membership-gifts-date",
+        &[
+            ("month", FluentValue::from(month)),
+            ("day", FluentValue::from(i64::from(local.day()))),
+            ("year", FluentValue::from(local.year().to_string())),
+        ],
+    )
 }
 
 /// The sentence for one gift, with dates in `tz`.
@@ -147,21 +171,28 @@ where
     Tz::Offset: std::fmt::Display,
 {
     let Some(months) = gift.term_months else {
-        return "Somebody gave you a StreamNook membership. It does not expire.".to_string();
+        return t("rs-membership-gifts-permanent");
     };
-    let mut body = format!(
-        "Somebody gave you {months} month{} of StreamNook membership.",
-        if months == 1 { "" } else { "s" }
-    );
+    let months_arg = FluentValue::from(i64::from(months));
     if let Some(resumes) = gift.billing_resumes_at.as_deref().and_then(parse_time) {
-        body.push_str(&format!(
-            " Your billing is paused until {}, then resumes on its own.",
-            long_date(&resumes, tz)
-        ));
+        t_args(
+            "rs-membership-gifts-months-billing-paused",
+            &[
+                ("months", months_arg),
+                ("date", FluentValue::from(long_date(&resumes, tz))),
+            ],
+        )
     } else if let Some(until) = gift.membership_until.as_deref().and_then(parse_time) {
-        body.push_str(&format!(" Your membership now runs through {}.", long_date(&until, tz)));
+        t_args(
+            "rs-membership-gifts-months-until",
+            &[
+                ("months", months_arg),
+                ("date", FluentValue::from(long_date(&until, tz))),
+            ],
+        )
+    } else {
+        t_args("rs-membership-gifts-months", &[("months", months_arg)])
     }
-    body
 }
 
 fn to_notification(gift: &GiftRow) -> MembershipGiftNotification {

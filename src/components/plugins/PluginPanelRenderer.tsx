@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { PanelChannel, PanelField, PanelSchema, PanelValues } from '../../types/plugins';
 import { Logger } from '../../utils/logger';
+import { useT } from '../../i18n';
 import { Toggle, ChipList, FolderPicker, Slider, Select, ChannelList } from './uiKit';
 
 interface Props {
@@ -15,6 +16,7 @@ interface Props {
  * is. Value changes persist on the host and reach the plugin as on_panel_change.
  */
 const PluginPanelRenderer = ({ pluginId }: Props) => {
+  const t = useT();
   const [schema, setSchema] = useState<PanelSchema | null>(null);
   const [values, setValues] = useState<PanelValues>({});
   const [loaded, setLoaded] = useState(false);
@@ -56,7 +58,7 @@ const PluginPanelRenderer = ({ pluginId }: Props) => {
   if (!schema) {
     return (
       <p className="px-1 py-2 text-[12px] text-textSecondary">
-        This plugin has not registered its settings panel yet. Panels appear after the plugin starts.
+        {t('plugin-panel-not-registered')}
       </p>
     );
   }

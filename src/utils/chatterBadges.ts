@@ -55,7 +55,10 @@ export function visibleChatterBadges<T, S>(
   const badgesOn = design?.show_badges !== false;
   const thirdPartyOn = design?.show_third_party_badges !== false;
   const hidden = design?.hidden_badge_providers ?? NONE;
-  const isHidden = (src?: string) => hidden.includes((src || '').toLowerCase());
+  const isHidden = (src?: string) => {
+    const target = (src || '').toLowerCase();
+    return hidden.some((h) => h.toLowerCase() === target);
+  };
   const keptThirdParty = !thirdPartyOn
     ? NONE
     : hidden.length === 0

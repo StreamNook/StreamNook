@@ -6,6 +6,7 @@ import type { MessageSegment } from '../services/twitchChat';
 import type { ProviderId } from '../types/providers';
 import { Tooltip } from '../components/ui/Tooltip';
 import { useAppStore } from '../stores/AppStore';
+import { useT } from '../i18n';
 import { listsByPrecedence } from './emotePrecedence';
 
 export type EmoteWordMap = ReadonlyMap<string, Emote>;
@@ -227,6 +228,7 @@ export function EmoteText({
   keyPrefix = 'et',
   imgClassName = 'inline-block align-middle object-contain h-5 max-h-5',
 }: EmoteTextProps) {
+  const t = useT();
   const blurUnlisted = useAppStore((s) => s.settings.chat_design?.blur_unlisted_7tv_emotes ?? false);
   const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
   const parts = groupEmoteParts(emoteWords(text, emoteMap));
@@ -249,11 +251,11 @@ export function EmoteText({
           const isBlurred = blurUnlisted && Boolean(emote.isUnlisted) && !revealed.has(emoteKey);
           if (isBlurred) {
             return (
-              <Tooltip key={`${keyPrefix}-${i}`} content={`${emote.name} · Unlisted 7TV emote · Click to reveal`}>
+              <Tooltip key={`${keyPrefix}-${i}`} content={t('emote-text-unlisted-tooltip', { name: emote.name })}>
                 <span
                   role="button"
                   tabIndex={0}
-                  aria-label={`Reveal unlisted 7TV emote ${emote.name}`}
+                  aria-label={t('emote-text-reveal-one', { name: emote.name })}
                   className="inline-flex items-center justify-center align-middle overflow-hidden rounded ring-1 ring-textPrimary/15 cursor-pointer"
                   onClick={(e) => {
                     e.stopPropagation();
@@ -298,15 +300,16 @@ export function EmoteText({
           })
           .filter((k): k is string => k !== null);
         const anyBlurred = blurredMemberKeys.length > 0;
+        const joinedNames = part.emotes.map((e) => e.name).join(' + ');
         const tooltipLabel = anyBlurred
-          ? `${part.emotes.map((e) => e.name).join(' + ')} · Unlisted 7TV emote · Click to reveal`
-          : part.emotes.map((e) => e.name).join(' + ');
+          ? t('emote-text-unlisted-tooltip', { name: joinedNames })
+          : joinedNames;
         return (
           <Tooltip key={`${keyPrefix}-${i}`} content={tooltipLabel}>
             <span
               role={anyBlurred ? 'button' : undefined}
               tabIndex={anyBlurred ? 0 : undefined}
-              aria-label={anyBlurred ? `Reveal unlisted 7TV emotes` : undefined}
+              aria-label={anyBlurred ? t('emote-text-reveal-many') : undefined}
               className={
                 anyBlurred
                   ? 'inline-grid items-center justify-items-center align-middle overflow-hidden rounded ring-1 ring-textPrimary/15 cursor-pointer'

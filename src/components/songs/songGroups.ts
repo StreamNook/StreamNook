@@ -6,6 +6,8 @@
 // viewport moves as pages land.
 
 import type { SongHistoryChange } from '../../utils/songHistory';
+import type { TranslateFn } from '../../i18n';
+import type { AppFormatter } from '../../i18n/format';
 
 /** Where one group starts: `bound` indexes the bounds sent (their count for
  *  "Older"), `start` is the first matched song in it. */
@@ -14,9 +16,10 @@ export interface SongGroup {
   start: number;
 }
 
-/** Group bounds in ms, strictly newest first, and each group's name:
- *  `labels[i]` names the songs heard at or after `ms[i]` (and before
- *  `ms[i - 1]`); the last label, "Older", the songs before every bound. */
+/** Group bounds in ms, strictly newest first, and each group's name as a
+ *  token (`groupLabel` words it): `labels[i]` names the songs heard at or
+ *  after `ms[i]` (and before `ms[i - 1]`); the last label, "older", the songs
+ *  before every bound. */
 export interface Bounds {
   ms: number[];
   labels: string[];
@@ -27,28 +30,36 @@ const MONTHS_BACK = 24;
 /** Years named before the rest are "Older". */
 const YEARS_BACK = 10;
 
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
+/** A group's name in the app language from its token: a keyword (`today`,
+ *  `yesterday`, `week`, `month`, `older`), `m:<month index>` for a month of this
+ *  year, `m:<month index>:<year>` for one before it, or the year itself. */
+export function groupLabel(token: string, t: TranslateFn, fmt: AppFormatter): string {
+  switch (token) {
+    case 'today':
+      return t('songs-group-today');
+    case 'yesterday':
+      return t('songs-group-yesterday');
+    case 'week':
+      return t('songs-group-week');
+    case 'month':
+      return t('songs-group-month');
+    case 'older':
+      return t('songs-group-older');
+  }
+  if (token.startsWith('m:')) {
+    const [, month, year] = token.split(':');
+    return year === undefined ? fmt.monthName(Number(month), 'long') : fmt.date(new Date(Number(year), Number(month), 1), { month: 'long', year: 'numeric' });
+  }
+  return token;
+}
 
 /**
  * The bounds for `now`, in local time and calendar days (a day across a clock
  * change is still one day): today, yesterday, the last seven days, the rest of
- * this month, each earlier month for two years ("September", "September 2025"
- * outside this year), then each earlier year for ten. A bound that is not
- * below the one before it is dropped (early in a month, "Earlier this month"
- * has no days of its own).
+ * this month, each earlier month for two years (a bare month, a month and
+ * year outside this year), then each earlier year for ten. A bound that is not
+ * below the one before it is dropped (early in a month, the rest of this
+ * month has no days of its own).
  */
 export function boundsFor(now: Date): Bounds {
   const y = now.getFullYear();
@@ -62,17 +73,16 @@ export function boundsFor(now: Date): Bounds {
     ms.push(t);
     labels.push(label);
   };
-  add(new Date(y, m, d), 'Today');
-  add(new Date(y, m, d - 1), 'Yesterday');
-  add(new Date(y, m, d - 6), 'This week');
-  add(new Date(y, m, 1), 'Earlier this month');
+  add(new Date(y, m, d), 'today');
+  add(new Date(y, m, d - 1), 'yesterday');
+  add(new Date(y, m, d - 6), 'week');
+  add(new Date(y, m, 1), 'month');
   for (let i = 1; i <= MONTHS_BACK; i++) {
     const at = new Date(y, m - i, 1);
-    const name = MONTH_NAMES[at.getMonth()];
-    add(at, at.getFullYear() === y ? name : `${name} ${at.getFullYear()}`);
+    add(at, at.getFullYear() === y ? `m:${at.getMonth()}` : `m:${at.getMonth()}:${at.getFullYear()}`);
   }
   for (let i = 0; i <= YEARS_BACK; i++) add(new Date(y - i, 0, 1), String(y - i));
-  labels.push('Older');
+  labels.push('older');
   return { ms, labels };
 }
 

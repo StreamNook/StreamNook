@@ -252,4 +252,15 @@ describe('chat top stack: the shared case file', () => {
     expect(charityFolded?.open).toBe(false);
     expect(charityFolded?.form).toBe('strip');
   });
+
+  it('resets collapsed strip height to 0 when toggling strip -> open (SN-899)', () => {
+    const collapsed = [
+      { kind: 'channel_pin' as const, form: 'strip' as const, height: 38, open: false },
+    ];
+    const opened = toggleCard(collapsed, null, [], 'channel_pin');
+    const pin = opened.slots.find((s) => s.kind === 'channel_pin');
+    expect(pin?.open).toBe(true);
+    expect(pin?.form).toBe('open');
+    expect(pin?.height).toBe(0);
+  });
 });

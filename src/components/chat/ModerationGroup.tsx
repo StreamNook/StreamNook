@@ -8,6 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { usePinStore } from '../../stores/pinStore';
 import { readTool, runTool, toolKey, useManagerStore } from './managerStore';
 import { GroupCard, MenuRow, RowButton, type Layout } from './managerKit';
+import { t as translate, useT } from '../../i18n';
 
 const words = (e: unknown, fallback: string) => (typeof e === 'string' && e ? e : fallback);
 
@@ -34,6 +35,7 @@ export function ModerationGroup({
   /** Open the encrypted Mod Room chat view (Tools menu only, SN-789). */
   modRoom?: { unread: number; mentions: number; onOpen: () => void };
 }) {
+  const t = useT();
   const v = useManagerStore();
   const [nukes, setNukes] = useState(0);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -58,14 +60,46 @@ export function ModerationGroup({
   const clear = readTool(v, clearKey);
   const lineOf = (e: { phase: string; line: string | null }) => (e.phase === 'done' || e.phase === 'failed' ? e.line : null);
 
+  const stopNukes = () =>
+    void runTool(nukeKey, async () => {
+      try {
+        const n = await invoke<number>('nuke_stop', { channel: channelLogin });
+        setNukes(0);
+        return { ok: true, message: translate('moderation-group-stopped-nukes', { count: n }) };
+      } catch (e) {
+        return { ok: false, message: words(e, translate('moderation-group-stop-failed')) };
+      }
+    });
+  const unpinMessage = () =>
+    void runTool(unpinKey, async () => {
+      try {
+        await invoke('unpin_chat_message', { broadcasterId: channelId });
+        usePinStore.getState().requestRefresh();
+        return { ok: true, message: translate('moderation-group-unpinned') };
+      } catch (e) {
+        return { ok: false, message: words(e, translate('moderation-group-nothing-pinned')) };
+      }
+    });
+  const clearChat = () => {
+    setConfirmClear(false);
+    void runTool(clearKey, async () => {
+      try {
+        await invoke('clear_chat', { broadcasterId: channelId });
+        return { ok: true, message: translate('moderation-group-chat-cleared') };
+      } catch (e) {
+        return { ok: false, message: words(e, translate('moderation-group-clear-failed')) };
+      }
+    });
+  };
+
   return (
-    <GroupCard title="Moderation" layout={layout} hideTitle={hideTitle}>
+    <GroupCard title={t('moderation-group-title')} layout={layout} hideTitle={hideTitle}>
       {modRoom && (
         <MenuRow
           layout={layout}
           icon={<ShieldCheck size={16} />}
-          label="Mod room"
-          detail="Encrypted mod chat"
+          label={t('moderation-group-mod-room')}
+          detail={t('moderation-group-mod-room-detail')}
           trailing={
             modRoom.unread > 0 ? (
               <span
@@ -80,13 +114,13 @@ export function ModerationGroup({
           onClick={modRoom.onOpen}
         />
       )}
-      {onAnnounce && <MenuRow layout={layout} icon={<Megaphone size={16} />} label="Announce" onClick={onAnnounce} />}
+      {onAnnounce && <MenuRow layout={layout} icon={<Megaphone size={16} />} label={t('moderation-group-announce')} onClick={onAnnounce} />}
       {unbanCount > 0 && (
         <MenuRow
           layout={layout}
           // Coming back in: phosphor 1.4.1 has no open door, and a shut one said the opposite.
           icon={<SignIn size={16} />}
-          label="Unban requests"
+          label={t('moderation-group-unban-requests')}
           trailing={<span className="text-[12px] tabular-nums text-textSecondary">{unbanCount}</span>}
           onClick={() => onOpen('unban')}
         />
@@ -95,7 +129,7 @@ export function ModerationGroup({
         <MenuRow
           layout={layout}
           icon={<Lightning size={16} weight="fill" className="text-warning" />}
-          label="Stop running nuke"
+          label={t('moderation-group-stop-nuke')}
           line={lineOf(nuke)}
           failed={nuke.phase === 'failed'}
           trailing={
@@ -103,19 +137,9 @@ export function ModerationGroup({
               <RowButton
                 layout={layout}
                 disabled={nuke.phase === 'working'}
-                onClick={() =>
-                  void runTool(nukeKey, async () => {
-                    try {
-                      const n = await invoke<number>('nuke_stop', { channel: channelLogin });
-                      setNukes(0);
-                      return { ok: true, message: n === 1 ? 'Stopped 1 running nuke' : `Stopped ${n} running nukes` };
-                    } catch (e) {
-                      return { ok: false, message: words(e, 'Could not stop it') };
-                    }
-                  })
-                }
+                onClick={stopNukes}
               >
-                Stop {nukes}
+                {t('moderation-group-stop-count', { count: nukes })}
               </RowButton>
             )
           }
@@ -124,30 +148,20 @@ export function ModerationGroup({
       <MenuRow
         layout={layout}
         icon={<PushPinSlash size={16} />}
-        label="Unpin message"
+        label={t('moderation-group-unpin-message')}
         line={lineOf(unpin)}
         failed={unpin.phase === 'failed'}
         trailing={
           <RowButton
             layout={layout}
             disabled={unpin.phase === 'working'}
-            onClick={() =>
-              void runTool(unpinKey, async () => {
-                try {
-                  await invoke('unpin_chat_message', { broadcasterId: channelId });
-                  usePinStore.getState().requestRefresh();
-                  return { ok: true, message: 'Message unpinned' };
-                } catch (e) {
-                  return { ok: false, message: words(e, 'Nothing pinned right now') };
-                }
-              })
-            }
+            onClick={unpinMessage}
           >
-            Unpin
+            {t('moderation-group-unpin')}
           </RowButton>
         }
       />
-      <MenuRow layout={layout} icon={<Prohibit size={16} />} label="Blocked terms" onClick={() => onOpen('blocked')} />
+      <MenuRow layout={layout} icon={<Prohibit size={16} />} label={t('moderation-group-blocked-terms')} onClick={() => onOpen('blocked')} />
       {confirmClear ? (
         <div
           onKeyDown={(e) => {
@@ -161,29 +175,19 @@ export function ModerationGroup({
             layout={layout}
             icon={<Eraser size={16} />}
             danger
-            label="Clear everyone's chat?"
+            label={t('moderation-group-clear-everyone')}
             below={
               <>
                 <RowButton
                   layout={layout}
                   tone="commit"
                   autoFocus
-                  onClick={() => {
-                    setConfirmClear(false);
-                    void runTool(clearKey, async () => {
-                      try {
-                        await invoke('clear_chat', { broadcasterId: channelId });
-                        return { ok: true, message: 'Chat cleared' };
-                      } catch (e) {
-                        return { ok: false, message: words(e, 'Could not clear chat') };
-                      }
-                    });
-                  }}
+                  onClick={clearChat}
                 >
-                  Clear
+                  {t('common-clear')}
                 </RowButton>
                 <RowButton layout={layout} onClick={() => setConfirmClear(false)}>
-                  Cancel
+                  {t('common-cancel')}
                 </RowButton>
               </>
             }
@@ -193,12 +197,12 @@ export function ModerationGroup({
         <MenuRow
           layout={layout}
           icon={<Eraser size={16} />}
-          label="Clear chat"
+          label={t('moderation-group-clear-chat')}
           line={lineOf(clear)}
           failed={clear.phase === 'failed'}
           trailing={
             <RowButton layout={layout} disabled={clear.phase === 'working'} onClick={() => setConfirmClear(true)}>
-              Clear
+              {t('common-clear')}
             </RowButton>
           }
         />

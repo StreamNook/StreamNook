@@ -17,6 +17,7 @@
 
 use crate::models::provider_stream::{CategoryPage, ProviderCategory, ProviderStream, StreamPage};
 use crate::services::browse_languages;
+use crate::services::i18n;
 use crate::services::kick_auth_service;
 use crate::services::providers::hls_master;
 use crate::services::providers::key::make_key;
@@ -28,6 +29,7 @@ use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use once_cell::sync::Lazy;
 use serde::Deserialize;
+use sn_i18n::FluentValue;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::Mutex;
@@ -60,9 +62,29 @@ static HTTP: Lazy<reqwest::Client> = Lazy::new(|| {
         .unwrap_or_else(|_| reqwest::Client::new())
 });
 
+#[derive(Clone)]
+struct CachedMaster {
+    qualities: Vec<PlaybackQuality>,
+    /// Earliest JWT `exp` across the master playlist URL and parsed rendition URLs.
+    exp: Option<u64>,
+}
+
 /// Parsed masters, kept so a quality switch re-selects from memory instead of
 /// paying for another multi-second hidden-webview resolve.
-static MASTERS: Lazy<Mutex<HashMap<String, (Instant, Vec<PlaybackQuality>)>>> = Lazy::new(|| Mutex::new(HashMap::new()));
+static MASTERS: Lazy<Mutex<HashMap<String, (Instant, CachedMaster)>>> = Lazy::new(|| Mutex::new(HashMap::new()));
+
+fn earliest_expiry(master_url: &str, qualities: &[PlaybackQuality]) -> Option<u64> {
+    std::iter::once(kick::signed_url_expiry(master_url))
+        .chain(qualities.iter().map(|q| kick::signed_url_expiry(&q.url)))
+        .flatten()
+        .min()
+}
+
+fn master_exp_fresh(exp: Option<u64>, now_unix: u64) -> bool {
+    exp.map_or(true, |e| {
+        now_unix.saturating_add(kick::PLAYBACK_EXP_MARGIN_SECS) < e
+    })
+}
 
 // --- Official API response shapes ------------------------------------------
 
@@ -251,15 +273,32 @@ fn signature_refused(e: &anyhow::Error) -> bool {
     })
 }
 
-/// What the viewer reads once even a freshly signed master was refused.
-const KICK_REFUSED: &str = "Kick refused this stream. Try again in a minute.";
+/// Typed error for a Kick channel that reported offline, so callers checking
+/// liveness do not have to match localized English words.
+#[derive(Debug)]
+struct KickChannelOffline(String);
+
+impl std::fmt::Display for KickChannelOffline {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&i18n::t_args(
+            "rs-kick-media-not-live",
+            &[("slug", FluentValue::from(self.0.as_str()))],
+        ))
+    }
+}
+
+impl std::error::Error for KickChannelOffline {}
+
+pub(crate) fn is_not_live_err(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<KickChannelOffline>().is_some()
+}
 
 /// A master still refused after re-signing reads in plain words; the HTTP
 /// status stays in the log.
 fn refused_in_plain_words(slug: &str, e: anyhow::Error) -> anyhow::Error {
     if signature_refused(&e) {
         log::warn!("[Kick] re-signed master for '{}' was refused too ({})", slug, e);
-        anyhow!(KICK_REFUSED)
+        anyhow!("{}", i18n::t("rs-kick-media-refused"))
     } else {
         e
     }
@@ -525,9 +564,12 @@ impl KickSource {
     {
         if !force {
             if let Ok(cache) = MASTERS.lock() {
-                if let Some((at, qualities)) = cache.get(slug) {
-                    if at.elapsed() < MASTER_TTL && !qualities.is_empty() {
-                        return Ok(qualities.clone());
+                if let Some((at, entry)) = cache.get(slug) {
+                    if at.elapsed() < MASTER_TTL
+                        && !entry.qualities.is_empty()
+                        && master_exp_fresh(entry.exp, kick::unix_now())
+                    {
+                        return Ok(entry.qualities.clone());
                     }
                 }
             }
@@ -550,7 +592,7 @@ impl KickSource {
         }
         let meta = kick::ensure_resolved(slug, true).await?;
         if !meta.is_live {
-            return Err(anyhow!("{} is not live right now", slug));
+            return Err(KickChannelOffline(slug.to_string()).into());
         }
         let master_url = meta
             .playback_url
@@ -571,8 +613,17 @@ impl KickSource {
         if qualities.is_empty() {
             return Err(anyhow!("Kick master playlist for '{}' had no variants", slug));
         }
+        let exp = earliest_expiry(&master_url, &qualities);
         if let Ok(mut cache) = MASTERS.lock() {
-            crate::utils::capped::put_fresh(&mut cache, slug.to_string(), qualities.clone(), MASTER_TTL);
+            crate::utils::capped::put_fresh(
+                &mut cache,
+                slug.to_string(),
+                CachedMaster {
+                    qualities: qualities.clone(),
+                    exp,
+                },
+                MASTER_TTL,
+            );
         }
         Ok(qualities)
     }
@@ -631,10 +682,15 @@ impl StreamSource for KickSource {
             urlencoding::encode(&slug)
         ))
         .await?;
-        let row = rows
-            .into_iter()
-            .next()
-            .ok_or_else(|| anyhow!("Kick channel '{}' not found", slug))?;
+        let row = rows.into_iter().next().ok_or_else(|| {
+            anyhow!(
+                "{}",
+                i18n::t_args(
+                    "rs-kick-media-channel-not-found",
+                    &[("slug", FluentValue::from(slug.as_str()))],
+                )
+            )
+        })?;
         let id = row.broadcaster_user_id;
         let mut named = None;
         let mut avatar = None;
@@ -1164,5 +1220,56 @@ mod master_resign_tests {
             master_error(reqwest::StatusCode::FORBIDDEN).to_string(),
             "Kick playlist fetch failed with 403 Forbidden for 'xqc'"
         );
+    }
+
+    #[tokio::test]
+    async fn a_cached_master_past_its_jwt_exp_misses_cache_and_refetches() {
+        let slug = "jwt-expired-master-slug";
+        let now = kick::unix_now();
+        let stale_quality = PlaybackQuality {
+            name: "1080p60".into(),
+            url: "https://example.live-video.net/stale.m3u8".into(),
+            width: Some(1920),
+            height: Some(1080),
+            fps: Some(60.0),
+            bandwidth: Some(6_000_000),
+        };
+        let fresh_quality = PlaybackQuality {
+            name: "1080p60".into(),
+            url: "https://example.live-video.net/fresh.m3u8".into(),
+            width: Some(1920),
+            height: Some(1080),
+            fps: Some(60.0),
+            bandwidth: Some(6_000_000),
+        };
+        {
+            let mut cache = MASTERS.lock().unwrap();
+            cache.insert(
+                slug.to_string(),
+                (
+                    Instant::now(),
+                    CachedMaster {
+                        qualities: vec![stale_quality],
+                        // Within PLAYBACK_EXP_MARGIN_SECS (15s), even though Instant::now() < MASTER_TTL.
+                        exp: Some(now.saturating_add(5)),
+                    },
+                ),
+            );
+        }
+        let fetched = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let fetched_flag = fetched.clone();
+        let expected = fresh_quality.url.clone();
+        let got = KickSource::new()
+            .qualities_for(slug, false, move |_slug: String, _force| {
+                fetched_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                let q = fresh_quality.clone();
+                async move { Ok(vec![q]) }
+            })
+            .await
+            .expect("should re-fetch when cached JWT exp is within margin");
+        assert!(fetched.load(std::sync::atomic::Ordering::SeqCst));
+        assert_eq!(got[0].url, expected);
+        // Clean up test entry from global cache.
+        MASTERS.lock().unwrap().remove(slug);
     }
 }

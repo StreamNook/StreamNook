@@ -13,12 +13,12 @@
 // Emotes gets no switcher at all. The menu grows upward, so a short window
 // shrinks it from the top (useFitAbove) and the switcher never gets cut off.
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { motion } from 'framer-motion';
 import { usePickerKeepWarm } from './pickerKeepWarm';
 import { Clock, ExternalLink, Flame, Image as ImageIcon, Lock, Settings, Smile, SquareSlash, Star } from 'lucide-react';
-import { ChatCircle, X } from 'phosphor-react';
+import { ChatCircle, Sparkle, X } from 'phosphor-react';
 import { Tooltip } from '../ui/Tooltip';
 import EmoteProviderLogo from './EmoteProviderLogo';
 import { invoke } from '@tauri-apps/api/core';
@@ -56,6 +56,10 @@ import {
   type PersonalOverride,
 } from '../../services/emoteMatch';
 import { EmoteCreditLine } from './EmoteCreditLine';
+import { LegendaryCollection } from './LegendaryCollection';
+import { LegendaryEntryButton } from './LegendaryEntry';
+import { useLegendaryStore } from '../../stores/legendaryStore';
+import { useLocale, useT, type TranslateFn } from '../../i18n';
 import {
   getGifPickerStatus,
   searchGifs,
@@ -65,6 +69,8 @@ import {
   type GifPickerStatus,
 } from '../../services/gifService';
 import { useAppStore } from '../../stores/AppStore';
+import { openBadgesWithTargetInMain } from '../../utils/openBadgesInMain';
+import { useMobileNavStore } from '../../mobile/navStore';
 import { Logger } from '../../utils/logger';
 import { MOD_PREFIX, staticModifierStyle } from '../../utils/emoteModifiers';
 import { PROVIDERS } from '../../types/providers';
@@ -99,7 +105,10 @@ const SEARCH_EMOJI_IN_ALL = 24;
  *  one built from the row (a personal 7TV emote is in no channel set). */
 function rowToEmote(row: EmoteMatchRow, held: Map<string, Emote>): Emote {
   const known = held.get(`${row.provider}:${row.id}`);
-  if (known) return row.isUnlisted && !known.isUnlisted ? { ...known, isUnlisted: true } : known;
+  if (known) {
+    const shown = row.isUnlisted && !known.isUnlisted ? { ...known, isUnlisted: true } : known;
+    return row.legendary && !shown.legendary ? { ...shown, legendary: row.legendary } : shown;
+  }
   return {
     id: row.id,
     name: row.name,
@@ -116,6 +125,7 @@ function rowToEmote(row: EmoteMatchRow, held: Map<string, Emote>): Emote {
     insertText: row.insertText,
     ffzSubOnly: row.locked || undefined,
     isUnlisted: row.isUnlisted,
+    legendary: row.legendary,
   };
 }
 
@@ -160,6 +170,10 @@ function hoverImageUrl(emote: Emote): string {
   if (emote.provider === '7tv') return sevenTvTierUrl(emote.id, '4x');
   if (emote.provider === 'twitch') return emote.url.replace(/\/1\.0$/, '/3.0');
   return emote.localUrl || emote.url;
+}
+
+function emojiCategoryLabel(category: string, translate: TranslateFn): string {
+  return translate.or(`emote-menu-emoji-${category.toLowerCase()}`, category);
 }
 
 function SectionMark({ tab, sectionKey }: { tab: ProviderTab; sectionKey: string }) {
@@ -213,14 +227,30 @@ interface PickerAnswer {
 const GRID_COLS: Record<number, string> = { 3: 'grid-cols-3', 4: 'grid-cols-4', 7: 'grid-cols-7' };
 
 // ── swapping smiley (shared trigger icon) ────────────────────────────────────
+const GIF_BRAND_MARK = 'GIF';
+
 const SMILEY_POOL = ['😀', '😄', '😁', '😆', '🤣', '😂', '😊', '😇', '🙂', '😉', '😌', '😍', '🥰', '😜', '🤪', '😎', '🤩', '🥳', '😏', '😋', '🤗', '🫠', '🫡', '😺'];
 
 export function useSwappingSmiley() {
   const [currentSmiley, setCurrentSmiley] = useState('😀');
   const [isSmileyTransitioning, setIsSmileyTransitioning] = useState(false);
+  const lastCycleAtRef = useRef(0);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+    };
+  }, []);
+
   const cycleEmoteSmiley = useCallback(() => {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - lastCycleAtRef.current < 260) return;
+    lastCycleAtRef.current = now;
+    if (timerRef.current !== null) clearTimeout(timerRef.current);
     setIsSmileyTransitioning(true);
-    setTimeout(() => {
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
       setCurrentSmiley((prev) => {
         const filtered = SMILEY_POOL.filter((s) => s !== prev);
         return filtered[Math.floor(Math.random() * filtered.length)];
@@ -255,6 +285,7 @@ const EmoteGridItem = memo(
     channelLogin?: string;
     channelId?: string;
   }) => {
+    const translate = useT();
     const [hovered, setHovered] = useState(false);
     const is7tv = emote.provider === '7tv';
     const ffzIsSubwoofer = useAppStore((s) => s.ffzIsSubwoofer);
@@ -262,6 +293,7 @@ const EmoteGridItem = memo(
     // BetterTTV modifiers attach to the emote after them, FFZ ones to the
     // emote before, so the hint has to say which.
     const isPrefixModifier = ((emote.modifierFlags ?? 0) & MOD_PREFIX) !== 0;
+    const legendaryRing = !isModifier && !emote.isZeroWidth ? emote.legendary : undefined;
     // Visible but not composable. Two independent sources, one treatment:
     // subscriber-only FFZ effects (incoming messages still render for everyone),
     // and any emote the provider marked locked for this account (YouTube
@@ -370,11 +402,12 @@ const EmoteGridItem = memo(
               previewImg
             )}
             <div className="text-center flex flex-col items-center gap-0.5">
-              <span className="font-bold text-[13px] leading-tight">{emote.name}</span>
               <EmoteCreditLine
                 provider={emote.provider}
                 id={emote.id}
                 name={emote.name}
+                nameClassName="font-bold text-[13px] leading-tight"
+                legendary={emote.legendary}
                 ownerHint={emote.owner_name}
                 originalHint={emote.original_name}
                 channelLogin={channelLogin}
@@ -382,25 +415,23 @@ const EmoteGridItem = memo(
               />
               {isUnlistedBlurred && (
                 <span className="text-[9px] font-bold tracking-wider uppercase text-textMuted mt-0.5">
-                  Unlisted
+                  {translate('emote-menu-unlisted')}
                 </span>
               )}
               {isModifier ? (
                 <span className="text-[9px] font-bold tracking-wider uppercase text-purple-300 mt-0.5 mix-blend-screen drop-shadow-sm">
-                  {isPrefixModifier
-                    ? 'Modifier - applies to the next emote'
-                    : 'Modifier - applies to the previous emote'}
+                  {translate(isPrefixModifier ? 'emote-menu-modifier-next' : 'emote-menu-modifier-previous')}
                 </span>
               ) : (
                 emote.isZeroWidth && (
                   <span className="text-[9px] font-bold tracking-wider uppercase text-yellow-400 mt-0.5 mix-blend-screen drop-shadow-sm">
-                    Zero-Width
+                    {translate('emote-menu-zero-width')}
                   </span>
                 )
               )}
               {emote.ffzSubOnly && (
                 <span className={`text-[9px] font-bold tracking-wider uppercase mt-0.5 mix-blend-screen drop-shadow-sm ${lockedSub ? 'text-white/50' : 'text-emerald-300'}`}>
-                  {lockedSub ? 'FFZ subscriber effect - locked' : 'FFZ subscriber effect'}
+                  {translate(lockedSub ? 'emote-menu-ffz-effect-locked' : 'emote-menu-ffz-effect')}
                 </span>
               )}
               {emote.locked && emote.lockedLabel && (
@@ -417,7 +448,7 @@ const EmoteGridItem = memo(
                   ) : (
                     <img src={replacedBy.url} alt="" className="h-4 w-auto object-contain" />
                   )}
-                  Your personal {emote.name} shows instead
+                  {translate('emote-menu-replaced-by', { name: emote.name })}
                 </span>
               )}
             </div>
@@ -438,8 +469,11 @@ const EmoteGridItem = memo(
                 ? 'ring-1 ring-purple-400/50 bg-purple-400/10'
                 : emote.isZeroWidth
                   ? 'ring-1 ring-yellow-400/50 bg-yellow-400/10'
-                  : ''
+                  : legendaryRing
+                    ? 'sn-legendary-ring'
+                    : ''
             } ${lockedSub ? 'opacity-40 cursor-not-allowed' : replacedBy ? 'opacity-50' : ''}`}
+            data-tier={legendaryRing?.tier}
           >
             {isUnlistedBlurred ? (
               <span className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15">
@@ -452,7 +486,7 @@ const EmoteGridItem = memo(
           {lockedSub && (
             <Lock className="absolute bottom-0.5 right-0.5 w-3 h-3 text-white/60 pointer-events-none" />
           )}
-          <Tooltip content={isFavorited ? 'Remove from favorites' : 'Add to favorites'}>
+          <Tooltip content={translate(isFavorited ? 'emote-menu-favorite-remove' : 'emote-menu-favorite-add')}>
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -606,6 +640,11 @@ export interface EmotePickerPanelProps {
   /** The Images section (upload a picture, its link goes in the box). Off
    *  where there is no message to put it in (the mod room). */
   images?: boolean;
+  /** Open and Share in the Emote Collection. Off where a pick never posts to
+   *  the channel's chat (the mod room). */
+  chestActions?: boolean;
+  /** Bumped to open the Emote Collection (a chest notice, the phone's strip). */
+  collectionRequest?: number;
 }
 
 /** The popover's height when the room above the message box allows it. */
@@ -644,7 +683,10 @@ function EmotePickerPanelView({
   commands,
   gifs: gifsSection = true,
   images = false,
+  chestActions = true,
+  collectionRequest = 0,
 }: EmotePickerPanelProps) {
+  const { revision: localeRevision, t: translate } = useLocale();
   const pickerProvider = isWhisper ? 'whisper' : isTwitch ? 'twitch' : isKick ? 'kick' : isYouTube ? 'youtube' : null;
   const defaultEmoteTab = useAppStore((s) => s.settings.chat_input?.default_emote_tab);
   const resolvedDefault = resolveDefaultEmoteTab(defaultEmoteTab, {
@@ -654,6 +696,11 @@ function EmotePickerPanelView({
     isYouTube,
     hasPickerProvider: !!pickerProvider,
   });
+  const legendaryStatus = useLegendaryStore((s) => s.status);
+  const legendaryRoom = isTwitch && !isWhisper && !!channelLogin;
+  const legendaryEntry = legendaryRoom && !!legendaryStatus?.can_show_entry;
+  const legendaryPending = legendaryRoom && legendaryStatus === null;
+  const legendaryWaiting = legendaryEntry && !!legendaryStatus?.results_waiting;
 
   const [mounted, setMounted] = useState(open);
   const [fullyClosed, setFullyClosed] = useState(!open);
@@ -661,7 +708,7 @@ function EmotePickerPanelView({
   // (adjust-state-on-prop-change), so the first open frame already has it.
   const [seenOpen, setSeenOpen] = useState(open);
   // Commands and Images are detours: every open starts back on the emotes.
-  const [detour, setDetour] = useState<'commands' | 'images' | null>(null);
+  const [detour, setDetour] = useState<'commands' | 'images' | 'collection' | null>(null);
   const showImages = useAppStore((s) => s.settings.chat_input?.image_uploader?.show_in_menu) ?? true;
   const imagesOn = images && showImages;
   const coldOpening = open && !seenOpen && !mounted;
@@ -670,8 +717,15 @@ function EmotePickerPanelView({
     if (open) {
       setMounted(true);
       setFullyClosed(false);
+      setDetour(legendaryWaiting ? 'collection' : null);
+    } else {
       setDetour(null);
     }
+  }
+  const [seenCollectionRequest, setSeenCollectionRequest] = useState(collectionRequest);
+  if (collectionRequest !== seenCollectionRequest) {
+    setSeenCollectionRequest(collectionRequest);
+    if (legendaryEntry) setDetour('collection');
   }
   const releasePicker = useCallback(() => setMounted(false), []);
   usePickerKeepWarm(mounted && !open && fullyClosed, releasePicker);
@@ -693,7 +747,7 @@ function EmotePickerPanelView({
   // The source tabs drop their counts (globals.css `.sn-emote-tabs`) when the
   // panel is too narrow for them; the tooltips keep the exact numbers.
   const [tabRowEl, setTabRowEl] = useState<HTMLDivElement | null>(null);
-  useEffect(() => (tabRowEl ? fitHeaderDensity(tabRowEl, 1, 0) : undefined), [tabRowEl]);
+  useLayoutEffect(() => (tabRowEl ? fitHeaderDensity(tabRowEl, 2, 0) : undefined), [tabRowEl]);
   // Kept with the query it answers. The last answer stays on screen until the
   // next one lands, so narrowing a search never flickers.
   const [searchResult, setSearchResult] = useState<(EmoteMatchResult & { query: string }) | null>(null);
@@ -805,15 +859,15 @@ function EmotePickerPanelView({
         if (outcome.sent) {
           onClose();
         } else {
-          setGifNotice(gifSendMessage(outcome));
+          setGifNotice(gifSendMessage(outcome, translate));
         }
       } catch {
-        setGifNotice('That GIF could not be sent.');
+        setGifNotice(translate('emote-menu-gifs-send-failed'));
       } finally {
         setSendingGifId(null);
       }
     },
-    [channelId, searchQuery, sendingGifId, onClose],
+    [channelId, searchQuery, sendingGifId, onClose, translate],
   );
 
   // The tabs, their counts, the selected tab's sections and every cell's
@@ -821,9 +875,11 @@ function EmotePickerPanelView({
   // (`emote_picker`), asked again whenever the tab, the search, the room's set
   // or your favorites change. YouTube emoji are not in Rust's set yet, so the
   // YouTube tab still groups its own below.
-  type Section = 'emotes' | 'gifs' | 'images' | 'commands';
+  type Section = 'emotes' | 'gifs' | 'images' | 'commands' | 'collection';
   const section: Section =
-    detour === 'commands' && commands
+    detour === 'collection' && legendaryEntry
+      ? 'collection'
+      : detour === 'commands' && commands
       ? 'commands'
       : detour === 'images' && imagesOn
         ? 'images'
@@ -848,28 +904,42 @@ function EmotePickerPanelView({
   const pickerQuery = rustTab && !searching ? effectiveQuery : '';
   const [favoritesVersion, setFavoritesVersion] = useState(0);
   const [usageVersion, setUsageVersion] = useState(0);
+  const [legendaryVersion, setLegendaryVersion] = useState(0);
   useEffect(() => {
     if (!open || !pickerProvider) return;
     let cancelled = false;
-    let unlisten: (() => void) | undefined;
+    const unlisteners: Array<() => void> = [];
+    const keep = (fn: () => void) => {
+      if (cancelled) fn();
+      else unlisteners.push(fn);
+    };
     void listen('emote-usage-updated', () => {
       if (!cancelled) setUsageVersion((v) => v + 1);
     })
-      .then((fn) => {
-        if (cancelled) fn();
-        else unlisten = fn;
-      })
+      .then(keep)
+      .catch(() => {});
+    void listen('legendary-emotes-updated', () => {
+      if (!cancelled) setLegendaryVersion((v) => v + 1);
+    })
+      .then(keep)
       .catch(() => {});
     return () => {
       cancelled = true;
-      unlisten?.();
+      for (const fn of unlisteners) fn();
     };
   }, [open, pickerProvider]);
-  const pickerKey = `${pickerProvider}|${channelLogin ?? ''}|${channelId ?? ''}|${rustTab ? selectedProvider : ''}|${pickerQuery}|${favoritesVersion}|${pickerProvider ? usageVersion : 0}`;
+  const notedOpenRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!open) notedOpenRef.current = null;
+  }, [open]);
+  const pickerKey = `${pickerProvider}|${channelLogin ?? ''}|${channelId ?? ''}|${rustTab ? selectedProvider : ''}|${pickerQuery}|${favoritesVersion}|${pickerProvider ? usageVersion : 0}|${pickerProvider ? legendaryVersion : 0}|${localeRevision}`;
   const [picker, setPicker] = useState<{ key: string; answer: PickerAnswer } | null>(null);
   useEffect(() => {
     if (!open || !pickerProvider || (!channelLogin && !isWhisper)) return;
     let cancelled = false;
+    const openKey = `${pickerProvider}|${channelId || ''}`;
+    const opening = notedOpenRef.current !== openKey;
+    if (opening) notedOpenRef.current = openKey;
     void invoke<PickerAnswer>('emote_picker', {
       provider: pickerProvider,
       channel: channelLogin ?? '',
@@ -877,6 +947,7 @@ function EmotePickerPanelView({
       tab: rustTab ? selectedProvider : null,
       query: pickerQuery,
       tier: inlineEmoteTier(),
+      opening,
     })
       .then((answer) => {
         if (!cancelled) setPicker({ key: pickerKey, answer });
@@ -997,6 +1068,7 @@ function EmotePickerPanelView({
     if (!emojiData) return [];
     const query = effectiveQuery.toLowerCase();
     return Object.entries(emojiData.EMOJI_CATEGORIES)
+      .map(([category, emojis]): [string, string[]] => [emojiCategoryLabel(category, translate), emojis])
       .map(([category, emojis]): [string, string[]] =>
         !query || category.toLowerCase().includes(query)
           ? [category, emojis]
@@ -1010,7 +1082,7 @@ function EmotePickerPanelView({
             ],
       )
       .filter(([, emojis]) => emojis.length > 0);
-  }, [emojiData, effectiveQuery]);
+  }, [emojiData, effectiveQuery, translate]);
   // The same matches as one list, for the cross-source search results.
   const filteredEmojis = useMemo(
     () => emojiSections.flatMap(([category, emojis]) => emojis.map((emoji) => ({ emoji, category }))),
@@ -1048,10 +1120,10 @@ function EmotePickerPanelView({
       (emote.emote_type === 'youtube' ? global : custom).push(emote);
     }
     const groups: PickerGroup[] = [];
-    if (custom.length) groups.push({ key: 'custom', title: 'Channel emoji', columns: 7, emotes: custom });
-    if (global.length) groups.push({ key: 'youtube', title: 'YouTube emoji', columns: 7, emotes: global });
+    if (custom.length) groups.push({ key: 'custom', title: translate('emote-menu-group-channel-emoji'), columns: 7, emotes: custom });
+    if (global.length) groups.push({ key: 'youtube', title: translate('emote-menu-group-youtube-emoji'), columns: 7, emotes: global });
     return groups;
-  }, [youtubeEmotes]);
+  }, [youtubeEmotes, translate]);
 
   const groups: PickerGroup[] = selectedProvider === 'youtube' ? groupedYouTubeEmotes : (rustGroups ?? []);
   const waitingForRust = rustTab && !rustGroups && !!pickerProvider;
@@ -1063,19 +1135,19 @@ function EmotePickerPanelView({
       try {
         if (isFavorited) {
           await removeFavoriteEmote(emote.id);
-          useAppStore.getState().addToast(`Removed ${emote.name} from favorites`, 'info');
+          useAppStore.getState().addToast(translate('emote-menu-toast-favorite-removed', { name: emote.name }), 'info');
         } else {
           await addFavoriteEmote(emote);
-          useAppStore.getState().addToast(`Added ${emote.name} to favorites`, 'success');
+          useAppStore.getState().addToast(translate('emote-menu-toast-favorite-added', { name: emote.name }), 'success');
         }
         // Rust lists the Favorites tab from the saved list: ask again.
         setFavoritesVersion((v) => v + 1);
       } catch (err) {
         Logger.error('Failed to toggle favorite:', err);
-        useAppStore.getState().addToast('Failed to update favorites', 'error');
+        useAppStore.getState().addToast(translate('emote-menu-toast-favorite-failed'), 'error');
       }
     },
-    [],
+    [translate],
   );
 
   if (!mounted && !open) return null;
@@ -1093,13 +1165,18 @@ function EmotePickerPanelView({
     ffz: '#ffffff',
   };
   // The phone's tabs are the iPhone's: the mark over its count, no chip until
-  // selected, so the row stays one short line above the grid.
+  // selected, so the row stays one short line above the grid. On desktop each
+  // capsule sizes proportionally around its padded content and steps cleanly
+  // through fitHeaderDensity (compact padding -> icon-only) before anything
+  // ever touches a pill border.
   const tabClass = (active: boolean) =>
     IS_MOBILE
       ? `flex-1 min-w-0 py-1.5 flex flex-col items-center justify-center gap-0.5 ${active ? 'bg-white/[0.08] text-white [&_.sn-emote-tab-count]:text-white' : 'text-textMuted'}`
-      : `flex-1 h-7 flex items-center justify-center gap-1 ${active ? `${ACCENT_BUTTON} !text-xs` : `${GLAZE_PILL} text-xs`}`;
+      : `sn-emote-tab flex-auto shrink-0 whitespace-nowrap h-7 px-2.5 flex items-center justify-center gap-1.5 ${active ? `${ACCENT_BUTTON} !text-xs` : `${GLAZE_PILL} text-xs`}`;
   /** A tab's number. On the phone it sits under the mark, white when selected. */
-  const countClass = IS_MOBILE ? 'sn-emote-tab-count text-[10px] leading-3 tabular-nums' : 'sn-emote-tab-count text-[10px]';
+  const countClass = IS_MOBILE
+    ? 'sn-emote-tab-count text-[10px] leading-3 tabular-nums'
+    : 'sn-emote-tab-count text-[10.5px] leading-none tabular-nums';
   /** Sections stack closer on the phone and start at the top, as the iPhone's. */
   const listClass = IS_MOBILE ? 'flex flex-col gap-2' : 'flex flex-col gap-4 pt-2';
   /** Inline color for an active tab; undefined leaves the class-driven default.
@@ -1150,25 +1227,25 @@ function EmotePickerPanelView({
   // ever announced as off. On but out of reach (Tier 2/3) shows, with the one
   // thing that gets you in.
   const sections: MenuSwitcherTab<Section>[] = [
-    { key: 'emotes', label: 'Emotes', icon: <Smile size={15} className="flex-shrink-0" aria-hidden /> },
+    { key: 'emotes', label: translate('emote-menu-emotes'), icon: <Smile size={15} className="flex-shrink-0" aria-hidden /> },
     ...(gifStatus?.is_enabled
       ? [{
           key: 'gifs' as const,
           label: 'GIFs',
           icon: (
             <span className="flex-shrink-0 rounded border border-current px-[3px] text-[8.5px] font-extrabold leading-[12px] tracking-wide" aria-hidden>
-              GIF
+              {GIF_BRAND_MARK}
             </span>
           ),
           // Only GIFs has more to say than its label: they need Tier 2 or 3.
-          hint: gifStatus.can_use ? undefined : 'GIFs (Tier 2 or Tier 3 subscribers)',
+          hint: gifStatus.can_use ? undefined : translate('emote-menu-gifs-tier-hint'),
         }]
       : []),
     ...(imagesOn
-      ? [{ key: 'images' as const, label: 'Images', icon: <ImageIcon size={15} className="flex-shrink-0" aria-hidden /> }]
+      ? [{ key: 'images' as const, label: translate('emote-menu-images'), icon: <ImageIcon size={15} className="flex-shrink-0" aria-hidden /> }]
       : []),
     ...(commands
-      ? [{ key: 'commands' as const, label: 'Commands', icon: <SquareSlash size={15} className="flex-shrink-0" aria-hidden /> }]
+      ? [{ key: 'commands' as const, label: translate('emote-menu-commands'), icon: <SquareSlash size={15} className="flex-shrink-0" aria-hidden /> }]
       : []),
   ];
 
@@ -1206,6 +1283,16 @@ function EmotePickerPanelView({
     </Tooltip>
   );
 
+  const openEmoteCatalog = (query?: string) => {
+    const trimmed = query?.trim() || undefined;
+    onClose?.();
+    if (IS_MOBILE) {
+      useMobileNavStore.getState().openRewardsSegment('emotes', trimmed);
+    } else {
+      openBadgesWithTargetInMain(trimmed ? { tab: 'twitch-emotes', query: trimmed } : { tab: 'twitch-emotes' });
+    }
+  };
+
   /** One ranked grid across every source, best match first. Wide emotes take
    *  two or three cells and the grid packs around them, so the order holds
    *  without the ragged rows a flat 7-across grid would leave. */
@@ -1220,13 +1307,15 @@ function EmotePickerPanelView({
     const scopeTotal = searchScope === 'all' ? (searchResult?.total ?? 0) : tabCount(searchScope);
     const capped = showEmotes && scopeTotal > searchEmotes.length;
     if (!searchResult && showEmotes) {
-      return <div className="flex items-center justify-center h-32"><p className="text-xs text-textSecondary">Searching...</p></div>;
+      return <div className="flex items-center justify-center h-32"><p className="text-xs text-textSecondary">{translate('emote-menu-searching')}</p></div>;
     }
+    const showTwitchCatalogHint =
+      isTwitch && (searchScope === 'all' || searchScope === 'twitch') && tabCount('twitch') === 0;
     if ((!showEmotes || searchEmotes.length === 0) && emoji.length === 0) {
       return (
         <div className="flex flex-col items-center justify-center gap-2 h-32 px-6">
           <p className="text-xs text-textSecondary text-center leading-relaxed">
-            {searchScope === 'emoji' ? `No emoji found for "${effectiveQuery}"` : `No emotes found for "${effectiveQuery}"`}
+            {translate(searchScope === 'emoji' ? 'emote-menu-no-emoji-for' : 'emote-menu-no-emotes-for', { query: effectiveQuery })}
           </p>
           {searchScope !== 'all' && tabCount('all') > 0 && (
             <button
@@ -1234,7 +1323,17 @@ function EmotePickerPanelView({
               onClick={() => setSearchScope('all')}
               className="rounded-full px-3 py-1 text-xs font-medium text-textPrimary bg-white/[0.06] hover:bg-white/[0.1] transition-colors"
             >
-              Show {fitAmount(tabCount('all'))} from every tab
+              {translate('emote-menu-show-from-every-tab', { count: fitAmount(tabCount('all')) })}
+            </button>
+          )}
+          {showTwitchCatalogHint && (
+            <button
+              type="button"
+              onClick={() => openEmoteCatalog(effectiveQuery)}
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-accent bg-white/[0.05] hover:bg-white/[0.1] transition-colors"
+            >
+              <Sparkle size={12} weight="duotone" aria-hidden />
+              <span>{translate('emote-catalog-picker-search-more', { query: effectiveQuery })}</span>
             </button>
           )}
         </div>
@@ -1279,7 +1378,7 @@ function EmotePickerPanelView({
             ))}
             {capped && (
               <p className="text-[10px] text-textSecondary opacity-70 text-center pt-2">
-                Showing the best {searchEmotes.length} of {scopeTotal}. Keep typing to narrow it down.
+                {translate('emote-menu-showing-best', { shown: searchEmotes.length, total: scopeTotal })}
               </p>
             )}
           </div>
@@ -1288,7 +1387,7 @@ function EmotePickerPanelView({
           <div className="flex flex-col">
             {searchScope === 'all' && (
               <h3 className="text-[10px] text-textSecondary uppercase tracking-wider font-bold mb-2 -mx-2 px-4 sticky top-0 py-1.5 border-b border-borderSubtle z-10 backdrop-blur-ultra" style={sectionHeadingStyle}>
-                <span className="text-textPrimary">Emoji</span> <span className="opacity-50">({filteredEmojis.length})</span>
+                <span className="text-textPrimary">{translate('emote-menu-emoji')}</span> <span className="opacity-50">({filteredEmojis.length})</span>
               </h3>
             )}
             {chunkArray(emoji, EMOJI_COLS * EMOJI_BLOCK_ROWS).map((block, bi) => (
@@ -1307,10 +1406,20 @@ function EmotePickerPanelView({
                 onClick={() => setSearchScope('emoji')}
                 className="self-center mt-2 text-[10px] text-textSecondary hover:text-white transition-colors"
               >
-                Show all {filteredEmojis.length} emoji
+                {translate('emote-menu-show-all-emoji', { count: filteredEmojis.length })}
               </button>
             )}
           </div>
+        )}
+        {showTwitchCatalogHint && (
+          <button
+            type="button"
+            onClick={() => openEmoteCatalog(effectiveQuery)}
+            className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.03] px-3 py-2 text-[11.5px] font-medium text-textSecondary hover:bg-white/[0.07] hover:text-textPrimary transition-colors"
+          >
+            <Sparkle size={13} weight="duotone" className="text-accent shrink-0" aria-hidden />
+            <span className="truncate">{translate('emote-catalog-picker-search-more', { query: effectiveQuery })}</span>
+          </button>
         )}
       </div>
     );
@@ -1319,9 +1428,9 @@ function EmotePickerPanelView({
   return (
     <motion.div
       initial="closed"
-      variants={{ open: { opacity: 1, y: 0, scale: 1 }, closed: { opacity: 0, y: 10, scale: 0.98 } }}
+      variants={{ open: { opacity: 1, y: 0, scale: 1 }, closed: { opacity: 0, y: 6, scale: 0.98 } }}
       animate={open ? 'open' : 'closed'}
-      transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
       onAnimationComplete={(def) => {
         if (def === 'closed') setFullyClosed(true);
       }}
@@ -1336,11 +1445,20 @@ function EmotePickerPanelView({
     >
       {section === 'commands' && commands && <CommandBrowser {...commands} onClose={onClose} />}
       {section === 'images' && <ImageUploadSection onInsert={(link) => onInsert(link)} />}
+      {section === 'collection' && (
+        <LegendaryCollection
+          open={open}
+          channelId={channelId ?? null}
+          chestActions={chestActions}
+          onBack={() => setDetour(null)}
+          onInsert={(text) => onInsert(text)}
+        />
+      )}
       {/* Kept mounted (only hidden) under Commands and Images, so the grid's
           scroll listener and lazy blocks survive a trip there and back. */}
       <div
         className="flex min-h-0 flex-1 flex-col"
-        style={section === 'commands' || section === 'images' ? { display: 'none' } : undefined}
+        style={section === 'commands' || section === 'images' || section === 'collection' ? { display: 'none' } : undefined}
       >
       <div className={IS_MOBILE ? 'px-2 pt-2 pb-1.5' : 'p-2 border-b border-white/[0.06]'}>
         <div className="flex items-center gap-1.5">
@@ -1350,7 +1468,7 @@ function EmotePickerPanelView({
             <SearchField
               value={searchQuery}
               onChange={onSearchChange}
-              placeholder={selectedProvider === 'gifs' ? 'Search GIFs…' : 'Search emotes…'}
+              placeholder={translate(selectedProvider === 'gifs' ? 'emote-search-placeholder-gifs' : 'emote-search-placeholder')}
               className="flex-1 min-w-0"
               compact
             />
@@ -1360,8 +1478,8 @@ function EmotePickerPanelView({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
-                placeholder={selectedProvider === 'gifs' ? 'Search GIFs...' : 'Search emotes...'}
-                className={`w-full min-w-0 glass-input text-xs px-3 py-1.5 placeholder-textSecondary ${usingExternalQuery ? 'pr-28' : ''}`}
+                placeholder={translate(selectedProvider === 'gifs' ? 'emote-search-placeholder-gifs' : 'emote-search-placeholder')}
+                className={`w-full min-w-0 h-7 glass-input text-xs px-3 py-0 leading-none placeholder-textSecondary ${usingExternalQuery ? 'pr-28' : ''}`}
               />
               {usingExternalQuery && (
                 <span
@@ -1372,7 +1490,7 @@ function EmotePickerPanelView({
                   <span className="truncate">{trimmedExternalQuery}</span>
                   <button
                     type="button"
-                    aria-label="Stop filtering from chat"
+                    aria-label={translate('emote-menu-stop-filtering')}
                     onClick={onDismissExternalQuery}
                     className="grid h-4 w-4 shrink-0 place-items-center rounded text-textSecondary transition-colors hover:text-textPrimary"
                   >
@@ -1382,11 +1500,20 @@ function EmotePickerPanelView({
               )}
             </div>
           )}
+          {legendaryEntry && legendaryStatus ? (
+            <LegendaryEntryButton status={legendaryStatus} onOpen={() => setDetour('collection')} />
+          ) : legendaryPending ? (
+            <span
+              aria-hidden="true"
+              data-legendary-slot=""
+              className={`inline-flex shrink-0 ${IS_MOBILE ? 'h-8 w-8' : 'h-7 w-7'}`}
+            />
+          ) : null}
           {onPopOut && (
-            <Tooltip content="Pop out" side="top">
+            <Tooltip content={translate('emote-menu-pop-out')} side="top">
               <button
                 onClick={onPopOut}
-                aria-label="Pop out the emote menu"
+                aria-label={translate('emote-menu-pop-out-label')}
                 className={`${GLAZE_PILL} shrink-0 inline-flex h-7 w-7 items-center justify-center`}
               >
                 <ExternalLink size={15} />
@@ -1394,7 +1521,7 @@ function EmotePickerPanelView({
             </Tooltip>
           )}
           {onManageEmotes && (
-            <Tooltip content="Manage 7TV emotes" side="top">
+            <Tooltip content={translate('emote-menu-manage-7tv')} side="top">
               <button
                 onClick={() => {
                   onClose();
@@ -1410,47 +1537,47 @@ function EmotePickerPanelView({
         {section === 'emotes' && (
         <div ref={setTabRowEl} className={`sn-emote-tabs flex gap-1 ${IS_MOBILE ? 'mt-1.5' : 'mt-2'}`}>
           {searching && (
-            <Tooltip content={`Everything (${tabCount('all')})`} side="top">
+            <Tooltip content={translate('emote-menu-tab-all-tip', { count: tabCount('all') })} side="top">
               <button onClick={() => setSearchScope('all')} className={tabClass(activeTab === 'all')} style={tabStyle(activeTab === 'all')}>
-                <span className="text-[11px] font-semibold leading-4">All</span>
+                <span className="text-[11px] font-semibold leading-4">{translate('emote-menu-tab-all')}</span>
                 <span className={countClass}>{fitAmount(tabCount('all'))}</span>
               </button>
             </Tooltip>
           )}
           {!searching && !!pickerProvider && (
-            <Tooltip content={`Recent (${tabCount('recent')})`} side="top">
+            <Tooltip content={translate('emote-menu-tab-recent-tip', { count: tabCount('recent') })} side="top">
               <button
                 onClick={() => pickTab('recent')}
-                aria-label="Recent"
+                aria-label={translate('emote-menu-tab-recent')}
                 className={tabClass(activeTab === 'recent')}
                 style={tabStyle(activeTab === 'recent')}
               >
                 <Clock
-                  size={IS_MOBILE ? 16 : 15}
+                  size={IS_MOBILE ? 16 : 14}
                   strokeWidth={2}
-                  className={IS_MOBILE && activeTab === 'recent' ? 'text-accent' : ''}
+                  className={`sn-emote-tab-mark shrink-0 ${IS_MOBILE && activeTab === 'recent' ? 'text-accent' : ''}`}
                   aria-hidden
                 />
                 <span className={countClass}>{fitAmount(tabCount('recent'))}</span>
               </button>
             </Tooltip>
           )}
-          <Tooltip content={`Favorites (${tabCount('favorites')})`} side="top">
+          <Tooltip content={translate('emote-menu-tab-favorites-tip', { count: tabCount('favorites') })} side="top">
             <button onClick={() => pickTab('favorites')} className={tabClass(activeTab === 'favorites')} style={tabStyle(activeTab === 'favorites')}>
               {/* On the phone the star is yellow only while selected, as the
                   provider marks take their color. */}
               {/* A pointed glyph needs a size more to look as big as the logos. */}
-              <span className={`leading-4 ${IS_MOBILE ? 'text-[15px]' : ''} ${IS_MOBILE && activeTab !== 'favorites' ? '' : 'text-yellow-400'}`}>★</span>
+              <span className={`shrink-0 leading-4 ${IS_MOBILE ? 'text-[15px]' : 'text-[13px]'} ${IS_MOBILE && activeTab !== 'favorites' ? '' : 'text-yellow-400'}`}>★</span>
               <span className={countClass}>{fitAmount(tabCount('favorites'))}</span>
             </button>
           </Tooltip>
-          <Tooltip content="Emoji" side="top">
-            <button onClick={() => pickTab('emoji')} aria-label="Emoji" className={tabClass(activeTab === 'emoji')} style={tabStyle(activeTab === 'emoji')}>
+          <Tooltip content={translate('emote-menu-emoji')} side="top">
+            <button onClick={() => pickTab('emoji')} aria-label={translate('emote-menu-emoji')} className={tabClass(activeTab === 'emoji')} style={tabStyle(activeTab === 'emoji')}>
               {IS_MOBILE ? (
                 // The phone's marks stay quiet until selected, as the iPhone's.
                 <Smile size={16} strokeWidth={2} className={activeTab === 'emoji' ? 'text-accent' : ''} aria-hidden />
               ) : (
-                <img src={getAppleEmojiUrl('😀')} alt="😀" className="w-4 h-4" />
+                <img src={getAppleEmojiUrl('😀')} alt="😀" className="sn-emote-tab-mark w-4 h-4 shrink-0" />
               )}
               {searching ? (
                 <span className={countClass}>{fitAmount(tabCount('emoji'))}</span>
@@ -1464,7 +1591,7 @@ function EmotePickerPanelView({
           {isTwitch && (
             <Tooltip content={`Twitch (${tabCount('twitch')})`} side="top">
               <button onClick={() => pickTab('twitch')} className={tabClass(activeTab === 'twitch')} style={tabStyle(activeTab === 'twitch', 'twitch')}>
-                <EmoteProviderLogo provider="twitch" className="w-4 h-4" />
+                <EmoteProviderLogo provider="twitch" className="sn-emote-tab-mark w-4 h-4 shrink-0" />
                 <span className={countClass}>{fitAmount(tabCount('twitch'))}</span>
               </button>
             </Tooltip>
@@ -1472,7 +1599,7 @@ function EmotePickerPanelView({
           {isTwitch && (
             <Tooltip content={`BetterTTV (${tabCount('bttv')})`} side="top">
               <button onClick={() => pickTab('bttv')} className={tabClass(activeTab === 'bttv')} style={tabStyle(activeTab === 'bttv', 'bttv')}>
-                <EmoteProviderLogo provider="bttv" className="w-4 h-4" />
+                <EmoteProviderLogo provider="bttv" className="sn-emote-tab-mark w-4 h-4 shrink-0" />
                 <span className={countClass}>{fitAmount(tabCount('bttv'))}</span>
               </button>
             </Tooltip>
@@ -1480,7 +1607,7 @@ function EmotePickerPanelView({
           {isKick && (
             <Tooltip content={`Kick (${tabCount('kick')})`} side="top">
               <button onClick={() => pickTab('kick')} className={tabClass(activeTab === 'kick')} style={tabStyle(activeTab === 'kick', 'kick')}>
-                <EmoteProviderLogo provider="kick" className="w-4 h-4" />
+                <EmoteProviderLogo provider="kick" className="sn-emote-tab-mark w-4 h-4 shrink-0" />
                 <span className={countClass}>{fitAmount(tabCount('kick'))}</span>
               </button>
             </Tooltip>
@@ -1490,12 +1617,12 @@ function EmotePickerPanelView({
               content={
                 searching || emotes?.youtube.length
                   ? `YouTube (${tabCount('youtube')})`
-                  : 'YouTube (sign in to load this channel’s emoji)'
+                  : translate('emote-menu-tab-youtube-signin')
               }
               side="top"
             >
               <button onClick={() => pickTab('youtube')} className={tabClass(activeTab === 'youtube')} style={tabStyle(activeTab === 'youtube', 'youtube')}>
-                <EmoteProviderLogo provider="youtube" className="w-4 h-4" />
+                <EmoteProviderLogo provider="youtube" className="sn-emote-tab-mark w-4 h-4 shrink-0" />
                 <span className={countClass}>{fitAmount(tabCount('youtube'))}</span>
               </button>
             </Tooltip>
@@ -1506,7 +1633,7 @@ function EmotePickerPanelView({
           {(isTwitch || isKick || isYouTube) && (
             <Tooltip content={`7TV (${tabCount('7tv')})`} side="top">
               <button onClick={() => pickTab('7tv')} className={tabClass(activeTab === '7tv')} style={tabStyle(activeTab === '7tv', '7tv')}>
-                <EmoteProviderLogo provider="7tv" className="w-4 h-4" />
+                <EmoteProviderLogo provider="7tv" className="sn-emote-tab-mark w-4 h-4 shrink-0" />
                 <span className={countClass}>{fitAmount(tabCount('7tv'))}</span>
               </button>
             </Tooltip>
@@ -1514,7 +1641,7 @@ function EmotePickerPanelView({
           {isTwitch && (
             <Tooltip content={`FrankerFaceZ (${tabCount('ffz')})`} side="top">
               <button onClick={() => pickTab('ffz')} className={tabClass(activeTab === 'ffz')} style={tabStyle(activeTab === 'ffz', 'ffz')}>
-                <EmoteProviderLogo provider="ffz" className="w-4 h-4" />
+                <EmoteProviderLogo provider="ffz" className="sn-emote-tab-mark w-4 h-4 shrink-0" />
                 <span className={countClass}>{fitAmount(tabCount('ffz'))}</span>
               </button>
             </Tooltip>
@@ -1534,10 +1661,10 @@ function EmotePickerPanelView({
             // On here, but out of reach: the one thing that gets you in.
             <div className="flex flex-col items-center justify-center h-40 px-6 gap-1.5 text-center">
               <p className="text-xs text-textSecondary leading-relaxed">
-                Tier 2 and Tier 3 subscribers can post GIFs in this channel.
+                {translate('emote-menu-gifs-locked')}
               </p>
               <p className="text-[11px] text-textSecondary opacity-70 leading-relaxed">
-                GIFs other people post still show in your chat.
+                {translate('emote-menu-gifs-others-show')}
               </p>
             </div>
           ) : (
@@ -1547,22 +1674,22 @@ function EmotePickerPanelView({
               )}
               {gifLoadFailed ? (
                 <div className="flex flex-col items-center justify-center h-32 gap-2">
-                  <p className="text-[13px] text-textMuted">Couldn&apos;t load GIFs.</p>
+                  <p className="text-[13px] text-textMuted">{translate('emote-menu-gifs-failed')}</p>
                   <button onClick={retryGifs} className="text-[13px] font-semibold text-accent active:opacity-70">
-                    Try again
+                    {translate('emote-menu-gifs-retry')}
                   </button>
                 </div>
               ) : !gifs ? (
-                <div className="flex items-center justify-center h-32"><p className="text-xs text-textSecondary">Loading GIFs...</p></div>
+                <div className="flex items-center justify-center h-32"><p className="text-xs text-textSecondary">{translate('emote-menu-gifs-loading')}</p></div>
               ) : gifs.length === 0 ? (
-                <div className="flex items-center justify-center h-32"><p className="text-xs text-textSecondary">No GIFs found</p></div>
+                <div className="flex items-center justify-center h-32"><p className="text-xs text-textSecondary">{translate('emote-menu-gifs-empty')}</p></div>
               ) : (
                 // Two columns: GIPHY art is landscape, so a 7-wide emote grid
                 // would render them postage-stamp sized. Fixed row height keeps
                 // the scroll position stable while previews stream in.
                 <div className="grid grid-cols-2 gap-2 px-1">
                   {gifs.map((gif) => (
-                    <Tooltip key={gif.id} content={gif.title || 'GIF'}>
+                    <Tooltip key={gif.id} content={gif.title || GIF_BRAND_MARK}>
                       <button
                         onClick={() => void onPickGif(gif)}
                         disabled={!!sendingGifId}
@@ -1570,7 +1697,7 @@ function EmotePickerPanelView({
                       >
                         <img
                           src={gif.preview_url}
-                          alt={gif.title || 'GIF'}
+                          alt={gif.title || GIF_BRAND_MARK}
                           loading="lazy"
                           decoding={IMG_DECODING}
                           referrerPolicy="no-referrer"
@@ -1578,7 +1705,7 @@ function EmotePickerPanelView({
                         />
                         {sendingGifId === gif.id && (
                           <span className="absolute inset-0 flex items-center justify-center bg-black/60 text-[11px] font-semibold">
-                            Sending...
+                            {translate('emote-menu-gifs-sending')}
                           </span>
                         )}
                       </button>
@@ -1587,7 +1714,7 @@ function EmotePickerPanelView({
                 </div>
               )}
               <p className="text-[10px] text-textSecondary opacity-60 text-center pt-3 pb-1">
-                Powered by GIPHY. Picking a GIF posts it straight to chat.
+                {translate('emote-menu-gifs-powered-by')}
               </p>
             </div>
           )
@@ -1595,9 +1722,9 @@ function EmotePickerPanelView({
           !emojiData ? (
             // The emoji set loads on first open; say so instead of a brief
             // "No emojis found" for a set that has not arrived yet.
-            <div className="flex items-center justify-center h-32"><p className="text-xs text-textSecondary">Loading emojis...</p></div>
+            <div className="flex items-center justify-center h-32"><p className="text-xs text-textSecondary">{translate('emote-menu-emoji-loading')}</p></div>
           ) : emojiSections.length === 0 ? (
-            <div className="flex items-center justify-center h-32"><p className="text-xs text-textSecondary">No emojis found</p></div>
+            <div className="flex items-center justify-center h-32"><p className="text-xs text-textSecondary">{translate('emote-menu-emoji-empty')}</p></div>
           ) : (
             <div className={listClass}>
               {emojiSections.map(([category, filteredCategoryEmojis]) => {
@@ -1626,32 +1753,30 @@ function EmotePickerPanelView({
             </div>
           )
         ) : isLoadingEmotes || waitingForRust || (rustTab && answer && !answer.ready) ? (
-          <div className="flex items-center justify-center h-32"><p className="text-xs text-textSecondary">Loading emotes...</p></div>
+          <div className="flex items-center justify-center h-32"><p className="text-xs text-textSecondary">{translate('emote-menu-emotes-loading')}</p></div>
         ) : groups.length === 0 ? (
           selectedProvider === 'recent' ? (
             <div className="flex flex-col items-center justify-center h-32 px-6 gap-1.5 text-center">
               <Clock size={20} strokeWidth={1.75} className="text-textSecondary opacity-60" aria-hidden />
-              <p className="text-xs font-medium text-textPrimary">No recent emotes yet</p>
+              <p className="text-xs font-medium text-textPrimary">{translate('emote-menu-recent-empty-title')}</p>
               <p className="text-[11px] text-textSecondary leading-relaxed">
-                Emotes you send in chat appear here.
+                {translate('emote-menu-recent-empty-body')}
               </p>
             </div>
           ) : selectedProvider === 'favorites' ? (
             <div className="flex flex-col items-center justify-center h-32 px-6 gap-1.5 text-center">
               <Star size={20} strokeWidth={1.75} className="text-textSecondary opacity-60" aria-hidden />
-              <p className="text-xs font-medium text-textPrimary">No favorites yet</p>
+              <p className="text-xs font-medium text-textPrimary">{translate('emote-menu-favorites-empty-title')}</p>
               <p className="text-[11px] text-textSecondary leading-relaxed">
-                {IS_MOBILE
-                  ? 'Your favorite emotes appear here.'
-                  : 'Hover an emote and click the star to save it here.'}
+                {translate(IS_MOBILE ? 'emote-menu-favorites-empty-body-phone' : 'emote-menu-favorites-empty-body-desktop')}
               </p>
             </div>
           ) : (
             <div className="flex items-center justify-center h-32 px-6">
               <p className="text-xs text-textSecondary text-center leading-relaxed">
                 {selectedProvider === 'youtube' && !effectiveQuery
-                  ? 'Connect your YouTube account to see this channel’s emoji. Until then, only emoji posted in chat appear here.'
-                  : 'No emotes found'}
+                  ? translate('emote-menu-youtube-connect')
+                  : translate('emote-menu-emotes-empty')}
               </p>
             </div>
           )
@@ -1729,11 +1854,12 @@ function EmotePickerPanelView({
                                       hoverPreview
                                     )}
                                     <div className="text-center flex flex-col items-center gap-0.5">
-                                      <span className="font-bold text-[13px] leading-tight">{emote.name}</span>
                                       <EmoteCreditLine
                                         provider={emote.provider}
                                         id={emote.id}
                                         name={emote.name}
+                                        nameClassName="font-bold text-[13px] leading-tight"
+                                        legendary={emote.legendary}
                                         ownerHint={emote.owner_name}
                                         originalHint={emote.original_name}
                                         channelLogin={channelLogin}
@@ -1741,14 +1867,18 @@ function EmotePickerPanelView({
                                       />
                                       {isUnlistedBlurred && (
                                         <span className="text-[9px] font-bold tracking-wider uppercase text-textMuted mt-0.5">
-                                          Unlisted
+                                          {translate('emote-menu-unlisted')}
                                         </span>
                                       )}
                                     </div>
                                   </div>
                                 }
                               >
-                                <button onClick={() => onInsert(emote.insertText ?? emote.name, { fromExternalQuery: usingExternalQuery })} className="flex flex-col items-center gap-1 p-1.5 hover:bg-glass rounded transition-colors w-full">
+                                <button
+                                  onClick={() => onInsert(emote.insertText ?? emote.name, { fromExternalQuery: usingExternalQuery })}
+                                  className={`flex flex-col items-center gap-1 p-1.5 hover:bg-glass rounded transition-colors w-full${emote.legendary ? ' sn-legendary-ring' : ''}`}
+                                  data-tier={emote.legendary?.tier}
+                                >
                                   {isUnlistedBlurred ? (
                                     <span className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15">
                                       {cellImg}
@@ -1761,7 +1891,7 @@ function EmotePickerPanelView({
                                   )}
                                 </button>
                               </Tooltip>
-                              <Tooltip content={isFavorited ? 'Remove from favorites' : 'Add to favorites'}>
+                              <Tooltip content={translate(isFavorited ? 'emote-menu-favorite-remove' : 'emote-menu-favorite-add')}>
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
@@ -1781,6 +1911,16 @@ function EmotePickerPanelView({
                 })}
               </div>
             ))}
+            {selectedProvider === 'twitch' && (
+              <button
+                type="button"
+                onClick={() => openEmoteCatalog()}
+                className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.03] px-3 py-2 text-[11.5px] font-medium text-textSecondary hover:bg-white/[0.07] hover:text-textPrimary transition-colors"
+              >
+                <Sparkle size={13} weight="duotone" className="text-accent shrink-0" aria-hidden />
+                <span>{translate('emote-catalog-picker-more')}</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className={listClass}>
@@ -1833,7 +1973,9 @@ function EmotePickerPanelView({
         )}
       </div>
       </div>
-      {sections.length > 1 && <MenuSwitcher label="Insert" tabs={sections} value={section} onChange={pickSection} />}
+      {sections.length > 1 && (
+        <MenuSwitcher label={translate('emote-menu-switch-label')} tabs={sections} value={section === 'collection' ? 'emotes' : section} onChange={pickSection} />
+      )}
     </motion.div>
   );
 }

@@ -3,13 +3,14 @@
 // one-line bar it folds to. Chat (ChatWidget) owns the pins, the fold and the
 // unpin; Settings > Chat's preview draws the same component with a sample pin.
 import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { StackCard } from './ChatOverlayStack';
 import { FadeScroller } from './FadeScroller';
 import { BANNER_STYLE, GLAZE_BANNER } from '../ui/glazeButtons';
-import { drawsCard, useCardNote, type StackCardControl, type StackKind } from './chatTopStack';
+import { drawsCard, openCardCap, useCardNote, type StackCardControl, type StackKind } from './chatTopStack';
 import { MARKS_ROOM } from './StackMarks';
 import { CaretDown } from 'phosphor-react';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import type { ProviderId } from '../../types/providers';
 import type { MessageSegment } from '../../services/twitchChat';
@@ -97,7 +98,9 @@ export function PinnedBar({
   stack,
   measure,
 }: PinnedBarProps) {
+  const t = useT();
   const design = useAppStore((s) => s.settings.chat_design);
+  const openCardRef = useRef<HTMLDivElement>(null);
   const collapsedStyle = (design?.pinned_collapsed_style ?? 'bar') === 'hidden' ? 'hidden' : 'bar';
   const onPresence = stack?.onPresence;
   const stackId = pinnedStackId(pins, expanded, collapsedStyle);
@@ -113,7 +116,7 @@ export function PinnedBar({
   const hasPins = pins.length > 0;
   // In the stack Rust's form decides which of the two the pin is.
   // Held to the height Rust gave it, the glass takes that as its max-height and its body scrolls.
-  const cap = stack && stack.placed && stack.form === 'open' && stack.height > 0 ? stack.height : 0;
+  const cap = openCardCap(stack);
   const showOpen = hasPins && (stack ? stack.placed && stack.form === 'open' : expanded);
   const showBar =
     hasPins &&
@@ -129,14 +132,17 @@ export function PinnedBar({
     onCollapse();
   };
   const body = (
-    <>
-      <AnimatePresence>
-        {showOpen && (
+    <AnimatePresence mode="popLayout" initial={false}>
+      {showOpen && (
           <motion.div
-            initial={{ opacity: 0, y: -10, scale: 0.96, height: 0 }}
+            key="pin-open"
+            initial={{ opacity: 0, y: -8, scale: 0.98, height: 0 }}
             animate={{ opacity: 1, y: 0, scale: 1, height: 'auto' }}
-            exit={{ opacity: 0, y: -10, scale: 0.96, height: 0 }}
-            transition={{ duration: 0.3, ease: [0.175, 0.885, 0.32, 1.2] }}
+            exit={{ opacity: 0, y: -8, scale: 0.98, height: 0 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            onAnimationStart={() => openCardRef.current?.setAttribute('data-stack-entering', '')}
+            onAnimationComplete={() => openCardRef.current?.removeAttribute('data-stack-entering')}
+            ref={openCardRef}
             // The emote, bits and mod menus' glass, blur and corners.
             className={`${GLAZE_BANNER} relative flex flex-col w-full ${stack ? "" : "max-w-sm mt-2"} pointer-events-auto overflow-hidden origin-top cursor-pointer`}
             style={{ ...BANNER_STYLE, maxHeight: cap > 0 ? cap : undefined }}
@@ -147,7 +153,7 @@ export function PinnedBar({
             role="button"
             tabIndex={0}
             aria-expanded={true}
-            aria-label="Collapse pinned message"
+            aria-label={t('pinned-bar-collapse')}
             onClick={(e) => {
               const target = e.target as HTMLElement;
               if (target.closest('button, a, input, textarea, select, video, [role="button"]:not([data-pin-card]), [data-no-pin-toggle]')) return;
@@ -188,13 +194,13 @@ export function PinnedBar({
                   {/* Unpin (mod-only): clears the current mod pin from the
                       pinned message itself. */}
                   {onUnpin && (
-                    <Tooltip content="Unpin message" side="left">
+                    <Tooltip content={t('pinned-bar-unpin')} side="left">
                       <button
                         type="button"
                         onClick={() => onUnpin(pin.message_id)}
                         style={i === 0 ? { right: `calc(8px + ${MARKS_ROOM})` } : undefined}
                         className="absolute top-2 right-2 z-10 p-1.5 rounded-lg text-textSecondary/70 hover:text-red-400 hover:bg-red-500/15 transition-colors pointer-events-auto"
-                        aria-label="Unpin message"
+                        aria-label={t('pinned-bar-unpin')}
                       >
                         <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="2" x2="22" y1="2" y2="22"/><line x1="12" x2="12" y1="17" y2="22"/><path d="M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h12"/><path d="M15 9.34V6h1a2 2 0 0 0 0-4H7.89"/></svg>
                       </button>
@@ -296,7 +302,7 @@ export function PinnedBar({
                         />
                       )}
                       <span className="text-[11px] text-textSecondary uppercase tracking-wide font-medium">
-                        Pinned by{' '}
+                        {t('pinned-bar-pinned-by')}{' '}
                         <span className="inline-flex items-center gap-1 align-middle ml-0.5">
                           <PinnedChatter
                             variant="line"
@@ -315,20 +321,19 @@ export function PinnedBar({
             </FadeScroller>
           </motion.div>
         )}
-      </AnimatePresence>
       {/* Collapsed state: a thin one-line bar (pin + sender + truncated text)
           instead of hiding the pin entirely. Click to expand. Opt-out via
           chat_design.pinned_collapsed_style === 'hidden'. */}
-      <AnimatePresence>
-        {showBar && (() => {
+      {showBar && (() => {
           const pin = pins[0];
           return (
             <motion.button
+              key="pin-strip"
               type="button"
-              initial={{ opacity: 0, y: -8 }}
+              initial={{ opacity: 0, y: -6 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
               onClick={() => expand(pin.id)}
               data-stack-form="strip"
               style={{ ...BANNER_STYLE, paddingRight: `calc(14px + ${MARKS_ROOM})` }}
@@ -366,8 +371,7 @@ export function PinnedBar({
             </motion.button>
           );
         })()}
-      </AnimatePresence>
-    </>
+    </AnimatePresence>
   );
   // A card of the stack: it floats with the others and Rust says where.
   if (stack) {

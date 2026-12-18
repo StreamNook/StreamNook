@@ -21,6 +21,7 @@ import { useUnbanRequests } from './unbanRequests';
 import { collapseTarget, groupPages, initialPage, isPanelKind, lastPage, liveFromRoom, liveHeld, rememberPage, useManagerStore } from './managerStore';
 import { Dropdown } from '../ui/Dropdown';
 import { IconButton, LABEL, QUIET_PILL, easeFor, useEscape, useInstant } from './managerKit';
+import { useT } from '../../i18n';
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -57,6 +58,7 @@ export function ManageChannelWindow({
   onCollapse,
   onClose,
 }: Props) {
+  const t = useT();
   const dialogRef = useRef<HTMLDivElement>(null);
   const v = useManagerStore();
   const instant = useInstant();
@@ -135,11 +137,11 @@ export function ManageChannelWindow({
   if (!view) {
     body = (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-        <p className="text-[13.5px] text-textSecondary">{error ?? 'Loading…'}</p>
+        <p className="text-[13.5px] text-textSecondary">{error ?? t('common-loading')}</p>
         {error && (
           <button type="button" onClick={onRetry} className={`${QUIET_PILL} flex h-8 items-center gap-1.5 px-3.5 text-[13px]`}>
             <ArrowClockwise size={13} weight="bold" aria-hidden />
-            Try again
+            {t('common-try-again')}
           </button>
         )}
       </div>
@@ -178,7 +180,7 @@ export function ManageChannelWindow({
             live={liveFromRoom(roomState)}
           />
         ) : (
-          <p className="text-[13px] text-textSecondary">{view.problems.find((p) => p.startsWith('Chat')) ?? 'Loading…'}</p>
+          <p className="text-[13px] text-textSecondary">{view.problems.find((p) => p.startsWith('Chat')) ?? t('common-loading')}</p>
         )}
       </div>
     );
@@ -202,11 +204,16 @@ export function ManageChannelWindow({
       );
   }
 
-  const title = sub === 'blocked' ? 'Blocked terms' : sub === 'unban' ? 'Unban requests' : (row?.label ?? (page && isPanelKind(page) ? TITLES[page].title : 'Manage channel'));
+  const title =
+    sub === 'blocked'
+      ? t('manage-channel-window-blocked-terms')
+      : sub === 'unban'
+        ? t('manage-channel-window-unban-requests')
+        : (row?.label ?? (page && isPanelKind(page) ? TITLES[page].title : t('manage-channel-window-title')));
 
   const nav = (
     <nav
-      aria-label="Manage channel"
+      aria-label={t('manage-channel-window-title')}
       // Under 760 px the header's page menu stands in for it: a strip of
       // pages there would cut the last ones off with nothing saying so.
       className="hidden w-[208px] flex-shrink-0 flex-col gap-3 overflow-y-auto border-r border-textPrimary/[0.06] px-2.5 py-4 min-[760px]:flex"
@@ -257,7 +264,7 @@ export function ManageChannelWindow({
         onKeyDown={trapTab}
         role="dialog"
         aria-modal
-        aria-label="Manage channel"
+        aria-label={t('manage-channel-window-title')}
         data-sn-owns-keys=""
         tabIndex={-1}
         initial={{ opacity: 0, y: 8, scale: 0.97 }}
@@ -269,7 +276,7 @@ export function ManageChannelWindow({
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="flex items-center gap-2 px-5 pb-3 pt-4">
             {sub && (
-              <IconButton label="Back" onClick={() => setSub(null)} size="h-[30px] w-[30px]">
+              <IconButton label={t('common-back')} onClick={() => setSub(null)} size="h-[30px] w-[30px]">
                 <CaretLeft size={15} weight="bold" />
               </IconButton>
             )}
@@ -281,7 +288,7 @@ export function ManageChannelWindow({
                     value={page}
                     options={pages.map((p) => ({ value: p.id, label: p.live ? `${p.label} · ${p.live}` : p.label }))}
                     onChange={(p) => go(p)}
-                    ariaLabel="Page"
+                    ariaLabel={t('manage-channel-window-page')}
                     className="text-[16px] font-semibold leading-tight text-textPrimary"
                   />
                 </div>
@@ -298,11 +305,11 @@ export function ManageChannelWindow({
             {/* On the title's line, not centered on title and subtitle. */}
             <div className="-mt-[5px] flex gap-2 self-start">
               {collapse && !sub && (
-                <IconButton label="Back to the panel" onClick={() => onCollapse(collapse)} size="h-[30px] w-[30px]">
+                <IconButton label={t('manage-channel-window-back-to-panel')} onClick={() => onCollapse(collapse)} size="h-[30px] w-[30px]">
                   <CornersIn size={16} />
                 </IconButton>
               )}
-              <IconButton label="Close" onClick={close} size="h-[30px] w-[30px]">
+              <IconButton label={t('common-close')} onClick={close} size="h-[30px] w-[30px]">
                 <X size={15} />
               </IconButton>
             </div>

@@ -5,6 +5,7 @@ import { Tooltip } from '../ui/Tooltip';
 import { deriveDropProgressDisplay } from '../../utils/dropProgressDisplay';
 import { useAppStore } from '../../stores/AppStore';
 import { CardChip } from '../ui/CardChip';
+import { useT } from '../../i18n';
 
 interface GameCardProps {
     game: UnifiedGame;
@@ -101,6 +102,7 @@ export default function GameCard({
     onStopAutomation,
     onToggleFavorite
 }: GameCardProps) {
+    const t = useT();
     // Stop only applies when a provider is driving; native watch-to-earn stops
     // by not watching.
     const externalDropsProvider = useAppStore((s) => s.externalDropsProvider);
@@ -130,7 +132,7 @@ export default function GameCard({
             current: display.currentMinutes,
             required: display.requiredMinutes,
             benefitImage: display.dropImage || metadata?.benefitImage || '',
-            benefitName: display.dropName || metadata?.benefitName || 'Drop',
+            benefitName: display.dropName || metadata?.benefitName || t('game-card-drop'),
         };
     })();
 
@@ -142,7 +144,7 @@ export default function GameCard({
         : null;
 
     const collectDropBenefitImage = bestDrop?.benefitImage;
-    const collectDropBenefitName = bestDrop?.benefitName || dropProgress?.current_drop?.drop_name || 'Drop';
+    const collectDropBenefitName = bestDrop?.benefitName || dropProgress?.current_drop?.drop_name || t('game-card-drop');
 
     const boxArtUrl = cardBoxArt(game.box_art_url);
 
@@ -249,7 +251,7 @@ export default function GameCard({
                     {claimableCount > 0 && (
                         <CardChip kind="ready" size="lg">
                             <Check size={14} className="text-white" />
-                            <span className="text-white">{claimableCount} READY</span>
+                            <span className="text-white">{t('game-card-ready', { count: claimableCount })}</span>
                         </CardChip>
                     )}
                     {/* Done badge — every drop for this game is already earned. Marks
@@ -258,7 +260,7 @@ export default function GameCard({
                     {game.all_drops_claimed && claimableCount === 0 && !isDropProgressing && (
                         <CardChip kind="done" size="lg">
                             <Check size={14} className="text-success" />
-                            <span className="text-success">DONE</span>
+                            <span className="text-success">{t('game-card-done')}</span>
                         </CardChip>
                     )}
                 </div>
@@ -285,7 +287,7 @@ export default function GameCard({
 
                     {/* Favorite heart - liquid-glass style (matches Home stream cards).
                         Hover-reveal when not favorited, persistent pink once favorited. */}
-                    <Tooltip content={isFavorite ? 'Remove from favorites' : 'Add to favorites'} delay={200} side="top">
+                    <Tooltip content={isFavorite ? t('game-card-unfavorite') : t('game-card-favorite')} delay={200} side="top">
                         <button
                             onClick={(e) => {
                                 e.stopPropagation();
@@ -329,7 +331,7 @@ export default function GameCard({
                                     </div>
                                     {/* Stop button — only when a provider is driving. */}
                                     {externalDropsProvider && (
-                                    <Tooltip content="Stop" delay={200} side="top">
+                                    <Tooltip content={t('common-stop')} delay={200} side="top">
                                         <button
                                             onClick={(e) => {
                                                 e.stopPropagation();
@@ -351,7 +353,7 @@ export default function GameCard({
                             </span>
                             <span className="flex items-center gap-0.5 text-accent-neon">
                                 <Clock size={9} />
-                                {formatTimeRemaining(timeRemaining)} left
+                                {t('game-card-time-left', { time: formatTimeRemaining(timeRemaining) })}
                             </span>
                         </div>
                     </div>
@@ -362,18 +364,18 @@ export default function GameCard({
                                (now misleading) live campaign/drop counts. */
                             <span className="flex items-center gap-1 text-success text-xs font-medium min-w-0">
                                 <Check size={12} className="shrink-0" />
-                                All rewards collected
+                                {t('game-card-all-collected')}
                             </span>
                         ) : (
                         <div className="flex items-center gap-2 text-textSecondary text-xs min-w-0">
                             {earnableCampaignCount > 0 && (
-                                <span className="text-accent">
-                                    {earnableCampaignCount} campaign{earnableCampaignCount !== 1 ? 's' : ''}
+                                <span className="text-[color-mix(in_srgb,var(--color-accent)_75%,white)]">
+                                    {t('game-card-campaigns', { count: earnableCampaignCount })}
                                 </span>
                             )}
                             {eventOnlyCampaignCount > 0 && (
                                 <span className="text-textMuted">
-                                    {eventOnlyCampaignCount} event
+                                    {t('game-card-events', { count: eventOnlyCampaignCount })}
                                 </span>
                             )}
 
@@ -381,11 +383,11 @@ export default function GameCard({
                                 <span className="text-textMuted">•</span>
                             )}
                             {totalActiveDrops > 0 && (
-                                <span>{totalActiveDrops} drop{totalActiveDrops !== 1 ? 's' : ''}</span>
+                                <span>{t('game-card-drops', { count: totalActiveDrops })}</span>
                             )}
 
                             {inProgressCount > 0 && (
-                                <Tooltip content="Drops in progress" delay={200} side="bottom">
+                                <Tooltip content={t('game-card-in-progress-tip')} delay={200} side="bottom">
                                     <span className="flex items-center gap-0.5 text-warning">
                                         <Clock size={10} />
                                         {inProgressCount}
@@ -394,7 +396,7 @@ export default function GameCard({
                             )}
 
                             {inProgressCount === 0 && timeBasedDropCount > 0 && (
-                                <Tooltip content={`${timeBasedDropCount} time-based drop${timeBasedDropCount !== 1 ? 's' : ''}`} delay={200} side="bottom">
+                                <Tooltip content={t('game-card-time-based-tip', { count: timeBasedDropCount })} delay={200} side="bottom">
                                     <span className="flex items-center gap-0.5 text-info">
                                         <Clock size={10} />
                                         {timeBasedDropCount}
@@ -403,7 +405,7 @@ export default function GameCard({
                             )}
 
                             {paidDropCount > 0 && (
-                                <Tooltip content={`${paidDropCount} subscription/paid drop${paidDropCount !== 1 ? 's' : ''}`} delay={200} side="bottom">
+                                <Tooltip content={t('game-card-paid-tip', { count: paidDropCount })} delay={200} side="bottom">
                                     <span className="flex items-center gap-0.5 text-success">
                                         <DollarSign size={10} />
                                         {paidDropCount}
@@ -413,7 +415,7 @@ export default function GameCard({
 
                             {game.total_claimed > 0 && !totalActiveDrops && (
                                 <span className="text-highlight-purple">
-                                    {game.total_claimed} collected
+                                    {t('game-card-collected', { count: game.total_claimed })}
                                 </span>
                             )}
                         </div>

@@ -4,7 +4,10 @@
 // Rust's: your own wall is built there (own_accolades), not here.
 import { describe, expect, it } from 'vitest';
 import cases from '../../utils/accolades.cases.json';
-import { buildAccoladeWall, type AccoladeWall, type WallInput } from './accoladeWall';
+import { buildAccoladeWall as buildWall, type AccoladeWall, type WallInput } from './accoladeWall';
+import { formatNow } from '../../i18n/format';
+
+const buildAccoladeWall = (input: WallInput): AccoladeWall => buildWall(input, formatNow());
 
 interface Case {
   name: string;

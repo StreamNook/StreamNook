@@ -3,11 +3,13 @@
 //! in Rust.
 
 use serde::Serialize;
+use sn_i18n::FluentValue;
 use tauri::{Emitter, State};
 
 use crate::models::settings::AppState;
 use crate::services::account_store::AccountStore;
 use crate::services::chat_burst::{self, BurstArgs, BurstKind, BurstStatus, Job};
+use crate::services::i18n::{t, t_args};
 use crate::services::twitch_service::{HelixSendRefused, TwitchService};
 
 /// What the chat box shows after a `/spam` or `/pyramid`.
@@ -33,7 +35,7 @@ pub async fn run_chat_burst(
         .settings
         .lock()
         .map(|s| (s.chat_burst.delay_ms, s.chat_burst.vary_repeats))
-        .map_err(|_| "settings unavailable".to_string())?;
+        .map_err(|_| t("rs-chat-burst-settings-unavailable"))?;
     start_burst(&kind, &args, &channel_login, &channel_id, settings, false).await
 }
 
@@ -49,17 +51,17 @@ pub(crate) async fn start_burst(
     settings: (u32, bool),
     announce_end: bool,
 ) -> Result<ChatBurstReply, String> {
-    let kind = BurstKind::parse(kind).ok_or("unknown command")?;
+    let kind = BurstKind::parse(kind).ok_or_else(|| t("rs-chat-burst-unknown-command"))?;
     let login = channel_login.trim().trim_start_matches('#').to_lowercase();
     if login.is_empty() || channel_id.trim().is_empty() {
-        return Err("Open a Twitch channel's chat first".into());
+        return Err(t("rs-chat-burst-open-channel-first"));
     }
 
     let (amount, text, delay_override) = match chat_burst::parse_args(kind, args)? {
         BurstArgs::Stop => {
             let message = match chat_burst::stop(&login) {
                 Some(job) => chat_burst::stopped_message(&job),
-                None => "Nothing is running here".to_string(),
+                None => t("rs-chat-burst-nothing-running"),
             };
             return Ok(ChatBurstReply { message, status: None });
         }
@@ -79,7 +81,12 @@ pub(crate) async fn start_burst(
         Some(account) => account.user_id,
         None => TwitchService::get_user_info()
             .await
-            .map_err(|e| format!("Sign in to Twitch first ({e})"))?
+            .map_err(|e| {
+                t_args(
+                    "rs-chat-burst-sign-in-first",
+                    &[("error", FluentValue::from(e.to_string()))],
+                )
+            })?
             .id,
     };
 

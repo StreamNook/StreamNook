@@ -13,9 +13,11 @@
 //! upserts the row).
 
 use crate::services::account_store::AccountStore;
+use crate::services::i18n::t_args;
 use crate::services::shared_lookup::{Lookup, SharedLookup};
 use crate::services::twitch_service::TwitchService;
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -51,6 +53,8 @@ struct PutBody {
     badges: Vec<String>,
     paint: Option<String>,
     customized: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    explicit_custom: Option<bool>,
 }
 
 /// What the Identity API answers: the body, plus `fallback` when the server
@@ -126,6 +130,39 @@ pub async fn identity_loadout_within(member_id: &str, budget: Duration) -> Resul
         Lookup::Pending => Ok(None),
         Lookup::Failed(e) => Err(e),
     }
+}
+
+/// Synchronous cache peek of a member's curated identity loadout for chat row
+/// stamping, paired with whether the entry is still within `LOADOUT_TTL` (60s).
+/// Never blocks on the network (SN-905).
+pub fn peek_loadout_fresh(member_id: &str) -> Option<(IdentityLoadout, bool)> {
+    if member_id.is_empty() {
+        return None;
+    }
+    LOADOUTS.peek_with_freshness(member_id, LOADOUT_TTL)
+}
+
+/// Kick off a single-flight background fetch of `member_id`'s identity loadout
+/// when missing or past `LOADOUT_TTL` so mobile chat rows apply and refresh
+/// curated PC third-party badge visibility (SN-905). Returns `true` when an
+/// async fetch was scheduled on the current Tokio runtime.
+pub fn warm_loadout_for_chat(member_id: &str) -> bool {
+    if member_id.is_empty() {
+        return false;
+    }
+    if LOADOUTS.peek_with_freshness(member_id, LOADOUT_TTL).is_some_and(|(_, fresh)| fresh) {
+        return false;
+    }
+    if tokio::runtime::Handle::try_current().is_err() {
+        return false;
+    }
+    let id = member_id.to_string();
+    tokio::spawn(async move {
+        if let Ok(Some(_)) = identity_loadout_within(&id, LOADOUT_BUDGET).await {
+            crate::services::chat_row_view::flush_loadout_rows(&id).await;
+        }
+    });
+    true
 }
 
 /// The number of the write that holds a member's cached loadout (0 when none
@@ -204,6 +241,7 @@ pub async fn set_streamnook_identity(
     paint: Option<String>,
     customized: bool,
     account_id: Option<String>,
+    explicit_custom: Option<bool>,
 ) -> Result<SetIdentityResult, String> {
     // The member this save is for: the chosen account, else the primary.
     let acting = account_id.clone().or_else(crate::services::account_roster::twitch_user_id);
@@ -211,12 +249,18 @@ pub async fn set_streamnook_identity(
     // secondary), else the primary. The server upserts whichever account the
     // bearer token resolves to, so each account can only write its own row.
     let token = match account_id {
-        Some(id) => AccountStore::get_token_for(&id)
-            .await
-            .map_err(|e| format!("No token for account {}: {}", id, e))?,
-        None => TwitchService::get_token()
-            .await
-            .map_err(|e| format!("No Twitch token: {}", e))?,
+        Some(id) => AccountStore::get_token_for(&id).await.map_err(|e| {
+            t_args(
+                "rs-identity-no-account-token",
+                &[
+                    ("id", FluentValue::from(id.as_str())),
+                    ("error", FluentValue::from(e.to_string())),
+                ],
+            )
+        })?,
+        None => TwitchService::get_token().await.map_err(|e| {
+            t_args("rs-identity-no-twitch-token", &[("error", FluentValue::from(e.to_string()))])
+        })?,
     };
 
     let client = crate::services::http::client();
@@ -224,21 +268,27 @@ pub async fn set_streamnook_identity(
         badges,
         paint,
         customized,
+        explicit_custom,
     });
-    let resp = crate::services::sn_transport::send(request)
-        .await
-        .map_err(|e| format!("Request failed: {}", e))?;
+    let resp = crate::services::sn_transport::send(request).await.map_err(|e| {
+        t_args("rs-identity-request-failed", &[("error", FluentValue::from(e.to_string()))])
+    })?;
 
     if !resp.status().is_success() {
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
-        return Err(format!("Identity write failed ({}): {}", status, body));
+        return Err(t_args(
+            "rs-identity-write-failed",
+            &[
+                ("status", FluentValue::from(status.to_string())),
+                ("body", FluentValue::from(body)),
+            ],
+        ));
     }
 
-    let mut result = resp
-        .json::<SetIdentityResult>()
-        .await
-        .map_err(|e| format!("Bad response: {}", e))?;
+    let mut result = resp.json::<SetIdentityResult>().await.map_err(|e| {
+        t_args("rs-identity-bad-response", &[("error", FluentValue::from(e.to_string()))])
+    })?;
     result.resolved = result.resolved.map(ResolvedIdentity::in_provider_order);
     // Every phone surface now reads what was just saved: the loadout cache holds
     // it (a read that began before the save loses to it), the member's sheets
@@ -265,6 +315,8 @@ pub struct ResolvedBadge {
     pub provider: String,
     pub title: String,
     pub image_url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

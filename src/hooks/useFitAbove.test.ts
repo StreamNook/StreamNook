@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { roomAbove } from './useFitAbove';
+import { roomAbove, untransformedBottom } from './useFitAbove';
 
 describe('roomAbove', () => {
   it('keeps the full height when there is room', () => {
@@ -13,5 +13,17 @@ describe('roomAbove', () => {
 
   it('never goes below a usable minimum', () => {
     expect(roomAbove(120, 40, 520)).toBe(160);
+  });
+});
+
+describe('untransformedBottom', () => {
+  it('leaves untransformed elements unchanged', () => {
+    expect(untransformedBottom(500, 'none')).toBe(500);
+    expect(untransformedBottom(500, '')).toBe(500);
+  });
+
+  it('removes active Framer Motion translateY from 2D and 3D transform matrices', () => {
+    expect(untransformedBottom(510, 'matrix(0.98, 0, 0, 0.98, 0, 10)')).toBe(500);
+    expect(untransformedBottom(506, 'matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 6, 0, 1)')).toBe(500);
   });
 });

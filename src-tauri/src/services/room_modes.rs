@@ -23,6 +23,9 @@
 //! follow never blocks.
 
 use serde::Serialize;
+use sn_i18n::FluentValue;
+
+use crate::services::i18n::{t, t_args};
 
 /// The signed-in account's follow of the channel, for followers-only chat.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -126,14 +129,6 @@ pub struct RoomModeView {
 /// better in a chat column ("Followers-only (10m)").
 const PROMPT_LABEL_MAX: usize = 22;
 
-fn plural(n: i64, one: &str) -> String {
-    if n == 1 {
-        format!("1 {one}")
-    } else {
-        format!("{n} {one}s")
-    }
-}
-
 /// A follow age in words and short form: (`"10 minutes"`, `"10m"`).
 /// Twitch's month is 30 days.
 pub fn follow_age(minutes: i64) -> (String, String) {
@@ -142,21 +137,54 @@ pub fn follow_age(minutes: i64) -> (String, String) {
     const WEEK: i64 = 7 * DAY;
     const MONTH: i64 = 30 * DAY;
     let m = minutes.max(0);
-    for (size, one, short) in [(MONTH, "month", "mo"), (WEEK, "week", "w"), (DAY, "day", "d"), (HOUR, "hour", "h")] {
-        if m >= size && m % size == 0 {
-            return (plural(m / size, one), format!("{}{short}", m / size));
-        }
+    if m >= MONTH && m % MONTH == 0 {
+        let n = m / MONTH;
+        return (
+            t_args("rs-room-modes-months", &[("count", FluentValue::from(n))]),
+            t_args("rs-room-modes-short-mo", &[("count", FluentValue::from(n))]),
+        );
     }
-    (plural(m, "minute"), format!("{m}m"))
+    if m >= WEEK && m % WEEK == 0 {
+        let n = m / WEEK;
+        return (
+            t_args("rs-room-modes-weeks", &[("count", FluentValue::from(n))]),
+            t_args("rs-room-modes-short-w", &[("count", FluentValue::from(n))]),
+        );
+    }
+    if m >= DAY && m % DAY == 0 {
+        let n = m / DAY;
+        return (
+            t_args("rs-room-modes-days", &[("count", FluentValue::from(n))]),
+            t_args("rs-room-modes-short-d", &[("count", FluentValue::from(n))]),
+        );
+    }
+    if m >= HOUR && m % HOUR == 0 {
+        let n = m / HOUR;
+        return (
+            t_args("rs-room-modes-hours", &[("count", FluentValue::from(n))]),
+            t_args("rs-room-modes-short-h", &[("count", FluentValue::from(n))]),
+        );
+    }
+    (
+        t_args("rs-room-modes-minutes", &[("count", FluentValue::from(m))]),
+        t_args("rs-room-modes-short-m", &[("count", FluentValue::from(m))]),
+    )
 }
 
 /// A slow-mode wait in words and short form: (`"30 seconds"`, `"30s"`).
 pub fn slow_wait(seconds: u64) -> (String, String) {
     let s = seconds as i64;
     if s >= 60 && s % 60 == 0 {
-        (plural(s / 60, "minute"), format!("{}m", s / 60))
+        let n = s / 60;
+        (
+            t_args("rs-room-modes-minutes", &[("count", FluentValue::from(n))]),
+            t_args("rs-room-modes-short-m", &[("count", FluentValue::from(n))]),
+        )
     } else {
-        (plural(s, "second"), format!("{s}s"))
+        (
+            t_args("rs-room-modes-seconds", &[("count", FluentValue::from(s))]),
+            t_args("rs-room-modes-short-s", &[("count", FluentValue::from(s))]),
+        )
     }
 }
 
@@ -189,20 +217,20 @@ pub fn describe_with(m: &ModesIn, standing: Standing, follow: OwnFollow) -> Room
         };
         modes.push(mode(
             ModeKind::SubsOnly,
-            "Subscriber-only chat".into(),
-            "Subscriber-only".into(),
-            "Sub-only".into(),
-            "Only subscribers can chat.".into(),
+            t("rs-room-modes-subs-label"),
+            t("rs-room-modes-subs-compact"),
+            t("rs-room-modes-subs-short"),
+            t("rs-room-modes-subs-detail"),
             applies,
         ));
     }
     if m.emote_only {
         modes.push(mode(
             ModeKind::EmoteOnly,
-            "Emote-only chat".into(),
-            "Emote-only".into(),
-            "Emote-only".into(),
-            "Messages can only contain emotes.".into(),
+            t("rs-room-modes-emote-label"),
+            t("rs-room-modes-emote-compact"),
+            t("rs-room-modes-emote-compact"),
+            t("rs-room-modes-emote-detail"),
             everyone,
         ));
     }
@@ -232,20 +260,20 @@ pub fn describe_with(m: &ModesIn, standing: Standing, follow: OwnFollow) -> Room
         let row = if m.followers_only_minutes == 0 {
             mode(
                 ModeKind::FollowersOnly,
-                "Followers-only chat".into(),
-                "Followers-only".into(),
-                "Followers-only".into(),
-                "Only followers can chat.".into(),
+                t("rs-room-modes-followers-label"),
+                t("rs-room-modes-followers-compact"),
+                t("rs-room-modes-followers-compact"),
+                t("rs-room-modes-followers-detail"),
                 applies,
             )
         } else {
             let (long, short) = follow_age(m.followers_only_minutes);
             mode(
                 ModeKind::FollowersOnly,
-                format!("Followers-only chat ({long})"),
-                format!("Followers-only ({short})"),
-                format!("Followers {short}"),
-                format!("Only accounts that have followed for {long} can chat."),
+                t_args("rs-room-modes-followers-age-label", &[("age", FluentValue::from(long.as_str()))]),
+                t_args("rs-room-modes-followers-age-compact", &[("age", FluentValue::from(short.as_str()))]),
+                t_args("rs-room-modes-followers-age-short", &[("age", FluentValue::from(short.as_str()))]),
+                t_args("rs-room-modes-followers-age-detail", &[("age", FluentValue::from(long.as_str()))]),
                 applies,
             )
         };
@@ -255,20 +283,20 @@ pub fn describe_with(m: &ModesIn, standing: Standing, follow: OwnFollow) -> Room
         let (long, short) = slow_wait(m.slow_seconds);
         modes.push(mode(
             ModeKind::Slow,
-            format!("Slow mode ({long})"),
-            format!("Slow mode ({short})"),
-            format!("Slow {short}"),
-            format!("Chatters wait {long} between messages."),
+            t_args("rs-room-modes-slow-label", &[("wait", FluentValue::from(long.as_str()))]),
+            t_args("rs-room-modes-slow-label", &[("wait", FluentValue::from(short.as_str()))]),
+            t_args("rs-room-modes-slow-short", &[("wait", FluentValue::from(short.as_str()))]),
+            t_args("rs-room-modes-slow-detail", &[("wait", FluentValue::from(long.as_str()))]),
             everyone,
         ));
     }
     if m.unique {
         modes.push(mode(
             ModeKind::Unique,
-            "Unique chat".into(),
-            "Unique chat".into(),
-            "Unique".into(),
-            "Messages that repeat an earlier one are not allowed.".into(),
+            t("rs-room-modes-unique-label"),
+            t("rs-room-modes-unique-label"),
+            t("rs-room-modes-unique-short"),
+            t("rs-room-modes-unique-detail"),
             everyone,
         ));
     }
@@ -287,11 +315,14 @@ pub fn describe_with(m: &ModesIn, standing: Standing, follow: OwnFollow) -> Room
         // A followers-only room the viewer cannot chat in yet says what it
         // takes, in place of naming the mode.
         Some(top) if top.kind == ModeKind::FollowersOnly && follow_need.is_some() => match follow_need.flatten() {
-            None => (Some("Follow to chat".to_string()), Some("Follow to chat".to_string())),
+            None => (Some(t("rs-room-modes-follow-to-chat")), Some(t("rs-room-modes-follow-to-chat"))),
             Some(secs) => {
                 // Whole minutes, rounded up, so it never says 0.
                 let (long, short) = follow_age((secs + 59) / 60);
-                (Some(format!("You can chat in {long}")), Some(format!("Chat in {short}")))
+                (
+                    Some(t_args("rs-room-modes-chat-in", &[("age", FluentValue::from(long.as_str()))])),
+                    Some(t_args("rs-room-modes-chat-in-short", &[("age", FluentValue::from(short.as_str()))])),
+                )
             }
         },
         Some(top) => {
@@ -304,16 +335,15 @@ pub fn describe_with(m: &ModesIn, standing: Standing, follow: OwnFollow) -> Room
         }
     };
     let standing_line = if exempt {
-        let as_what = match standing {
-            Standing::Broadcaster => "the broadcaster",
-            Standing::Moderator => "a moderator",
-            Standing::Vip => "a VIP",
+        match standing {
+            Standing::Broadcaster => Some(t("rs-room-modes-can-chat-broadcaster")),
+            Standing::Moderator => Some(t("rs-room-modes-can-chat-moderator")),
+            Standing::Vip => Some(t("rs-room-modes-can-chat-vip")),
             // Only sub-only and followers-only chat can spare a viewer.
-            Standing::Viewer { is_sub: true } => "a subscriber",
-            Standing::Viewer { is_sub: false } => "a follower",
-            Standing::Unknown => "",
-        };
-        (!as_what.is_empty()).then(|| format!("You can chat as {as_what}"))
+            Standing::Viewer { is_sub: true } => Some(t("rs-room-modes-can-chat-subscriber")),
+            Standing::Viewer { is_sub: false } => Some(t("rs-room-modes-can-chat-follower")),
+            Standing::Unknown => None,
+        }
     } else {
         None
     };
@@ -331,11 +361,11 @@ pub fn describe_with(m: &ModesIn, standing: Standing, follow: OwnFollow) -> Room
         .into_iter()
         .find(|kind| proven(*kind));
     let reason = blocked.map(|kind| match kind {
-        ModeKind::SubsOnly => "Subscribers only".to_string(),
-        ModeKind::EmoteOnly => "Emote-only: pick an emote".to_string(),
+        ModeKind::SubsOnly => t("rs-room-modes-reason-subs-only"),
+        ModeKind::EmoteOnly => t("rs-room-modes-reason-emote-only"),
         _ => match follow_need.flatten() {
-            Some(secs) => format!("You can chat in {}", follow_age((secs + 59) / 60).0),
-            None => "Follow to chat".to_string(),
+            Some(secs) => t_args("rs-room-modes-chat-in", &[("age", FluentValue::from(follow_age((secs + 59) / 60).0))]),
+            None => t("rs-room-modes-follow-to-chat"),
         },
     });
     RoomModeView { modes, chip, exempt, prompt, prompt_short, standing: standing_line, slow_seconds, blocked, reason, warning: None }

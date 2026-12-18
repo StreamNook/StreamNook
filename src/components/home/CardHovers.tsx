@@ -12,12 +12,16 @@ import { isTwitchStream } from '../../utils/streamProvider';
 import { twitchBoxArt } from '../../utils/boxArt';
 import type { TwitchStream } from '../../types';
 import type { ChannelAboutData } from '../../types/panels';
+import { useT } from '../../i18n';
 
-const PartnerMark = () => (
-    <svg className="w-3 h-3 flex-shrink-0" viewBox="0 0 16 16" fill="#9146FF" aria-label="Partner">
-        <path fillRule="evenodd" d="M12.5 3.5 8 2 3.5 3.5 2 8l1.5 4.5L8 14l4.5-1.5L14 8l-1.5-4.5ZM7 11l4.5-4.5L10 5 7 8 5.5 6.5 4 8l3 3Z" clipRule="evenodd" />
-    </svg>
-);
+const PartnerMark = () => {
+    const t = useT();
+    return (
+        <svg className="w-3 h-3 flex-shrink-0" viewBox="0 0 16 16" fill="#9146FF" aria-label={t('card-hovers-partner')}>
+            <path fillRule="evenodd" d="M12.5 3.5 8 2 3.5 3.5 2 8l1.5 4.5L8 14l4.5-1.5L14 8l-1.5-4.5ZM7 11l4.5-4.5L10 5 7 8 5.5 6.5 4 8l3 3Z" clipRule="evenodd" />
+        </svg>
+    );
+};
 
 /** Only Twitch rows carry a category id with art behind it; any other platform's
  *  category keeps the plain name label. */
@@ -113,6 +117,7 @@ function StreamerPop({
     pending: Promise<ChannelAboutData | null> | null;
     twitch: boolean;
 }) {
+    const t = useT();
     // The card is drawn from what it was given when it opened, so a profile
     // that lands after that fills it in here.
     const [late, setLate] = useState<ChannelAboutData | null>(null);
@@ -129,10 +134,12 @@ function StreamerPop({
     const about = known ?? late;
     const picture = about?.profile_image_url || avatar;
     const bio = about?.description?.trim();
-    const uptime = formatStreamUptime(stream.started_at);
+    const uptime = formatStreamUptime(stream.started_at, t);
     const facts = [
-        about?.follower_count != null ? `${formatViewerCount(about.follower_count)} followers` : null,
-        uptime ? `Live for ${uptime}` : null,
+        about?.follower_count != null
+            ? t('card-hovers-followers', { count: about.follower_count, shown: formatViewerCount(about.follower_count) })
+            : null,
+        uptime ? t('card-hovers-live-for', { uptime }) : null,
     ].filter(Boolean);
 
     return (

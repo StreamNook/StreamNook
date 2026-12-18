@@ -7,9 +7,10 @@ import { Dropdown } from '../ui/Dropdown';
 import { OverlayControls, OverlaySearch } from '../ui/OverlayPage';
 import { Toggle } from '../ui/Toggle';
 import { claimLabel, dropRequirementText, twitchProgressLine } from '../../utils/dropRequirement';
-import { WATCHED_LINK_TO_CLAIM } from '../../stores/watchDropsStore';
+import { WATCHED_LINK_TO_CLAIM_KEY } from '../../stores/watchDropsStore';
 import { collectClaimableDrops, isDropCollectible } from './inventoryClaimable';
-import { formatWhen } from '../../utils/formatWhen';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 function connectLink(item: InventoryItem): string | undefined {
     return item.campaign.needs_link && item.campaign.account_link ? item.campaign.account_link : undefined;
@@ -24,8 +25,9 @@ function openConnect(url: string) {
 }
 
 function ConnectButton({ url }: { url: string }) {
+    const t = useT();
     return (
-        <Tooltip content="Open the account-connection page in your browser, where you're already signed in to Twitch and the game." delay={200} side="top">
+        <Tooltip content={t('drops-inventory-tab-connect-tip')} delay={200} side="top">
             <button
                 type="button"
                 onClick={(e) => {
@@ -35,7 +37,7 @@ function ConnectButton({ url }: { url: string }) {
                 className="glass-button flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-accent shrink-0"
             >
                 <Link2 size={12} />
-                Connect account
+                {t('drops-inventory-tab-connect')}
             </button>
         </Tooltip>
     );
@@ -64,6 +66,7 @@ export default function DropsInventoryTab({
     onAutoClaimChange,
     lockedDrops,
 }: DropsInventoryTabProps) {
+    const t = useT();
     const [expandedGames, setExpandedGames] = useState<Set<string>>(new Set());
     const [showCompletedDrops, setShowCompletedDrops] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
@@ -137,15 +140,17 @@ export default function DropsInventoryTab({
                 if (drop.needs_link && !lockedDrops[drop.id] && isCompleteUnclaimed) {
                     group.linkToClaimDrops++;
                 }
-                if (dropProgress?.twitch_progress) {
-                    if (!dropProgress.is_claimed && !dropProgress.twitch_progress.ready_to_claim) {
-                        group.inProgressDrops++;
-                    }
-                } else if (dropProgress && isDropCollectible(drop)) {
-                    const requiredMins = dropProgress.required_minutes_watched || drop.required_minutes_watched;
-                    const isComplete = requiredMins > 0 && dropProgress.current_minutes_watched >= requiredMins;
-                    if (!isComplete && dropProgress.current_minutes_watched > 0) {
-                        group.inProgressDrops++;
+                if (item.status !== 'Expired') {
+                    if (dropProgress?.twitch_progress) {
+                        if (!dropProgress.is_claimed && !dropProgress.twitch_progress.ready_to_claim) {
+                            group.inProgressDrops++;
+                        }
+                    } else if (dropProgress && isDropCollectible(drop)) {
+                        const requiredMins = dropProgress.required_minutes_watched || drop.required_minutes_watched;
+                        const isComplete = requiredMins > 0 && dropProgress.current_minutes_watched >= requiredMins;
+                        if (!isComplete && dropProgress.current_minutes_watched > 0) {
+                            group.inProgressDrops++;
+                        }
                     }
                 }
             });
@@ -260,19 +265,19 @@ export default function DropsInventoryTab({
             case 'Active':
                 return (
                     <span className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-success/20 text-success border border-success/30">
-                        Active
+                        {t('drops-inventory-tab-status-active')}
                     </span>
                 );
             case 'Upcoming':
                 return (
                     <span className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-info/20 text-info border border-info/30">
-                        Upcoming
+                        {t('drops-inventory-tab-status-upcoming')}
                     </span>
                 );
             case 'Expired':
                 return (
                     <span className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-surface text-textMuted border border-borderLight">
-                        Expired
+                        {t('drops-inventory-tab-status-expired')}
                     </span>
                 );
         }
@@ -283,9 +288,9 @@ export default function DropsInventoryTab({
             <div className="h-full flex items-center justify-center p-8">
                 <div className="text-center glass-panel p-8 max-w-sm">
                     <Package size={48} className="mx-auto text-textSecondary opacity-40 mb-4" />
-                    <h3 className="text-lg font-bold text-textPrimary mb-2">No Inventory Items</h3>
+                    <h3 className="text-lg font-bold text-textPrimary mb-2">{t('drops-inventory-tab-empty-title')}</h3>
                     <p className="text-sm text-textSecondary">
-                        Your drops inventory is empty. Start watching streams with drops enabled to earn rewards!
+                        {t('drops-inventory-tab-empty-body')}
                     </p>
                 </div>
             </div>
@@ -298,51 +303,51 @@ export default function DropsInventoryTab({
                 <div className="grid grid-cols-4 gap-3">
                     <div className="glass-panel p-3 text-center">
                         <div className="text-2xl font-bold text-textPrimary">{totals.total}</div>
-                        <div className="text-xs text-textSecondary">Total Drops</div>
+                        <div className="text-xs text-textSecondary">{t('drops-inventory-tab-stat-total')}</div>
                     </div>
                     <div className="glass-panel p-3 text-center border-success/20">
                         <div className="text-2xl font-bold text-success">{totals.claimed}</div>
-                        <div className="text-xs text-textSecondary">Claimed</div>
+                        <div className="text-xs text-textSecondary">{t('drops-inventory-tab-stat-claimed')}</div>
                     </div>
                     <div className="glass-panel p-3 text-center border-warning/20">
                         <div className="text-2xl font-bold text-warning">{totals.claimable}</div>
-                        <div className="text-xs text-textSecondary">Ready to Claim</div>
+                        <div className="text-xs text-textSecondary">{t('drops-inventory-tab-stat-ready')}</div>
                     </div>
                     <div className="glass-panel p-3 text-center border-accent/20">
                         <div className="text-2xl font-bold text-accent">{totals.inProgress}</div>
-                        <div className="text-xs text-textSecondary">In Progress</div>
+                        <div className="text-xs text-textSecondary">{t('drops-inventory-tab-stat-in-progress')}</div>
                     </div>
                 </div>
 
             </div>
 
             <OverlayControls>
-                <OverlaySearch value={searchTerm} onChange={setSearchTerm} placeholder="Search games or campaigns" />
+                <OverlaySearch value={searchTerm} onChange={setSearchTerm} placeholder={t('drops-inventory-tab-search-placeholder')} />
                 <Dropdown
                     value={filterStatus}
                     onChange={setFilterStatus}
-                    ariaLabel="Filter drops"
+                    ariaLabel={t('drops-inventory-tab-filter-aria')}
                     className="h-8 text-[13px]"
                     leadingIcon={<Filter size={14} />}
                     options={[
-                        { value: 'all', label: 'All Drops' },
-                        { value: 'claimable', label: 'Ready to Claim' },
-                        { value: 'in_progress', label: 'In Progress' },
-                        { value: 'claimed', label: 'Claimed' },
-                        { value: 'expired', label: 'Expired Campaigns' },
+                        { value: 'all', label: t('drops-inventory-tab-filter-all') },
+                        { value: 'claimable', label: t('drops-inventory-tab-stat-ready') },
+                        { value: 'in_progress', label: t('drops-inventory-tab-stat-in-progress') },
+                        { value: 'claimed', label: t('drops-inventory-tab-stat-claimed') },
+                        { value: 'expired', label: t('drops-inventory-tab-filter-expired') },
                     ]}
                 />
                 <Tooltip
-                    content="Claims each drop, and opens each mystery reward, as soon as it's ready. Off, finished drops wait here for you to claim."
+                    content={t('drops-inventory-tab-auto-claim-tip')}
                     delay={300}
                     side="bottom"
                 >
                     <label className="flex h-8 shrink-0 cursor-pointer items-center gap-2 pl-1 text-[13px] text-textSecondary">
-                        Claim automatically
+                        {t('drops-inventory-tab-auto-claim')}
                         <Toggle
                             enabled={autoClaim}
                             onChange={() => onAutoClaimChange(!autoClaim)}
-                            ariaLabel="Claim automatically"
+                            ariaLabel={t('drops-inventory-tab-auto-claim')}
                         />
                     </label>
                 </Tooltip>
@@ -360,15 +365,15 @@ export default function DropsInventoryTab({
                                     <Check size={20} className="text-success" />
                                 </div>
                                 <div className="text-left">
-                                    <h3 className="font-bold text-textPrimary">Completed Drops</h3>
+                                    <h3 className="font-bold text-textPrimary">{t('drops-inventory-tab-completed-title')}</h3>
                                     <p className="text-xs text-textSecondary">
-                                        {completedDrops.length} drop{completedDrops.length !== 1 ? 's' : ''} you've earned across all campaigns
+                                        {t('drops-inventory-tab-completed-count', { count: completedDrops.length })}
                                     </p>
                                 </div>
                             </div>
                             <div className="flex items-center gap-2">
                                 <span className="px-2 py-1 text-xs font-bold rounded-lg bg-success/20 text-success border border-success/30">
-                                    {completedDrops.length} total
+                                    {t('drops-inventory-tab-completed-total', { count: completedDrops.length })}
                                 </span>
                                 {showCompletedDrops ? (
                                     <ChevronDown size={18} className="text-textSecondary" />
@@ -428,7 +433,7 @@ export default function DropsInventoryTab({
                 {filteredGroups.length === 0 ? (
                     <div className="text-center py-12">
                         <Package size={32} className="mx-auto text-textSecondary opacity-40 mb-3" />
-                        <p className="text-textSecondary text-sm">No items match your filters</p>
+                        <p className="text-textSecondary text-sm">{t('drops-inventory-tab-no-match')}</p>
                     </div>
                 ) : (
                     filteredGroups.map(group => {
@@ -463,11 +468,11 @@ export default function DropsInventoryTab({
                                         </h3>
                                         <div className="flex items-center gap-2 mt-1 flex-wrap">
                                             <span className="text-xs text-textSecondary">
-                                                {group.items.length} campaign{group.items.length !== 1 ? 's' : ''}
+                                                {t('drops-inventory-tab-campaigns', { count: group.items.length })}
                                             </span>
                                             <span className="text-xs text-textMuted">•</span>
                                             <span className="text-xs text-textSecondary">
-                                                {group.claimedDrops}/{group.totalDrops} drops claimed
+                                                {t('drops-inventory-tab-drops-claimed', { claimed: group.claimedDrops, count: group.totalDrops })}
                                             </span>
                                             {group.linkFirst && group.linkPrompt && (
                                                 <>
@@ -482,16 +487,16 @@ export default function DropsInventoryTab({
                                         {group.connectUrl && <ConnectButton url={group.connectUrl} />}
                                         {group.linkToClaimDrops > 0 && (
                                             <span className="px-2 py-1 text-xs font-medium rounded-lg bg-surface text-textSecondary border border-borderLight">
-                                                {group.linkToClaimDrops} link to claim
+                                                {t('drops-inventory-tab-link-to-claim', { count: group.linkToClaimDrops })}
                                             </span>
                                         )}
                                         {group.claimableDrops > 0 && (
                                             <>
                                                 <span className="px-2 py-1 text-xs font-bold rounded-lg bg-warning/20 text-warning border border-warning/30 animate-pulse sn-decor">
-                                                    {group.claimableDrops} to claim
+                                                    {t('drops-inventory-tab-to-claim', { count: group.claimableDrops })}
                                                 </span>
                                                 <Tooltip
-                                                    content={`Claim all ${group.claimableDrops} drops for ${group.gameName}`}
+                                                    content={t('drops-inventory-tab-claim-all-tip', { count: group.claimableDrops, game: group.gameName })}
                                                     delay={200}
                                                     side="top"
                                                 >
@@ -510,12 +515,12 @@ export default function DropsInventoryTab({
                                                     {claimingGameId === group.gameId ? (
                                                         <>
                                                             <div className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                                                            <span>Claiming...</span>
+                                                            <span>{t('drops-inventory-tab-claiming')}</span>
                                                         </>
                                                     ) : (
                                                         <>
                                                             <Sparkles size={12} />
-                                                            <span>Claim All</span>
+                                                            <span>{t('drops-inventory-tab-claim-all')}</span>
                                                         </>
                                                     )}
                                                 </button>
@@ -524,7 +529,7 @@ export default function DropsInventoryTab({
                                         )}
                                         {group.inProgressDrops > 0 && (
                                             <span className="px-2 py-1 text-xs font-medium rounded-lg bg-accent/20 text-accent border border-accent/30">
-                                                {group.inProgressDrops} in progress
+                                                {t('drops-inventory-tab-in-progress-count', { count: group.inProgressDrops })}
                                             </span>
                                         )}
                                         {isExpanded ? (
@@ -567,16 +572,19 @@ interface CampaignSectionProps {
 }
 
 export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, lockedDrops }: CampaignSectionProps) {
+    const t = useT();
+    const fmt = useFormat();
     const campaign = item.campaign;
     const drops = [...campaign.time_based_drops].sort(
         (a, b) => Number(a.id in lockedDrops) - Number(b.id in lockedDrops),
     );
     const isExpired = item.status === 'Expired';
+    const endedEarly = isExpired && Date.parse(campaign.end_at) > Date.now();
     const link = connectLink(item);
 
     const formatDate = (dateString: string | Date) => {
         const date = new Date(dateString);
-        return formatWhen(date, 'en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        return fmt.date(date, { month: 'short', day: 'numeric', year: 'numeric' });
     };
 
     return (
@@ -590,7 +598,7 @@ export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, l
                 </div>
                 <div className="flex items-center gap-2 text-xs text-textMuted shrink-0">
                     <Clock size={12} />
-                    <span>{formatDate(campaign.start_at)} - {formatDate(campaign.end_at)}</span>
+                    <span>{formatDate(campaign.start_at)} - {endedEarly ? t('drops-inventory-tab-ended-early') : formatDate(campaign.end_at)}</span>
                 </div>
             </div>
 
@@ -603,9 +611,9 @@ export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, l
 
             <div className="mb-3">
                 <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="text-textSecondary">Campaign Progress</span>
+                    <span className="text-textSecondary">{t('drops-inventory-tab-campaign-progress')}</span>
                     <span className="text-textMuted font-mono">
-                        {item.claimed_drops}/{item.total_drops} drops
+                        {t('drops-inventory-tab-campaign-drops', { claimed: item.claimed_drops, count: item.total_drops })}
                     </span>
                 </div>
                 <div className="h-1.5 w-full bg-background rounded-full overflow-hidden border border-borderLight">
@@ -634,8 +642,8 @@ export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, l
 
                     // Twitch's own detail for multi-day and subscription drops.
                     const twitch = dropProgress?.twitch_progress;
-                    const twitchLine = twitchProgressLine(dropProgress, drop);
-                    const requirement = dropRequirementText(drop);
+                    const twitchLine = twitchProgressLine(dropProgress, drop, t);
+                    const requirement = dropRequirementText(drop, t);
 
                     // Only claimable if: collectible, complete, and not already claimed
                     // (or, for drops Twitch reports in detail, when it says so).
@@ -710,20 +718,20 @@ export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, l
                                                     style={{ width: `${Math.min(progressPercent, 100)}%` }}
                                                 />
                                             </div>
-                                            <span className="text-[10px] text-textSecondary font-medium">{WATCHED_LINK_TO_CLAIM}</span>
+                                            <span className="text-[10px] text-textSecondary font-medium">{t(WATCHED_LINK_TO_CLAIM_KEY)}</span>
                                         </>
                                     ) : twitchLine ? (
                                         <span className={`text-[10px] truncate ${isClaimed ? 'text-success font-medium' : readyLook ? 'text-warning font-semibold' : 'text-textMuted'}`}>
                                             {twitchLine}
                                         </span>
                                     ) : isClaimed ? (
-                                        <span className="text-[10px] text-success font-medium">Claimed</span>
+                                        <span className="text-[10px] text-success font-medium">{t('drops-inventory-tab-stat-claimed')}</span>
                                     ) : isClaimable ? (
-                                        <span className="text-[10px] text-warning font-semibold animate-pulse sn-decor">Ready to claim!</span>
+                                        <span className="text-[10px] text-warning font-semibold animate-pulse sn-decor">{t('drops-inventory-tab-ready-bang')}</span>
                                     ) : !collectible ? (
                                         <span className="text-[10px] text-highlight-purple font-medium flex items-center gap-1">
                                             <Ban size={10} />
-                                            {requirement ?? 'Requires gift/sub or special action'}
+                                            {requirement ?? t('drops-inventory-tab-requires-special')}
                                         </span>
                                     ) : (
                                         <>
@@ -749,18 +757,18 @@ export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, l
                                     }}
                                     className="px-3 py-1.5 bg-success hover:bg-success/80 text-white text-xs font-bold rounded-lg transition-all shadow-lg animate-pulse sn-decor shrink-0"
                                 >
-                                    {claimLabel(drop, dropProgress)}
+                                    {claimLabel(drop, t, dropProgress)}
                                 </button>
                             ) : null}
 
                             {!collectible && !isClaimed && !isClaimable && !lockedWords && (
                                 <span className="px-2 py-1 text-[9px] font-semibold rounded bg-highlight-purple/20 text-highlight-purple border border-highlight-purple/30 shrink-0 whitespace-nowrap">
-                                    {(drop.required_subs ?? 0) > 0 ? 'Subscribe' : 'Event Only'}
+                                    {(drop.required_subs ?? 0) > 0 ? t('drops-inventory-tab-subscribe') : t('drops-inventory-tab-event-only')}
                                 </span>
                             )}
 
                             {isExpired && readyLook && (
-                                <Tooltip content="Campaign expired - claim before it's gone!" delay={200} side="top">
+                                <Tooltip content={t('drops-inventory-tab-expired-tip')} delay={200} side="top">
                                     <div className="flex items-center gap-1 text-highlight-orange">
                                         <AlertCircle size={14} />
                                     </div>

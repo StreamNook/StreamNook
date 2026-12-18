@@ -27,7 +27,7 @@
 // finger re-renders this overlay and nothing else. A non-passive touchmove stops the list
 // scrolling under the pull, and stops the list's own touch handler, so a swipe
 // never pauses chat.
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Reply } from 'lucide-react';
 import { holdChatRow, moderateWithToast } from '../../services/moderation';
@@ -56,7 +56,6 @@ interface View {
   left: number;
   width: number;
   height: number;
-  slide: number;
   step: number | null;
   offRow: boolean;
   /** Ban's rest is running: a release now cancels. */
@@ -119,6 +118,8 @@ export function SwipeModerator({
   // The list the overlays draw into, set once it exists, so the arrow is there for a first swipe.
   const [host, setHost] = useState<HTMLElement | null>(null);
   const replyIcon = useRef<HTMLSpanElement | null>(null);
+  const slideRef = useRef(0);
+  const slideUpdaterRef = useRef<((slide: number) => void) | null>(null);
   // Everything the native listeners read, kept current without re-binding them.
   const live = useRef({ modEnabled, replyEnabled, flipped, broadcasterId, targetFor, replyFor, sliderFor, fanArmed, cancelHold, onDone, onReply });
   live.current = { modEnabled, replyEnabled, flipped, broadcasterId, targetFor, replyFor, sliderFor, fanArmed, cancelHold, onDone, onReply };
@@ -157,6 +158,7 @@ export function SwipeModerator({
     let rest: { timer: ReturnType<typeof setTimeout>; anchor: number; armed: boolean } | null = null;
     let rowRect: DOMRect | null = null;
     let listRect: DOMRect | null = null;
+    let lastViewKey: string | null = null;
     /** Rows still sliding back, with the timer that clears their transition. */
     const settling = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
     /** The one stray click a swipe's release may make, eaten until the next press. */
@@ -265,6 +267,8 @@ export function SwipeModerator({
       step = null;
       zone = null;
       offRow = false;
+      lastViewKey = null;
+      slideRef.current = 0;
       setView(null);
       setReplyView(null);
     };
@@ -273,7 +277,8 @@ export function SwipeModerator({
       const s = press?.slider;
       if (!s || !press || !rowRect || !listRect) return;
       const b = body(press.row);
-      const lit = step != null && !offRow && !resting();
+      const isResting = resting();
+      const lit = step != null && !offRow && !isResting;
       if (s.style === 'capsule') {
         press.row.style.transform = `translateX(${press.dir * slide}px)`;
         // The part slid past the list's edge fades out rather than being cut mid-word.
@@ -283,17 +288,17 @@ export function SwipeModerator({
         b.style.opacity = lit ? '0.45' : '';
         b.style.textDecoration = lit ? `line-through 1.5px ${stepTint(s.steps[step!])}` : '';
       }
+      slideRef.current = slide;
+      slideUpdaterRef.current?.(slide);
+      const top = rowRect.top - listRect.top;
+      const left = rowRect.left - listRect.left;
+      const width = rowRect.width;
+      const height = rowRect.height;
+      const nextKey = `${top}:${left}:${width}:${height}:${step}:${offRow}:${isResting}:${s.style}:${s.flipped}`;
+      if (nextKey === lastViewKey) return;
+      lastViewKey = nextKey;
       setShown(s);
-      setView({
-        top: rowRect.top - listRect.top,
-        left: rowRect.left - listRect.left,
-        width: rowRect.width,
-        height: rowRect.height,
-        slide,
-        step,
-        offRow,
-        resting: resting(),
-      });
+      setView({ top, left, width, height, step, offRow, resting: isResting });
     };
 
     /** The reply swipe follows the finger: style writes only, no render per move. */
@@ -546,7 +551,7 @@ export function SwipeModerator({
   if (!host) return null;
   return (
     <>
-      {view && shown && createPortal(<SwipeOverlay view={view} slider={shown} />, host)}
+      {view && shown && createPortal(<SwipeOverlay view={view} slider={shown} slideRef={slideRef} slideUpdaterRef={slideUpdaterRef} />, host)}
       {createPortal(<ReplyArrow view={replyView} iconRef={replyIcon} flipped={flipped} />, host)}
     </>
   );
@@ -612,26 +617,71 @@ function railInk(step: TouchSlider['steps'][number]): string {
   return isThemeDark() ? tint : `color-mix(in srgb, ${tint} 60%, #000)`;
 }
 
-function SwipeOverlay({ view, slider }: { view: View; slider: TouchSlider }) {
+function SwipeOverlay({
+  view,
+  slider,
+  slideRef,
+  slideUpdaterRef,
+}: {
+  view: View;
+  slider: TouchSlider;
+  slideRef: MutableRefObject<number>;
+  slideUpdaterRef: MutableRefObject<((slide: number) => void) | null>;
+}) {
   const chipRef = useRef<HTMLDivElement>(null);
-  const [chipWidth, setChipWidth] = useState(140);
+  const washRef = useRef<HTMLDivElement>(null);
+  const trackSpanRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const chipWidthRef = useRef(140);
   const step = view.offRow ? null : view.step;
   const lit = step != null && !view.resting;
   const tint = step != null ? stepTint(slider.steps[step]) : 'var(--color-text-secondary)';
   const words = step == null ? slider.cancel_words : view.resting ? slider.hold_ban_words : slider.steps[step].chip;
-  // Measured after each change of words, so the chip centers on the finger.
-  useEffect(() => {
-    if (chipRef.current) setChipWidth(chipRef.current.offsetWidth);
-  }, [words]);
-  // The ruler starts where the thumb landed, and runs left when flipped.
   const sign = slider.flipped ? -1 : 1;
-  const at = (x: number) => slider.start + sign * x;
-  const finger = at(view.slide);
-  const chipX = Math.min(Math.max(CHIP_INSET, finger - chipWidth / 2), view.width - chipWidth - CHIP_INSET);
-  // Above the row, kept clear of the list's faded top: near the top it comes
-  // down over the row rather than under the finger, where the thumb covers
-  // it, but never over the track along the row's bottom.
-  const chipTop = Math.min(Math.max(-CHIP_RISE, LIST_TOP_CLEAR - view.top), view.height - TRACK - CHIP_HEIGHT - 4);
+  const at = useCallback((x: number) => slider.start + sign * x, [slider.start, sign]);
+
+  const applySlide = useCallback(
+    (slide: number) => {
+      const finger = at(slide);
+      const chip = chipRef.current;
+      if (chip) {
+        const w = chipWidthRef.current;
+        const chipX = Math.min(Math.max(CHIP_INSET, finger - w / 2), view.width - w - CHIP_INSET);
+        chip.style.transform = `translate3d(${chipX}px, 0, 0)`;
+      }
+      const wash = washRef.current;
+      if (wash) {
+        const width = Math.max(0, Math.min(view.width, slider.flipped ? view.width - finger : finger));
+        const scaleX = view.width > 0 ? width / view.width : 0;
+        wash.style.transform = `scaleX(${scaleX})`;
+      }
+      trackSpanRefs.current.length = slider.steps.length;
+      if (slider.style === 'preview') {
+        for (let i = 0; i < slider.steps.length; i++) {
+          const span = trackSpanRefs.current[i];
+          if (span) span.style.opacity = slider.starts[i] <= slide ? '1' : '0.32';
+        }
+      }
+    },
+    [at, slider.flipped, slider.starts, slider.steps.length, slider.style, view.width],
+  );
+
+  useLayoutEffect(() => {
+    slideUpdaterRef.current = applySlide;
+    applySlide(slideRef.current);
+    return () => {
+      if (slideUpdaterRef.current === applySlide) slideUpdaterRef.current = null;
+    };
+  });
+
+  // Measured after each change of words, so the chip centers on the finger.
+  useLayoutEffect(() => {
+    if (chipRef.current) {
+      chipWidthRef.current = chipRef.current.offsetWidth || 140;
+      applySlide(slideRef.current);
+    }
+  }, [words, applySlide, slideRef]);
+
+    const chipTop = Math.min(Math.max(-CHIP_RISE, LIST_TOP_CLEAR - view.top), view.height - TRACK - CHIP_HEIGHT - 4);
   return (
     <div
       className="pointer-events-none absolute z-30"
@@ -669,10 +719,10 @@ function SwipeOverlay({ view, slider }: { view: View; slider: TouchSlider }) {
         // None while a release would cancel (a gray box said nothing); soft at both ends.
         // From the row's edge on the side the swipe starts to the finger.
         <div
-          className="absolute inset-y-0"
+          ref={washRef}
+          className="inset-x-0 inset-y-0 absolute"
           style={{
-            left: slider.flipped ? finger : 0,
-            width: slider.flipped ? view.width - finger : finger,
+            transformOrigin: slider.flipped ? 'right center' : 'left center',
             opacity: step == null ? 0 : 1,
             transition: 'opacity 120ms ease-out',
             background: `linear-gradient(${slider.flipped ? 'to left' : 'to right'}, transparent, color-mix(in srgb, ${tint} 18%, transparent) 16px, color-mix(in srgb, ${tint} 18%, transparent) calc(100% - 10px), transparent)`,
@@ -687,12 +737,14 @@ function SwipeOverlay({ view, slider }: { view: View; slider: TouchSlider }) {
             return (
               <span
                 key={`t-${i}`}
+                ref={(el) => {
+                  trackSpanRefs.current[i] = el;
+                }}
                 className="absolute top-0 h-[3px] rounded-full"
                 style={{
                   left: Math.min(at(start), at(zoneEnd)) + 1,
                   width: Math.max(2, zoneEnd - start - 2),
                   background: stepTint(s),
-                  opacity: start <= view.slide ? 1 : 0.32,
                 }}
               />
             );
@@ -706,7 +758,7 @@ function SwipeOverlay({ view, slider }: { view: View; slider: TouchSlider }) {
           // Solid and lifted off the chat, so the words read over any message on any theme.
           ...SOLID_RAISED,
           boxShadow: '0 1px 2px rgba(0, 0, 0, 0.10), 0 4px 12px rgba(0, 0, 0, 0.14)',
-          left: chipX,
+          left: 0,
           top: chipTop,
           maxWidth: view.width - CHIP_INSET * 2,
           borderColor: view.resting

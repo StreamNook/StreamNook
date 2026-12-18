@@ -166,6 +166,7 @@ function CommandPaletteDialog() {
   const installedPluginsVersion = useInstalledPlugins((s) => s.plugins);
   const pluginCatalogVersion = usePluginCatalog((s) => s.catalog);
   const { revision: localeRevision } = useLocale();
+  const t = useT();
 
   const queryRef = useRef('');
   useEffect(() => {
@@ -218,7 +219,7 @@ function CommandPaletteDialog() {
     const seq = ++searchSeqRef.current;
     if (!isOpen || queryKey.length < 2) return;
     const timer = window.setTimeout(() => {
-      void searchAllChannels(queryKey, (partial) => {
+      void searchAllChannels(queryKey, t, (partial) => {
         if (!mountedRef.current || searchSeqRef.current !== seq) return;
         setChannelResultsRaw({ forQuery: queryKey, items: partial });
       }).then((finalItems) => {
@@ -231,7 +232,7 @@ function CommandPaletteDialog() {
       window.clearTimeout(timer);
       searchSeqRef.current += 1;
     };
-  }, [queryKey, isOpen]);
+  }, [queryKey, isOpen, t]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -239,7 +240,7 @@ function CommandPaletteDialog() {
     if (query.trim().length < 2) return;
     categoryDebounceRef.current = setTimeout(() => {
       const issued = query.trim();
-      void searchTwitchCategories(issued).then((items) => {
+      void searchTwitchCategories(issued, t).then((items) => {
         if (!mountedRef.current) return;
         if (queryRef.current.trim() === issued) setCategoryResults({ forQuery: issued, items });
       });
@@ -247,7 +248,7 @@ function CommandPaletteDialog() {
     return () => {
       if (categoryDebounceRef.current) clearTimeout(categoryDebounceRef.current);
     };
-  }, [query, isOpen]);
+  }, [query, isOpen, t]);
 
   // Debounced Twitch tag search
   useEffect(() => {
@@ -256,7 +257,7 @@ function CommandPaletteDialog() {
     if (query.trim().length < 2) return;
     tagDebounceRef.current = setTimeout(() => {
       const issued = query.trim();
-      void searchStreamTags(issued).then((items) => {
+      void searchStreamTags(issued, t).then((items) => {
         if (!mountedRef.current) return;
         if (queryRef.current.trim() === issued) setTagResults({ forQuery: issued, items });
       });
@@ -264,16 +265,17 @@ function CommandPaletteDialog() {
     return () => {
       if (tagDebounceRef.current) clearTimeout(tagDebounceRef.current);
     };
-  }, [query, isOpen]);
+  }, [query, isOpen, t]);
 
   const sections = useMemo<RenderSection[]>(() => {
     if (!isOpen) return [];
     void installedPluginsVersion;
     void pluginCatalogVersion;
-    const followed = getFollowedItems(followedStreams, liveByKey);
-    const chatters = getRecentChatterItems(chatUsersVersion);
+    void localeRevision;
+    const followed = getFollowedItems(t, followedStreams, liveByKey);
+    const chatters = getRecentChatterItems(t, chatUsersVersion);
     const staticItems = getStaticItems(
-      localeRevision,
+      t,
       {
         favoriteIds: snippetFavoritesVersion,
         aliases: snippetAliasesVersion,
@@ -300,7 +302,7 @@ function CommandPaletteDialog() {
         } else {
           const snap = recentChannelsById.get(id);
           if (snap) {
-            const hydrated = recentChannelToItem(snap);
+            const hydrated = recentChannelToItem(snap, t);
             resolved = followedByDedupeKey.get(channelDedupeKey(hydrated)) ?? hydrated;
           }
         }
@@ -334,8 +336,8 @@ function CommandPaletteDialog() {
         {
           id: 'tip.search',
           section: 'Tips',
-          title: 'Search for a streamer or game',
-          subtitle: 'Just start typing a name across Twitch, Kick, YouTube, and TikTok.',
+          title: t('command-palette-tip-search-title'),
+          subtitle: t('command-palette-tip-search-subtitle'),
           keywords: 'search streamer game twitch kick youtube tiktok',
           icon: { kind: 'lucide', name: 'search' },
           keepOpen: true,
@@ -348,8 +350,8 @@ function CommandPaletteDialog() {
         {
           id: 'tip.snippets',
           section: 'Tips',
-          title: 'Browse the snippet library',
-          subtitle: 'Star favorites, set aliases, add your own',
+          title: t('command-palette-tip-snippets-title'),
+          subtitle: t('command-palette-tip-snippets-subtitle'),
           keywords: 'snippets copypasta library favorites alias settings',
           icon: { kind: 'lucide', name: 'sparkles' },
           run: () => useAppStore.getState().openSettings('Command Palette'),
@@ -370,15 +372,15 @@ function CommandPaletteDialog() {
           const parts = [currentStream.user_name || currentStream.user_login];
           if (currentStream.game_name) parts.push(currentStream.game_name);
           if (typeof currentStream.viewer_count === 'number' && currentStream.viewer_count > 0) {
-            parts.push(`${currentStream.viewer_count.toLocaleString()} viewers`);
+            parts.push(t('viewers-count', { count: currentStream.viewer_count }));
           }
-          section.headerOverride = `Now Playing · ${parts.join(' · ')}`;
+          section.headerOverride = t('command-palette-now-playing-header', { details: parts.join(' · ') });
         }
       }
       return grouped;
     }
 
-    const directUrlItem = directChannelUrlItem(query);
+    const directUrlItem = directChannelUrlItem(query, t);
     const pool: PaletteItem[] = [
       ...staticItems,
       ...followed,
@@ -413,6 +415,7 @@ function CommandPaletteDialog() {
     snippetCustomVersion,
     streamQueueCount,
     localeRevision,
+    t,
     installedPluginsVersion,
     pluginCatalogVersion,
     isOpen,
@@ -540,7 +543,6 @@ function CommandPaletteDialog() {
     }
   }
 
-  const t = useT();
   const placeholder = t('palette-placeholder');
   const activeRow = flatRows[activeIndex];
   const activeRowId = activeRow ? `${listId}-opt-${activeIndex}` : undefined;
@@ -560,11 +562,11 @@ function CommandPaletteDialog() {
       <motion.div
         role="dialog"
         aria-modal="true"
-        aria-label="Command palette"
-        initial={{ opacity: 0, scale: 0.97, y: 12 }}
+        aria-label={t('command-palette-aria')}
+        initial={{ opacity: 0, scale: 0.98, y: 6 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.97, y: 12 }}
-        transition={{ type: 'spring', stiffness: 350, damping: 28 }}
+        exit={{ opacity: 0, scale: 0.98, y: 6 }}
+        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
         className="liquid-glass-panel !rounded-2xl w-[94vw] max-w-[760px] overflow-hidden flex flex-col"
         onKeyDown={onKeyDown}
       >
@@ -600,7 +602,7 @@ function CommandPaletteDialog() {
                 inputRef.current?.focus();
               }}
               className="text-textMuted hover:text-textPrimary p-1 rounded transition-colors"
-              aria-label="Clear search"
+              aria-label={t('common-clear-search')}
             >
               <XIcon size={14} />
             </button>
@@ -612,7 +614,7 @@ function CommandPaletteDialog() {
             channelsLoading ? (
               <div className="flex items-center justify-center gap-2 px-6 py-10 text-sm text-textMuted">
                 <Loader2 size={14} className="animate-spin" aria-hidden />
-                <span>Searching channels…</span>
+                <span>{t('command-palette-searching-channels')}</span>
               </div>
             ) : (
               <EmptyMessage query={query} />
@@ -766,7 +768,7 @@ function SectionBlock({
                   <Star
                     size={11}
                     className="flex-shrink-0 fill-amber-400 text-amber-400"
-                    aria-label="Favorite"
+                    aria-label={t('common-favorite')}
                   />
                 )}
               </div>

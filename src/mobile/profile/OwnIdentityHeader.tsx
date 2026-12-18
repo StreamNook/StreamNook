@@ -18,6 +18,7 @@ import {
 } from '../../services/supabaseService';
 import { ProfileNameplate } from '../../components/profile/ProfileNameplate';
 import { plateSlot } from './profileSheetParts';
+import { useT } from '../../i18n';
 
 const RADIUS = 22;
 /** How far down the card the Atmosphere's glow reaches: the picture, the name
@@ -35,6 +36,7 @@ interface Props {
 }
 
 export const OwnIdentityCard: React.FC<Props> = ({ userId, displayName, login, platformUrl, onEdit }) => {
+  const t = useT();
   useOwnPicks({ userId, login: login || displayName, displayName });
   const identity = usePicksStore((s) => (s.userId === userId ? s.identity : null));
   const sn = usePicksStore((s) => (s.userId === userId ? s.sn : null));
@@ -51,7 +53,7 @@ export const OwnIdentityCard: React.FC<Props> = ({ userId, displayName, login, p
   const atmosphereName = sn
     ? sn.atmospheres.find((a) => a.worn && a.id !== 'tier')?.name
     : identity?.atmosphere?.name;
-  const wearing = [atmosphereName, paint?.name ? `${paint.name} paint` : null].filter(Boolean).join(' · ');
+  const wearing = [atmosphereName, paint?.name ? t('m-own-identity-header-paint-name', { name: paint.name }) : null].filter(Boolean).join(' · ');
   const badges = identity?.badges ?? [];
   const showLogin = !!login && login.toLowerCase() !== displayName.toLowerCase();
   // Your StreamNook page: the saved or fresh identity carries it. Held while you
@@ -100,9 +102,9 @@ export const OwnIdentityCard: React.FC<Props> = ({ userId, displayName, login, p
         className="relative w-full flex items-center gap-2.5 px-4 h-[50px] text-left active:bg-surface-active"
         style={{ borderBottomLeftRadius: RADIUS, borderBottomRightRadius: RADIUS }}
       >
-        <span className="text-[15px] font-semibold text-textPrimary shrink-0">Edit profile</span>
+        <span className="text-[15px] font-semibold text-textPrimary shrink-0">{t('m-own-identity-header-edit-profile')}</span>
         <span className="flex-1 min-w-0 text-[12.5px] text-textMuted truncate">
-          Pictures, bio, atmosphere, paint, color
+          {t('m-own-identity-header-edit-profile-hint')}
         </span>
         <ChevronRight size={16} className="text-textMuted shrink-0" />
       </button>
@@ -123,6 +125,7 @@ const GlowLayer: React.FC<{ children: React.ReactNode }> = ({ children }) => (
  *  still on its way (a session kept through a network failure), so the card
  *  says so and offers no sign-in. */
 export const SignedOutIdentityCard: React.FC<{ waiting?: boolean }> = ({ waiting = false }) => {
+  const t = useT();
   const loginToTwitch = useAppStore((s) => s.loginToTwitch);
   const isLoading = useAppStore((s) => s.isLoading);
   return (
@@ -144,11 +147,9 @@ export const SignedOutIdentityCard: React.FC<{ waiting?: boolean }> = ({ waiting
         </div>
       </div>
       <div className={`relative px-4 pt-3${waiting ? ' pb-4' : ''}`}>
-        <div className="text-[24px] font-bold text-textPrimary leading-tight">{waiting ? 'Signed in' : 'Not signed in'}</div>
+        <div className="text-[24px] font-bold text-textPrimary leading-tight">{waiting ? t('m-own-identity-header-signed-in') : t('m-own-identity-header-not-signed-in')}</div>
         <div className="mt-1 text-[14px] text-textSecondary">
-          {waiting
-            ? 'Your profile shows once Twitch answers.'
-            : 'Sign in to show your badges, Atmosphere and 7TV paint, and to follow channels and chat.'}
+          {waiting ? t('m-own-identity-header-waiting') : t('m-own-identity-header-sign-in-why')}
         </div>
       </div>
       {!waiting && (
@@ -159,7 +160,7 @@ export const SignedOutIdentityCard: React.FC<{ waiting?: boolean }> = ({ waiting
           className="sn-touch w-full h-[50px] rounded-full text-[16px] font-semibold text-white disabled:opacity-60"
           style={{ backgroundColor: '#9146FF' }}
         >
-          {isLoading ? 'Signing in' : 'Sign in with Twitch'}
+          {isLoading ? t('m-own-identity-header-signing-in') : t('m-own-identity-header-sign-in-twitch')}
         </button>
       </div>
       )}

@@ -17,6 +17,7 @@ import { MediaRowButton } from '../ui/MediaRowButton';
 import { useMobileNavStore } from '../navStore';
 import PenroseMarch from '../../components/PenroseMarch';
 import { Logger } from '../../utils/logger';
+import { t as translate, useT } from '../../i18n';
 import {
   CLIP_PERIODS,
   VIDEO_KINDS,
@@ -46,11 +47,6 @@ export const useChannelSheet = create<ChannelSheetState>((set) => ({
   close: () => set({ channel: null }),
 }));
 
-const TABS: Segment<MediaTab>[] = [
-  { value: 'videos', label: 'Videos' },
-  { value: 'clips', label: 'Clips' },
-];
-
 /** Plays one of a channel's videos in the watch layer, full screen. `at` is a clip's
  *  moment in it, which wins over the saved position. */
 export function openChannelVod(channel: TwitchStream, row: { id: string; title: string; thumbnailUrl: string }, at?: number) {
@@ -78,6 +74,13 @@ export const MobileChannelSheet: React.FC = () => {
 };
 
 const ChannelMedia: React.FC<{ channel: TwitchStream }> = ({ channel }) => {
+  const t = useT();
+  const tabs: Segment<MediaTab>[] = [
+    { value: 'videos', label: t('mobile-channel-sheet-videos') },
+    { value: 'clips', label: t('mobile-channel-sheet-clips') },
+  ];
+  const kinds: Segment<VideoKind>[] = VIDEO_KINDS.map((k) => ({ value: k.value, label: t(k.labelKey) }));
+  const periods: Segment<ClipPeriod>[] = CLIP_PERIODS.map((p) => ({ value: p.value, label: t(p.labelKey) }));
   const [tab, setTab] = useState<MediaTab>('videos');
   const [kind, setKind] = useState<VideoKind>('archive');
   const [sort, setSort] = useState<VideoSort>('recent');
@@ -88,6 +91,7 @@ const ChannelMedia: React.FC<{ channel: TwitchStream }> = ({ channel }) => {
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [held, setHeld] = useState<MediaRow | null>(null);
+  const sortLabelKey = VIDEO_SORTS.find((s) => s.value === sort)?.labelKey;
   const shelf: MediaShelf = tab === 'videos' ? { tab, kind, sort } : { tab, period };
   // The shelf a page was asked for; an answer for another one is dropped.
   const asked = useRef(shelfKey(shelf));
@@ -180,28 +184,28 @@ const ChannelMedia: React.FC<{ channel: TwitchStream }> = ({ channel }) => {
           <div className="truncate text-[20px] font-bold leading-6 text-textPrimary">
             {channel.user_name || channel.user_login}
           </div>
-          <div className="text-[13px] leading-[18px] text-textSecondary">{isLive ? 'Live now' : 'Offline'}</div>
+          <div className="text-[13px] leading-[18px] text-textSecondary">{isLive ? t('mobile-channel-sheet-live-now') : t('mobile-channel-sheet-offline')}</div>
         </div>
       </div>
 
-      <SegmentedControl label="Show" segments={TABS} value={tab} onChange={setTab} fill />
+      <SegmentedControl label={t('mobile-channel-sheet-show')} segments={tabs} value={tab} onChange={setTab} fill />
 
       {tab === 'videos' ? (
         <div className="flex flex-col items-start gap-1.5 pt-3">
-          <SegmentedControl label="Kind" segments={VIDEO_KINDS} value={kind} onChange={setKind} />
+          <SegmentedControl label={t('mobile-channel-sheet-kind')} segments={kinds} value={kind} onChange={setKind} />
           <button
             type="button"
             onClick={() => setSortOpen(true)}
             className="flex min-h-8 items-center gap-1 text-[13px] font-medium text-textSecondary"
           >
-            {VIDEO_SORTS.find((s) => s.value === sort)?.label}
+            {sortLabelKey ? t(sortLabelKey) : null}
             <CaretDown size={10} weight="bold" />
           </button>
         </div>
       ) : (
         // flex: the track hugs its segments, as Kind's does above.
         <div className="flex pb-2 pt-3">
-          <SegmentedControl label="Period" segments={CLIP_PERIODS} value={period} onChange={setPeriod} />
+          <SegmentedControl label={t('mobile-channel-sheet-period')} segments={periods} value={period} onChange={setPeriod} />
         </div>
       )}
 
@@ -233,21 +237,21 @@ const ChannelMedia: React.FC<{ channel: TwitchStream }> = ({ channel }) => {
           </div>
         ) : failed ? (
           <div className="flex flex-col items-center">
-            <EmptyNote text="Could not load these" hint={null} />
+            <EmptyNote text={t('mobile-channel-sheet-load-failed')} hint={null} />
             <button
               type="button"
               onClick={() => void load(true, null)}
               className="-mt-14 min-h-11 px-4 text-[14px] font-semibold text-accent"
             >
-              Try again
+              {t('common-try-again')}
             </button>
           </div>
         ) : rows.length === 0 ? (
-          <EmptyNote text={emptyLine(shelf)} hint={null} />
+          <EmptyNote text={emptyLine(shelf, t)} hint={null} />
         ) : null}
       </div>
 
-      <MobileSheet open={sortOpen} onClose={() => setSortOpen(false)} title="Sort">
+      <MobileSheet open={sortOpen} onClose={() => setSortOpen(false)} title={t('mobile-channel-sheet-sort')}>
         <div className="flex flex-col">
           {VIDEO_SORTS.map((option) => (
             <button
@@ -259,7 +263,7 @@ const ChannelMedia: React.FC<{ channel: TwitchStream }> = ({ channel }) => {
               }}
               className="flex min-h-12 items-center justify-between text-[15px] text-textPrimary"
             >
-              {option.label}
+              {t(option.labelKey)}
               {option.value === sort && <Check size={16} weight="bold" className="text-accent" />}
             </button>
           ))}
@@ -272,13 +276,13 @@ const ChannelMedia: React.FC<{ channel: TwitchStream }> = ({ channel }) => {
             type="button"
             onClick={() => {
               if (held) void navigator.clipboard?.writeText(held.url).catch(() => {});
-              useAppStore.getState().addToast('Link copied', 'success', undefined, { notice: 'copied' });
+              useAppStore.getState().addToast(translate('mobile-channel-sheet-link-copied'), 'success', undefined, { notice: 'copied' });
               setHeld(null);
             }}
             className="flex min-h-12 items-center gap-3 text-[15px] text-textPrimary"
           >
             <LinkSimple size={18} />
-            Copy link
+            {t('common-copy-link')}
           </button>
           {held?.kind === 'clip' && held.vodId && (
             <button
@@ -293,7 +297,7 @@ const ChannelMedia: React.FC<{ channel: TwitchStream }> = ({ channel }) => {
               className="flex min-h-12 items-center gap-3 text-[15px] text-textPrimary"
             >
               <PlayCircle size={18} />
-              Watch full broadcast from here
+              {t('mobile-channel-sheet-watch-full')}
             </button>
           )}
         </div>

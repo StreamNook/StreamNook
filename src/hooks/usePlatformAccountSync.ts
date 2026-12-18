@@ -8,6 +8,7 @@ import { useVisibleInterval } from '../utils/useVisibleInterval';
 import { Logger } from '../utils/logger';
 import type { AccountRoster } from '../stores/accountRosterStore';
 import { setMemberAliases } from '../utils/memberIdentity';
+import { t as translate } from '../i18n';
 
 /**
  * The events do the fast work; the slow backstop poll guarantees convergence
@@ -29,7 +30,17 @@ export function usePlatformAccountSync(): void {
       );
     }
 
-    const refresh = () => void usePlatformAccountStore.getState().refresh();
+    const refresh = () => {
+      const wasYoutubeConnected = usePlatformAccountStore.getState().youtube.connected;
+      void usePlatformAccountStore
+        .getState()
+        .refresh()
+        .then(() => {
+          if (wasYoutubeConnected && !usePlatformAccountStore.getState().youtube.connected) {
+            useFollowsStore.getState().clearProviderLive('youtube');
+          }
+        });
+    };
 
     refresh();
 
@@ -67,11 +78,15 @@ export function usePlatformAccountSync(): void {
       const accounts = usePlatformAccountStore.getState();
       const reconnect =
         (provider === 'kick' || provider === 'youtube' || provider === 'tiktok') && accounts[provider].canSignIn
-          ? { label: 'Reconnect', onClick: () => void accounts.connect(provider) }
+          ? { label: translate('use-platform-account-sync-reconnect'), onClick: () => void accounts.connect(provider) }
           : undefined;
       useAppStore
         .getState()
-        .addToast(`Your ${providerLabel(provider)} session expired.`, 'warning', reconnect);
+        .addToast(
+          translate('use-platform-account-sync-session-expired', { provider: providerLabel(provider) }),
+          'warning',
+          reconnect,
+        );
       refresh();
     }).then((fn) => {
       if (disposed) fn();

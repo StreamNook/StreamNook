@@ -38,18 +38,18 @@ async function setTuckBars(on: boolean) {
   }
 }
 
-const MODES: Array<{ mode: MultiNookLayoutMode; label: string; detail: string; Icon: typeof LayoutGrid }> = [
-  { mode: 'grid', label: 'Grid', detail: 'Every stream the same size', Icon: LayoutGrid },
-  { mode: 'main_row', label: 'Main + row', detail: 'One large stream, the rest below it', Icon: PanelBottom },
-  { mode: 'main_column', label: 'Main + column', detail: 'One large stream, the rest beside it', Icon: PanelRight },
-  { mode: 'sliced', label: 'Sliced', detail: 'Side by side, each stream with its own chat', Icon: Columns3 },
-  { mode: 'pip', label: 'PiP overlay', detail: 'One main stream, the rest floating on top', Icon: PictureInPicture2 },
+const MODES: Array<{ mode: MultiNookLayoutMode; labelKey: string; detailKey: string; Icon: typeof LayoutGrid }> = [
+  { mode: 'grid', labelKey: 'multi-nook-layout-picker-mode-grid', detailKey: 'multi-nook-layout-picker-mode-grid-detail', Icon: LayoutGrid },
+  { mode: 'main_row', labelKey: 'multi-nook-layout-picker-mode-main-row', detailKey: 'multi-nook-layout-picker-mode-main-row-detail', Icon: PanelBottom },
+  { mode: 'main_column', labelKey: 'multi-nook-layout-picker-mode-main-column', detailKey: 'multi-nook-layout-picker-mode-main-column-detail', Icon: PanelRight },
+  { mode: 'sliced', labelKey: 'multi-nook-layout-picker-mode-sliced', detailKey: 'multi-nook-layout-picker-mode-sliced-detail', Icon: Columns3 },
+  { mode: 'pip', labelKey: 'multi-nook-layout-picker-mode-pip', detailKey: 'multi-nook-layout-picker-mode-pip-detail', Icon: PictureInPicture2 },
 ];
 
 const OFFERED_MODES = MODES.filter((m) => !(IS_MOBILE && m.mode === 'sliced'));
 
-const CAPS: Array<{ value: number | null; label: string }> = [
-  { value: null, label: 'Same' },
+const CAPS: Array<{ value: number | null; labelKey?: string; label?: string }> = [
+  { value: null, labelKey: 'multi-nook-layout-picker-cap-same' },
   { value: 720, label: '720p' },
   { value: 480, label: '480p' },
   { value: 360, label: '360p' },
@@ -201,10 +201,17 @@ export default function MultiNookLayoutPicker({ labelled = false }: { labelled?:
     };
     if (!hasPlacedRef.current) place();
     const frame = requestAnimationFrame(place);
+    const settleTimer = window.setTimeout(place, 220);
     window.addEventListener('resize', place);
+    const onTransitionEnd = (e: TransitionEvent) => {
+      if (e.propertyName === 'transform') place();
+    };
+    window.addEventListener('transitionend', onTransitionEnd, true);
     return () => {
       cancelAnimationFrame(frame);
+      window.clearTimeout(settleTimer);
       window.removeEventListener('resize', place);
+      window.removeEventListener('transitionend', onTransitionEnd, true);
     };
   }, [isOpen, labelled, tuckBars, layout.mode]);
 
@@ -225,14 +232,14 @@ export default function MultiNookLayoutPicker({ labelled = false }: { labelled?:
   return (
     <div ref={containerRef} className="relative">
       {/* Off while the menu is open: the tip would sit on the menu's header. */}
-      <Tooltip content="Layout" delay={200} side="bottom" disabled={isOpen} suppressPointerFocus>
+      <Tooltip content={t('multi-nook-layout-picker-layout')} delay={200} side="bottom" disabled={isOpen} suppressPointerFocus>
         <button
           onClick={() => {
             if (!isOpen) useTooltipStore.getState().hideTooltip();
             setIsOpen((o) => !o);
           }}
           aria-pressed={isOpen}
-          aria-label="Layout"
+          aria-label={t('multi-nook-layout-picker-layout')}
           aria-haspopup="dialog"
           data-nook-popup
           className={
@@ -254,10 +261,11 @@ export default function MultiNookLayoutPicker({ labelled = false }: { labelled?:
         <div
           ref={menuRef}
           role="dialog"
-          aria-label="Layout"
+          aria-label={t('multi-nook-layout-picker-layout')}
           data-sn-owns-keys=""
+          data-tuck-slide=""
           onPointerDownCapture={markInside}
-          className="glass-flyout w-[34.5rem] max-w-[calc(100vw-24px)] !p-3"
+          className="glass-flyout w-[34.5rem] max-w-[calc(100vw-24px)] max-h-[calc(100vh-80px)] overflow-y-auto custom-scrollbar !p-3"
           style={{
             position: 'fixed',
             ...menuPos,
@@ -267,7 +275,7 @@ export default function MultiNookLayoutPicker({ labelled = false }: { labelled?:
           }}
         >
           <div className="mb-2.5 flex items-baseline justify-between gap-3">
-            <p className="text-[13px] font-semibold text-textPrimary">Layout</p>
+            <p className="text-[13px] font-semibold text-textPrimary">{t('multi-nook-layout-picker-layout')}</p>
             <div className="flex items-baseline gap-3">
               {hasCustomSizing && (
                 <button
@@ -275,24 +283,26 @@ export default function MultiNookLayoutPicker({ labelled = false }: { labelled?:
                   onClick={() => void resetLayoutSizing()}
                   className="text-[12px] font-medium text-accent hover:underline underline-offset-2"
                 >
-                  Reset sizes
+                  {t('multi-nook-layout-picker-reset-sizes')}
                 </button>
               )}
               <span className="text-[12px] text-textMuted">
-                {visibleCount} {visibleCount === 1 ? 'stream' : 'streams'}
+                {t('multi-nook-layout-picker-stream-count', { count: visibleCount })}
               </span>
             </div>
           </div>
 
-          <div className={`grid gap-2 ${IS_MOBILE ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3 sm:grid-cols-5'}`} role="radiogroup" aria-label="Layout">
-            {OFFERED_MODES.map(({ mode, label, detail }) => {
+          <div className={`grid gap-2 ${IS_MOBILE ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3 sm:grid-cols-5'}`} role="radiogroup" aria-label={t('multi-nook-layout-picker-layout')}>
+            {OFFERED_MODES.map(({ mode, labelKey, detailKey }) => {
               const on = layout.mode === mode;
+              const label = t(labelKey);
+              const detail = t(detailKey);
               return (
                 <Tooltip key={mode} content={detail}>
                   <button
                     role="radio"
                     aria-checked={on}
-                    aria-label={`${label}: ${detail}`}
+                    aria-label={t('multi-nook-layout-picker-mode-aria', { label, detail })}
                     onClick={() => void setLayout({ mode })}
                     className={`flex flex-col items-center gap-2 whitespace-nowrap !rounded-xl px-1.5 pb-2.5 pt-2.5 ${
                       on ? `${ACCENT_BUTTON} !text-[12px]` : `${GLAZE_PILL} text-[12px]`
@@ -327,9 +337,11 @@ export default function MultiNookLayoutPicker({ labelled = false }: { labelled?:
                 <div>
                   <div className="flex items-baseline justify-between">
                     <label htmlFor="nook-strip-share" className="text-xs font-medium text-textPrimary">
-                      Small streams
+                      {t('multi-nook-layout-picker-small-streams')}
                     </label>
-                    <span className="text-[12px] tabular-nums text-textMuted">{Math.round(share * 100)}% of the space</span>
+                    <span className="text-[12px] tabular-nums text-textMuted">
+                      {t('multi-nook-layout-picker-space-percent', { percent: Math.round(share * 100) })}
+                    </span>
                   </div>
                   <input
                     id="nook-strip-share"
@@ -345,20 +357,21 @@ export default function MultiNookLayoutPicker({ labelled = false }: { labelled?:
                     className="mt-2 w-full cursor-pointer accent-accent"
                   />
                   <div className="mt-0.5 flex justify-between text-[11px] text-textMuted">
-                    <span>Smaller</span>
-                    <span>Larger</span>
+                    <span>{t('multi-nook-layout-picker-smaller')}</span>
+                    <span>{t('multi-nook-layout-picker-larger')}</span>
                   </div>
                 </div>
               )}
 
               <div>
-                <p className="text-xs font-medium text-textPrimary">Small streams play at</p>
-                <div className="mt-2 grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Small streams play at">
-                  {CAPS.map(({ value, label }) => {
+                <p className="text-xs font-medium text-textPrimary">{t('multi-nook-layout-picker-small-play-at')}</p>
+                <div className="mt-2 grid grid-cols-4 gap-1.5" role="radiogroup" aria-label={t('multi-nook-layout-picker-small-play-at')}>
+                  {CAPS.map(({ value, labelKey, label }) => {
                     const on = layout.small_quality_cap === value;
+                    const capLabel = labelKey ? t(labelKey) : label;
                     return (
                       <button
-                        key={label}
+                        key={value ?? 'same'}
                         role="radio"
                         aria-checked={on}
                         onClick={() => void setLayout({ small_quality_cap: value })}
@@ -367,15 +380,15 @@ export default function MultiNookLayoutPicker({ labelled = false }: { labelled?:
                         }`}
                         style={on ? ACCENT_FILL : undefined}
                       >
-                        {label}
+                        {capLabel}
                       </button>
                     );
                   })}
                 </div>
                 <p className="mt-2 text-[12px] leading-[18px] text-textMuted">
                   {layout.small_quality_cap
-                    ? 'Uses less bandwidth and CPU. A small stream made main switches back to its own quality.'
-                    : 'Every stream keeps its own quality.'}
+                    ? t('multi-nook-layout-picker-cap-hint-on')
+                    : t('multi-nook-layout-picker-cap-hint-off')}
                 </p>
               </div>
             </div>

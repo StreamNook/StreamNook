@@ -4,6 +4,7 @@
 
 import { clampOverlayStyle, DEFAULT_OVERLAY_STYLE, OVERLAY_FILE_TEXT_ENTRY_MAX, type OverlayStyle } from '../overlayConfig';
 import { PROVIDERS, type ProviderId } from '../../../types/providers';
+import { getPrimitiveTranslate } from '../../settings/_primitives';
 
 export interface OverlaySource {
   provider: ProviderId;
@@ -83,17 +84,19 @@ export function reconcileProfiles(local: OverlayProfile[], server: ServerOverlay
     seen.add(p.id);
     out.push(profileFromServer(row, p.name, p.uid) ?? p);
   }
+  const pt = getPrimitiveTranslate();
   let n = out.length;
   for (const row of server) {
     if (typeof row.id !== 'string' || seen.has(row.id)) continue;
-    const p = profileFromServer(row, `Overlay ${++n}`);
+    const count = ++n;
+    const p = profileFromServer(row, pt('profile-sync-overlay-numbered', `Overlay ${count}`, { count }));
     if (p) {
       seen.add(p.id as string);
       out.push(p);
     }
   }
   if (out.length === 0) {
-    out.push({ uid: newProfileUid(), name: 'Default', id: null, version: null, style: { ...DEFAULT_OVERLAY_STYLE }, sources: [] });
+    out.push({ uid: newProfileUid(), name: pt('common-default', 'Default'), id: null, version: null, style: { ...DEFAULT_OVERLAY_STYLE }, sources: [] });
   }
   return { profiles: out, dropped };
 }
@@ -138,7 +141,6 @@ export const OVERLAY_FILE_VERSION = 1;
 export const OVERLAY_FILE_EXTENSION = 'snoverlay';
 export const MAX_OVERLAY_FILE_BYTES = 64 * 1024;
 const MAX_OVERLAY_NAME_CHARS = 60;
-const DEFAULT_IMPORT_NAME = 'Imported overlay';
 
 // blockedUsers is keyed by the sender's own channels; profileName is the
 // published copy of the name.
@@ -158,8 +160,9 @@ const CSS_FUNCTION_COLOR = /^(rgba?|hsla?)\([\d\s,.%/-]*\)$/i;
 const HEX_COLOR = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 
 export const sanitizeOverlayName = (raw: unknown): string => {
+  const pt = getPrimitiveTranslate();
   const name = (typeof raw === 'string' ? raw : '').replace(CONTROL_CHARS, '').trim().slice(0, MAX_OVERLAY_NAME_CHARS).trim();
-  return name || DEFAULT_IMPORT_NAME;
+  return name || pt('profile-sync-default-import-name', 'Imported overlay');
 };
 
 /** Strings are kept free of anything that could break out of CSS. Hidden phrases and
@@ -263,19 +266,20 @@ export function buildOverlayFile(name: string, style: OverlayStyle): string {
 
 /** Throws an Error whose message is a line for the builder. */
 export function parseOverlayFile(text: string): ImportedOverlayFile {
-  if (text.length > MAX_OVERLAY_FILE_BYTES) throw new Error('That file is too large to be an overlay file.');
+  const pt = getPrimitiveTranslate();
+  if (text.length > MAX_OVERLAY_FILE_BYTES) throw new Error(pt('profile-sync-file-too-large', 'That file is too large to be an overlay file.'));
   let doc: unknown;
   try {
     doc = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
-    throw new Error('That file is not a StreamNook overlay file.');
+    throw new Error(pt('profile-sync-file-not-overlay', 'That file is not a StreamNook overlay file.'));
   }
   const rec = doc && typeof doc === 'object' && !Array.isArray(doc) ? (doc as Record<string, unknown>) : null;
-  if (!rec || rec.format !== OVERLAY_FILE_FORMAT) throw new Error('That file is not a StreamNook overlay file.');
+  if (!rec || rec.format !== OVERLAY_FILE_FORMAT) throw new Error(pt('profile-sync-file-not-overlay', 'That file is not a StreamNook overlay file.'));
   const version = rec.version;
-  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) throw new Error('That overlay file has no version.');
-  if (version > OVERLAY_FILE_VERSION) throw new Error('That overlay file was made by a newer StreamNook. Update StreamNook to open it.');
-  if (!rec.style || typeof rec.style !== 'object' || Array.isArray(rec.style)) throw new Error('That overlay file has no settings in it.');
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) throw new Error(pt('profile-sync-file-no-version', 'That overlay file has no version.'));
+  if (version > OVERLAY_FILE_VERSION) throw new Error(pt('profile-sync-file-newer-version', 'That overlay file was made by a newer StreamNook. Update StreamNook to open it.'));
+  if (!rec.style || typeof rec.style !== 'object' || Array.isArray(rec.style)) throw new Error(pt('profile-sync-file-no-settings', 'That overlay file has no settings in it.'));
   const { style, dropped } = sanitizeOverlayFileStyle(rec.style);
   return { name: sanitizeOverlayName(rec.name), style, dropped };
 }

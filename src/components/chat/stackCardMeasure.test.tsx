@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../utils/lowPower', () => ({ usePerformanceQuiet: () => false }));
 
 import { StackCard } from './ChatOverlayStack';
-import type { StackCardControl, StackForm } from './chatTopStack';
+import { openCardCap, type StackCardControl, type StackForm } from './chatTopStack';
 
 let observers: Array<() => void> = [];
 class FakeResizeObserver {
@@ -103,5 +103,55 @@ describe('StackCard measure (SN-503)', () => {
     strip.getBoundingClientRect = () => ({ height: 34 }) as DOMRect;
     act(() => observers.forEach((o) => o()));
     expect(measure).toHaveBeenLastCalledWith('channel_pin', 'strip', 34);
+  });
+
+  it('reports an open card only once it has finished growing open, then at its full height (SN-899)', async () => {
+    const measure = vi.fn();
+    act(() =>
+      root.render(
+        <StackCard kind="channel_pin" control={control('open')} measure={measure}>
+          <div data-stack-form="open" data-stack-entering="" />
+        </StackCard>,
+      ),
+    );
+    const open = host.querySelector<HTMLElement>('[data-stack-form="open"]')!;
+    open.getBoundingClientRect = () => ({ height: 90 }) as DOMRect;
+    act(() => observers.forEach((o) => o()));
+    expect(measure).not.toHaveBeenCalled();
+    open.getBoundingClientRect = () => ({ height: 178 }) as DOMRect;
+    await act(async () => {
+      open.removeAttribute('data-stack-entering');
+      await Promise.resolve();
+    });
+    expect(measure).toHaveBeenCalledTimes(1);
+    expect(measure).toHaveBeenLastCalledWith('channel_pin', 'open', 178);
+  });
+
+  it('holds an open card Rust sized from its guess to the column, never to the guess (SN-899)', () => {
+    const open = { ...control('open'), height: 90 };
+    expect(openCardCap({ ...open, openMeasured: false, columnMax: 240 })).toBe(240);
+    expect(openCardCap({ ...open, openMeasured: false, columnMax: 0 })).toBe(0);
+    expect(openCardCap({ ...open, openMeasured: true, columnMax: 240 })).toBe(90);
+    expect(openCardCap(open)).toBe(90);
+    expect(openCardCap({ ...control('strip'), height: 36, openMeasured: false, columnMax: 240 })).toBe(0);
+    expect(openCardCap(undefined)).toBe(0);
+  });
+
+  it('the stack wrapper holds a first open card to the column, not to the guess (SN-899)', () => {
+    act(() =>
+      root.render(
+        <StackCard kind="channel_pin" control={{ ...control('open'), height: 90, openMeasured: false, columnMax: 240 }} scrollOpen>
+          <div data-stack-form="open" />
+        </StackCard>,
+      ),
+    );
+    expect(host.querySelector<HTMLElement>('[data-stack-card]')!.style.maxHeight).toBe('240px');
+  });
+
+  it('the channel pin marks its open card while it grows', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(`${process.cwd()}/src/components/chat/PinnedBar.tsx`, 'utf8');
+    expect(src).toMatch(/onAnimationStart=\{\(\) => openCardRef\.current\?\.setAttribute\('data-stack-entering', ''\)\}/);
+    expect(src).toMatch(/onAnimationComplete=\{\(\) => openCardRef\.current\?\.removeAttribute\('data-stack-entering'\)\}/);
   });
 });

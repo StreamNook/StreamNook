@@ -784,7 +784,7 @@ fn homies_custom_index(feed: HomiesCustomBadgesResponse) -> HashMap<String, Arc<
             continue;
         }
         let title = match entry.tooltip.trim() {
-            "" => "Homies Badge".to_string(),
+            "" => crate::services::i18n::t("rs-badge-service-homies-badge"),
             t => t.to_string(),
         };
         let badge = UserBadge {
@@ -826,7 +826,7 @@ fn homies_custom_gallery_tile(
     Some(ThirdPartyGalleryBadge {
         id: HOMIES_CUSTOM_BADGE_ID.to_string(),
         provider: BadgeProvider::Homies,
-        title: HOMIES_CUSTOM_TILE_TITLE.to_string(),
+        title: crate::services::i18n::t("rs-badge-service-homies-custom-badge"),
         image_1x: info.image_1x.clone(),
         image_2x: info.image_2x.clone(),
         image_4x: info.image_4x.clone(),
@@ -1510,20 +1510,32 @@ fn bchat_wearers(feed: &BChatBadgesResponse) -> Vec<(&str, &BChatBadge, (String,
 }
 
 fn bchat_gallery_tiles(feed: &BChatBadgesResponse, viewer_user_id: Option<&str>) -> Vec<ThirdPartyGalleryBadge> {
-    bchat_wearers(feed)
-        .into_iter()
-        .map(|(id, badge, (x1, x2, x4), wearers)| ThirdPartyGalleryBadge {
+    let mut budget = BCHAT_MAX_ASSIGNMENTS;
+    let mut out = Vec::new();
+    for (id, badge) in &feed.badges.0 {
+        let Some((x1, x2, x4)) = badge.image_urls() else { continue };
+        let mut holders: HashSet<&str> = HashSet::new();
+        for uid in badge.users.iter().map(|u| u.trim()) {
+            if budget == 0 {
+                break;
+            }
+            if is_valid_moltorino_user_id(uid) && holders.insert(uid) {
+                budget -= 1;
+            }
+        }
+        out.push(ThirdPartyGalleryBadge {
             id: format!("bchat-{}", id.trim()),
             provider: BadgeProvider::BChat,
             title: badge.title(id),
             image_1x: x1,
             image_2x: x2,
             image_4x: x4,
-            user_count: wearers.len(),
-            owned: viewer_user_id.is_some_and(|v| wearers.contains(&v)),
+            user_count: holders.len(),
+            owned: viewer_user_id.is_some_and(|v| holders.contains(v)),
             click_url: Some(BCHAT_CLICK_URL.to_string()),
-        })
-        .collect()
+        });
+    }
+    out
 }
 
 const BADGEHQ_BADGES_URL: &str = "https://badgehq.jessekettle.xyz/api/v1/badges";
@@ -1634,7 +1646,10 @@ fn badgehq_catalog(feed: &BadgeHQResponse) -> Vec<BadgeHQEntry<'_>> {
             let lower = base.to_ascii_lowercase();
             let colliding = tooltip_counts.get(&lower).copied().unwrap_or(0) > 1;
             let title = if (raw_id.ends_with("_animated") || (item.animated && colliding)) && !lower.contains("animated") {
-                format!("{base} (Animated)")
+                crate::services::i18n::t_args(
+                    "rs-badge-service-animated-title",
+                    &[("title", sn_i18n::FluentValue::from(base.as_str()))],
+                )
             } else {
                 base
             };
@@ -1652,6 +1667,14 @@ fn badgehq_catalog(feed: &BadgeHQResponse) -> Vec<BadgeHQEntry<'_>> {
 }
 
 fn badgehq_holdings<'a>(feed: &'a BadgeHQResponse, catalog: &[BadgeHQEntry<'_>]) -> Vec<(&'a str, Vec<usize>)> {
+    badgehq_holdings_with_cap(feed, catalog, BADGEHQ_MAX_PER_USER)
+}
+
+fn badgehq_holdings_with_cap<'a>(
+    feed: &'a BadgeHQResponse,
+    catalog: &[BadgeHQEntry<'_>],
+    max_per_user: usize,
+) -> Vec<(&'a str, Vec<usize>)> {
     let by_raw_id: HashMap<&str, usize> = catalog
         .iter()
         .enumerate()
@@ -1674,7 +1697,7 @@ fn badgehq_holdings<'a>(feed: &'a BadgeHQResponse, catalog: &[BadgeHQEntry<'_>])
             .collect();
         owned.sort_unstable();
         owned.dedup();
-        owned.truncate(BADGEHQ_MAX_PER_USER.min(budget));
+        owned.truncate(max_per_user.min(budget));
         if owned.is_empty() {
             continue;
         }
@@ -1703,7 +1726,7 @@ fn badgehq_gallery_tiles(feed: &BadgeHQResponse, viewer_user_id: Option<&str>) -
     let catalog = badgehq_catalog(feed);
     let mut wearers = vec![0usize; catalog.len()];
     let mut viewer_owns = vec![false; catalog.len()];
-    for (uid, owned) in badgehq_holdings(feed, &catalog) {
+    for (uid, owned) in badgehq_holdings_with_cap(feed, &catalog, catalog.len()) {
         let is_viewer = viewer_user_id == Some(uid);
         for idx in owned {
             wearers[idx] += 1;
@@ -1713,7 +1736,7 @@ fn badgehq_gallery_tiles(feed: &BadgeHQResponse, viewer_user_id: Option<&str>) -
     catalog
         .into_iter()
         .enumerate()
-        .filter(|(_, entry)| entry.item.listed)
+        .filter(|(idx, entry)| entry.item.listed || viewer_owns[*idx])
         .map(|(idx, entry)| ThirdPartyGalleryBadge {
             id: entry.id,
             provider: BadgeProvider::BadgeHQ,
@@ -2210,7 +2233,13 @@ impl ThirdPartyCache {
                             .title
                             .clone()
                             .or_else(|| badge.name.clone())
-                            .unwrap_or_else(|| format!("FFZ Badge {}", badge.id)),
+                            .unwrap_or_else(|| {
+                                let id = badge.id.to_string();
+                                crate::services::i18n::t_args(
+                                    "rs-badge-service-ffz-badge-id",
+                                    &[("id", sn_i18n::FluentValue::from(id.as_str()))],
+                                )
+                            }),
                         description: String::new(),
                         image_1x,
                         image_2x,
@@ -2579,7 +2608,13 @@ fn third_party_gallery_tiles(tp: &ThirdPartyCache, viewer_user_id: Option<&str>)
                     .title
                     .clone()
                     .or_else(|| badge.name.clone())
-                    .unwrap_or_else(|| format!("FFZ Badge {}", badge.id)),
+                    .unwrap_or_else(|| {
+                        let id = badge.id.to_string();
+                        crate::services::i18n::t_args(
+                            "rs-badge-service-ffz-badge-id",
+                            &[("id", sn_i18n::FluentValue::from(id.as_str()))],
+                        )
+                    }),
                 image_1x: img_1x,
                 image_2x: img_2x,
                 image_4x: img_4x,
@@ -2965,7 +3000,10 @@ fn badge_detail_from_cache(
         // The gallery tile itself (no title of its own badge) stands for "a
         // Homies custom badge": its count and the viewer's having one are true
         // of it. A chat badge is one person's own, told apart by its title.
-        let whole_tile = title.is_none_or(|t| t.eq_ignore_ascii_case(HOMIES_CUSTOM_TILE_TITLE));
+        let custom_title = crate::services::i18n::t("rs-badge-service-homies-custom-badge");
+        let whole_tile = title.is_none_or(|t| {
+            t.eq_ignore_ascii_case(&custom_title) || t.eq_ignore_ascii_case(HOMIES_CUSTOM_TILE_TITLE)
+        });
         if let Some(custom) = tp.homies_custom.as_ref() {
             if whole_tile {
                 detail.holder_count = u32::try_from(custom.len()).ok().filter(|n| *n > 0);
@@ -3724,22 +3762,46 @@ impl BadgeService {
 
     /// Fetch a user's display badges and channel-earned badges from Twitch GQL
     /// (anonymous, inline query). Used when we have no IRC badge data for a user
-    /// and for the profile overlay. Returns (display_badges, earned_badges) as
-    /// "set_id/version" strings.
+    /// and for the profile overlay. Returns `(display_badges, earned_badges,
+    /// resolved_login)` as `"set_id/version"` strings.
+    ///
+    /// When `username` is a localized/non-Latin display name or stale login,
+    /// `channelViewer(userLogin:)` returns `None` while `user(id:)` returns the
+    /// canonical `current_login`; retry once with `current_login` so earned
+    /// badges still load (SN-739).
     async fn fetch_badges_from_gql(
         &self,
         user_id: &str,
         username: &str,
         channel_id: &str,
         channel_name: &str,
-    ) -> Result<(Vec<String>, Vec<String>), String> {
+    ) -> Result<(Vec<String>, Vec<String>, String), String> {
         let found = self
             .lookup_badges(user_id, username, channel_id, channel_name)
             .await?;
-        Ok((
-            found.display.unwrap_or_default(),
-            found.earned.unwrap_or_default(),
-        ))
+        let display = found.display.unwrap_or_default();
+        if let Some(earned) = found.earned {
+            let resolved = found
+                .current_login
+                .filter(|l| !l.is_empty())
+                .unwrap_or_else(|| username.to_string());
+            return Ok((display, earned, resolved));
+        }
+        if let Some(current) = renamed_login(found.current_login.as_deref(), username) {
+            if let Ok(retried) = self
+                .lookup_badges(user_id, current, channel_id, channel_name)
+                .await
+            {
+                let retried_display = retried.display.unwrap_or(display);
+                return Ok((
+                    retried_display,
+                    retried.earned.unwrap_or_default(),
+                    current.to_string(),
+                ));
+            }
+            return Ok((display, Vec::new(), current.to_string()));
+        }
+        Ok((display, Vec::new(), username.to_string()))
     }
 
     /// A user's earned badges, read anonymously, as "set_id/version" strings.
@@ -3758,24 +3820,7 @@ impl BadgeService {
         user_id: &str,
         login: &str,
     ) -> Result<Vec<String>, String> {
-        let found = self.lookup_badges(user_id, login, user_id, login).await?;
-        if let Some(earned) = found.earned {
-            return Ok(earned);
-        }
-        match renamed_login(found.current_login.as_deref(), login) {
-            Some(current) => {
-                log::info!(
-                    "[BadgeService] @{} is @{} on Twitch now; reading the collection under the new login",
-                    login,
-                    current
-                );
-                self.lookup_badges(user_id, current, user_id, current)
-                    .await?
-                    .earned
-                    .ok_or_else(|| "Twitch returned no earnedBadges for this user".to_string())
-            }
-            None => Err("Twitch returned no earnedBadges for this user".to_string()),
-        }
+        earned_badge_collection_with_client(&self.http_client, user_id, login).await
     }
 
     /// The global badge `user_id` selected on Twitch: the one chat shows for
@@ -3836,87 +3881,136 @@ impl BadgeService {
         channel_id: &str,
         channel_name: &str,
     ) -> Result<BadgeLookup, String> {
-        let request = BadgeLookupRequest {
-            query: BADGE_LOOKUP_QUERY,
-            variables: BadgeLookupVariables {
-                id: user_id.to_string(),
-                login: username.to_lowercase(),
-                channel_id: channel_id.to_string(),
-                channel_login: channel_name.to_lowercase(),
-            },
-        };
+        lookup_badges_with_client(
+            &self.http_client,
+            user_id,
+            username,
+            channel_id,
+            channel_name,
+        )
+        .await
+    }
+}
 
-        let response = self
-            .http_client
-            .post("https://gql.twitch.tv/gql")
-            .header("Accept-Language", "en-US")
-            .header("Client-ID", env!("TWITCH_WEB_CLIENT_ID"))
-            .json(&request)
-            .send()
-            .await
-            .map_err(|e| format!("Failed to send GQL request: {}", e))?;
+pub async fn fetch_earned_badge_collection_anon(
+    user_id: &str,
+    login: &str,
+) -> Result<Vec<String>, String> {
+    earned_badge_collection_with_client(crate::services::http::client(), user_id, login).await
+}
 
-        if !response.status().is_success() {
+async fn earned_badge_collection_with_client(
+    client: &reqwest::Client,
+    user_id: &str,
+    login: &str,
+) -> Result<Vec<String>, String> {
+    let found = lookup_badges_with_client(client, user_id, login, user_id, login).await?;
+    if let Some(earned) = found.earned {
+        return Ok(earned);
+    }
+    match renamed_login(found.current_login.as_deref(), login) {
+        Some(current) => {
+            log::info!(
+                "[BadgeService] @{} is @{} on Twitch now; reading the collection under the new login",
+                login,
+                current
+            );
+            lookup_badges_with_client(client, user_id, current, user_id, current)
+                .await?
+                .earned
+                .ok_or_else(|| "Twitch returned no earnedBadges for this user".to_string())
+        }
+        None => Err("Twitch returned no earnedBadges for this user".to_string()),
+    }
+}
+
+async fn lookup_badges_with_client(
+    client: &reqwest::Client,
+    user_id: &str,
+    username: &str,
+    channel_id: &str,
+    channel_name: &str,
+) -> Result<BadgeLookup, String> {
+    let request = BadgeLookupRequest {
+        query: BADGE_LOOKUP_QUERY,
+        variables: BadgeLookupVariables {
+            id: user_id.to_string(),
+            login: username.to_lowercase(),
+            channel_id: channel_id.to_string(),
+            channel_login: channel_name.to_lowercase(),
+        },
+    };
+
+    let response = client
+        .post("https://gql.twitch.tv/gql")
+        .header("Accept-Language", "en-US")
+        .header("Client-ID", env!("TWITCH_WEB_CLIENT_ID"))
+        .json(&request)
+        .send()
+        .await
+        .map_err(|e| format!("Failed to send GQL request: {}", e))?;
+
+    if !response.status().is_success() {
+        return Err(format!(
+            "GQL request failed with status: {}",
+            response.status()
+        ));
+    }
+
+    let response_text = response
+        .text()
+        .await
+        .map_err(|e| format!("Failed to read GQL response: {}", e))?;
+
+    let gql_response: GQLResponse = serde_json::from_str(&response_text).map_err(|e| {
+        format!(
+            "Failed to parse GQL response: {} - Raw: {}",
+            e,
+            &response_text[..200.min(response_text.len())]
+        )
+    })?;
+
+    let gql_data = match gql_response.data {
+        Some(data) => data,
+        None => {
+            let messages: Vec<String> =
+                gql_response.errors.into_iter().map(|e| e.message).collect();
             return Err(format!(
-                "GQL request failed with status: {}",
-                response.status()
+                "No data in GQL response (errors: {})",
+                messages.join("; ")
             ));
         }
+    };
 
-        let response_text = response
-            .text()
-            .await
-            .map_err(|e| format!("Failed to read GQL response: {}", e))?;
-
-        let gql_response: GQLResponse = serde_json::from_str(&response_text).map_err(|e| {
-            format!(
-                "Failed to parse GQL response: {} - Raw: {}",
-                e,
-                &response_text[..200.min(response_text.len())]
-            )
-        })?;
-
-        let gql_data = match gql_response.data {
-            Some(data) => data,
-            None => {
-                let messages: Vec<String> =
-                    gql_response.errors.into_iter().map(|e| e.message).collect();
-                return Err(format!(
-                    "No data in GQL response (errors: {})",
-                    messages.join("; ")
-                ));
-            }
-        };
-
-        // A partial error (e.g. an unrelated field failing an integrity check)
-        // still ships the badge fields, so only surface it at debug.
-        if !gql_response.errors.is_empty() {
-            log::debug!(
-                "[BadgeService] Badge lookup returned partial errors: {:?}",
-                gql_response.errors.iter().map(|e| &e.message).collect::<Vec<_>>()
-            );
-        }
-
-        let to_ids = |badges: Option<Vec<GQLBadge>>| -> Option<Vec<String>> {
-            badges.map(|list| {
-                list.into_iter()
-                    .map(|b| format!("{}/{}", b.set_id, b.version))
-                    .collect()
-            })
-        };
-
-        let (current_login, display) = match gql_data.user {
-            Some(u) => (u.login, to_ids(u.display_badges)),
-            None => (None, None),
-        };
-        let earned = to_ids(gql_data.channel_viewer.and_then(|cv| cv.earned_badges));
-
-        Ok(BadgeLookup {
-            display,
-            earned,
-            current_login,
-        })
+    if !gql_response.errors.is_empty() {
+        log::debug!(
+            "[BadgeService] Badge lookup returned partial errors: {:?}",
+            gql_response.errors.iter().map(|e| &e.message).collect::<Vec<_>>()
+        );
     }
+
+    let to_ids = |badges: Option<Vec<GQLBadge>>| -> Option<Vec<String>> {
+        badges.map(|list| {
+            list.into_iter()
+                .map(|b| format!("{}/{}", b.set_id, b.version))
+                .collect()
+        })
+    };
+
+    let (current_login, display) = match gql_data.user {
+        Some(u) => (u.login, to_ids(u.display_badges)),
+        None => (None, None),
+    };
+    let earned = to_ids(gql_data.channel_viewer.and_then(|cv| cv.earned_badges));
+
+    Ok(BadgeLookup {
+        display,
+        earned,
+        current_login,
+    })
+}
+
+impl BadgeService {
 
     /// Resolve which Twitch user the current Drops token belongs to, cached per
     /// token so a re-login is picked up and a stable login costs one call.
@@ -4080,7 +4174,7 @@ impl BadgeService {
                 .fetch_badges_from_gql(user_id, username, channel_id, channel_name)
                 .await
             {
-                Ok((display_ids, _)) => {
+                Ok((display_ids, _, _)) => {
                     if !display_ids.is_empty() {
                         // Store display in cache for future use
                         let badge_str = display_ids.join(",");
@@ -4126,7 +4220,7 @@ impl BadgeService {
         }
 
         // Fetch display badges and channel-earned badges from GQL
-        let (display_ids, channel_earned_ids) = match self
+        let (display_ids, channel_earned_ids, resolved_login) = match self
             .fetch_badges_from_gql(user_id, username, channel_id, channel_name)
             .await
         {
@@ -4167,7 +4261,7 @@ impl BadgeService {
         // places the Badges wall sorts by: a profile lists the collection newest
         // released first.
         let (earned, places) = tokio::join!(
-            self.fetch_all_earned_badges(channel_earned_ids, user_id, username, channel_id),
+            self.fetch_all_earned_badges(channel_earned_ids, user_id, &resolved_login, channel_id),
             crate::services::badge_standing::release_places(),
         );
         let earned_badges = collection_newest_first(&display_badges, earned, &places);
@@ -5759,16 +5853,18 @@ mod tests {
     }
 
     #[test]
-    fn bchat_gallery_counts_wearers() {
+    fn bchat_gallery_counts_all_owned_badges_while_wear_stays_first() {
         let tp = bchat_cache();
+        // 824594608 is listed in both admins and supporters: chat wears the first,
+        // while the gallery counts every bChat badge the viewer owns (SN-919).
         let tiles = bchat_gallery_tiles(tp.bchat.as_ref().unwrap(), Some("824594608"));
         let rows: Vec<(&str, usize, bool)> = tiles.iter().map(|t| (t.id.as_str(), t.user_count, t.owned)).collect();
-        assert_eq!(rows, [("bchat-admins", 2, true), ("bchat-supporters", 1, false), ("bchat-liptongod", 1, false)]);
+        assert_eq!(rows, [("bchat-admins", 2, true), ("bchat-supporters", 2, true), ("bchat-liptongod", 1, false)]);
         // The two "Supporter" groups share a title, so the gallery shows them as one tile.
         let merged = third_party_gallery_tiles(&tp, None);
         let bchat: Vec<(&str, usize)> =
             merged.iter().filter(|t| t.provider == BadgeProvider::BChat).map(|t| (t.title.as_str(), t.user_count)).collect();
-        assert_eq!(bchat, [("bChat Admin", 2), ("bChat Supporter", 2)]);
+        assert_eq!(bchat, [("bChat Admin", 2), ("bChat Supporter", 3)]);
     }
 
     #[test]
@@ -5919,6 +6015,9 @@ mod tests {
     #[test]
     fn badgehq_gallery_filters_unlisted_and_disambiguates_animated_tooltips() {
         let tp = badgehq_cache();
+        // Viewer 1001 owns an unlisted badge (secret_staff) and a 5th badge (extra_b):
+        // the gallery includes all owned badges for the viewer while keeping unlisted
+        // badges hidden for viewers who do not own them (SN-919).
         let tiles = badgehq_gallery_tiles(tp.badgehq.as_ref().unwrap(), Some("1001"));
         let rows: Vec<(&str, &str, usize, bool)> = tiles
             .iter()
@@ -5928,12 +6027,15 @@ mod tests {
             rows,
             [
                 ("badgehq-developer", "BadgeHQ Developer", 1, true),
+                ("badgehq-secret_staff", "BadgeHQ Secret", 1, true),
                 ("badgehq-supporter_animated", "BadgeHQ Supporter (Animated)", 1, false),
                 ("badgehq-supporter", "BadgeHQ Supporter", 1, true),
                 ("badgehq-extra_a", "BadgeHQ Extra A", 1, true),
-                ("badgehq-extra_b", "BadgeHQ Extra B", 0, false),
+                ("badgehq-extra_b", "BadgeHQ Extra B", 1, true),
             ]
         );
+        let anon_tiles = badgehq_gallery_tiles(tp.badgehq.as_ref().unwrap(), None);
+        assert!(anon_tiles.iter().all(|t| t.id != "badgehq-secret_staff"));
         let merged = third_party_gallery_tiles(&tp, None);
         let supporters: Vec<&str> = merged
             .iter()

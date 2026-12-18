@@ -67,6 +67,7 @@ import StreamTitleWithEmojis from '../StreamTitleWithEmojis';
 import { CODEC_UNPLAYABLE, useMultiNookPlayer } from './useMultiNookPlayer';
 import { attachPlyrQualityMenu, updatePlyrQualityLabel } from './plyrQualityMenu';
 import { prepareSettingsMenu } from '../../utils/plyrSettingsMenu';
+import { useT } from '../../i18n';
 
 function readSlotIdFromHash(): string {
   const hash = window.location.hash;
@@ -76,7 +77,9 @@ function readSlotIdFromHash(): string {
 }
 
 const NookPopoutWindow: React.FC = () => {
+  const t = useT();
   const [slotId] = useState(readSlotIdFromHash);
+  const isSoloPip = slotId === 'solo-pip';
   const [seed, setSeed] = useState<NookPopoutSeed | null>(null);
   const [seedLoaded, setSeedLoaded] = useState(() => !readSlotIdFromHash());
   const [localVolume, setLocalVolume] = useState(1);
@@ -194,6 +197,9 @@ const NookPopoutWindow: React.FC = () => {
           setAllMuted(Boolean(initial.allMuted));
           setAllMutedBreakout(false);
           prevAllMutedRef.current = Boolean(initial.allMuted);
+          if (initial.alwaysOnTop) {
+            setAlwaysOnTop(true);
+          }
         }
         setSeedLoaded(true);
       })
@@ -231,6 +237,8 @@ const NookPopoutWindow: React.FC = () => {
           offline: incoming.offline,
           loadError: incoming.loadError,
           raid: incoming.raid,
+          mediaType: incoming.mediaType,
+          startTimeSecs: incoming.startTimeSecs,
         };
       });
     }).then((u) => {
@@ -259,7 +267,8 @@ const NookPopoutWindow: React.FC = () => {
 
   useEffect(() => {
     if (!seed) return;
-    document.title = `${displayName} - StreamNook`;
+    const title = seed.title?.trim();
+    document.title = title ? `${displayName}: ${title} - StreamNook` : `${displayName} - StreamNook`;
   }, [seed, displayName]);
 
   const sendAction = useCallback(
@@ -292,7 +301,7 @@ const NookPopoutWindow: React.FC = () => {
       localMutedRef.current = nextMuted;
       setLocalVolume(nextVol);
       setLocalMuted(nextMuted);
-      if (slotId) {
+      if (slotId && !isSoloPip) {
         void invoke('set_multi_nook_slot_audio', {
           slotId,
           volume: nextVol,
@@ -300,7 +309,7 @@ const NookPopoutWindow: React.FC = () => {
         }).catch((err) => Logger.warn('[NookPopout] Failed to persist audio:', err));
       }
     },
-    [slotId],
+    [slotId, isSoloPip],
   );
 
   const { videoRef, playerRef, isPlaying, isBuffering, error, showControls } = useMultiNookPlayer({
@@ -310,18 +319,24 @@ const NookPopoutWindow: React.FC = () => {
     muted: effectiveMuted,
     isMinimized: false,
     startedAt: seed?.offline || seed?.loadError ? undefined : seed?.startedAt,
-    hideUptime: false,
+    hideUptime: seed?.mediaType === 'video' || seed?.mediaType === 'clip',
     isAllMuted: effectiveAllMuted,
     onAudioChange: handleAudioChange,
     onRetry: handleRetry,
     disableKeyboard: true,
+    mediaType: seed?.mediaType,
+    startTimeSecs: seed?.startTimeSecs,
+    effectiveQuality: seed?.quality,
+    onStepDownQuality: isSoloPip
+      ? undefined
+      : (quality) => sendAction({ kind: 'change_quality', quality }),
   });
 
   useEffect(() => {
     const el = videoRef.current;
     if (!el || !seed?.streamUrl || !slotId) return;
     const report = (state: 'playing' | 'paused' | 'teardown') =>
-      invoke('report_player_state', { state, slot: slotId }).catch(() => {});
+      invoke('report_player_state', isSoloPip ? { state } : { state, slot: slotId }).catch(() => {});
     const onPlaying = () => report('playing');
     const onPause = () => report('paused');
     if (!el.paused && el.readyState > 2) onPlaying();
@@ -332,10 +347,10 @@ const NookPopoutWindow: React.FC = () => {
       el.removeEventListener('playing', onPlaying);
       el.removeEventListener('pause', onPause);
     };
-  }, [videoRef, seed?.streamUrl, slotId]);
+  }, [videoRef, seed?.streamUrl, slotId, isSoloPip]);
 
   useEffect(() => {
-    if (!seed?.streamUrl || !slotId) return;
+    if (!seed?.streamUrl || !slotId || isSoloPip) return;
     if (!canGridProvider(provider)) return;
     let cancelled = false;
     void invoke<string[]>('get_multi_nook_tile_qualities', {
@@ -350,7 +365,7 @@ const NookPopoutWindow: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [seed?.streamUrl, seed?.channelLogin, slotId, provider]);
+  }, [seed?.streamUrl, seed?.channelLogin, slotId, provider, isSoloPip]);
 
   useEffect(() => {
     if (availableQualities.length === 0) return;
@@ -363,11 +378,12 @@ const NookPopoutWindow: React.FC = () => {
         container,
         availableQualities,
         currentQuality: seed?.quality,
+        t,
         onSelectQuality: (quality) => sendAction({ kind: 'change_quality', quality }),
       });
     }, 200);
     return () => window.clearTimeout(timer);
-  }, [availableQualities, seed?.quality, seed?.streamUrl, isPlaying, showControls, playerRef, sendAction]);
+  }, [availableQualities, seed?.quality, seed?.streamUrl, isPlaying, showControls, playerRef, sendAction, t]);
 
   useEffect(() => {
     const container = (
@@ -388,8 +404,8 @@ const NookPopoutWindow: React.FC = () => {
     const container = (
       playerRef.current as unknown as { elements?: { container?: HTMLElement } } | null
     )?.elements?.container;
-    updatePlyrQualityLabel(container, seed?.quality);
-  }, [seed?.quality, playerRef]);
+    updatePlyrQualityLabel(container, t, seed?.quality);
+  }, [seed?.quality, playerRef, t]);
 
   useEffect(() => {
     const el = rootRef.current;
@@ -453,8 +469,35 @@ const NookPopoutWindow: React.FC = () => {
       if (key === ' ') {
         if (target?.closest?.('button, a, input, textarea, select, [role^="menuitem"]')) return;
         e.preventDefault();
-        playerRef.current?.togglePlay();
+        if (playerRef.current) {
+          playerRef.current.togglePlay();
+        } else if (videoRef.current) {
+          if (videoRef.current.paused) void videoRef.current.play().catch(() => {});
+          else videoRef.current.pause();
+        }
         return;
+      }
+      if (seed?.mediaType === 'video' || seed?.mediaType === 'clip') {
+        const seekDelta =
+          key === 'ArrowLeft'
+            ? -5
+            : key === 'ArrowRight'
+              ? 5
+              : key === 'j' || key === 'J'
+                ? -10
+                : key === 'l' || key === 'L'
+                  ? 10
+                  : 0;
+        if (seekDelta !== 0) {
+          if (target?.closest?.('button, a, input, textarea, select, [role^="menuitem"]')) return;
+          const el = videoRef.current;
+          if (el && Number.isFinite(el.currentTime)) {
+            e.preventDefault();
+            const dur = Number.isFinite(el.duration) ? el.duration : Infinity;
+            el.currentTime = Math.max(0, Math.min(dur, el.currentTime + seekDelta));
+          }
+          return;
+        }
       }
       if (key === 'm' || key === 'M') {
         if (target?.closest?.('input, textarea, select')) return;
@@ -478,7 +521,7 @@ const NookPopoutWindow: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [playerRef, videoRef, showOsd]);
+  }, [playerRef, videoRef, showOsd, seed?.mediaType]);
 
   const offlineRoom = useOfflineRoom(
     seed?.loadError && provider === 'twitch' ? seed.channelLogin : null,
@@ -508,9 +551,69 @@ const NookPopoutWindow: React.FC = () => {
     }
   }, [seed, provider]);
 
+  const reportSoloState = useCallback(async () => {
+    if (!isSoloPip) return;
+    const el = videoRef.current;
+    const current_time_ms =
+      el && Number.isFinite(el.currentTime) && el.currentTime >= 0
+        ? Math.round(el.currentTime * 1000)
+        : null;
+    // Read volume/muted directly from the media element when available so a
+    // volumechange listener firing before handleAudioChange still reports the
+    // latest audio state cleanly.
+    const rawVol = el && Number.isFinite(el.volume) ? el.volume : localVolumeRef.current;
+    const volume_pct = Math.max(0, Math.min(100, Math.round(rawVol * 100)));
+    const mutedNow = el ? el.muted : localMutedRef.current;
+    try {
+      await invoke('nook_popout_action', {
+        slotId: 'solo-pip',
+        action: {
+          kind: 'report_state',
+          current_time_ms,
+          volume_pct,
+          muted: mutedNow,
+          paused: el ? el.paused : false,
+        },
+      });
+    } catch {
+      // ignore if window is tearing down
+    }
+  }, [isSoloPip, videoRef]);
+
+  useEffect(() => {
+    if (!isSoloPip) return;
+    const el = videoRef.current;
+    if (!el) return;
+    let lastSent = 0;
+    const onTimeUpdate = () => {
+      const now = performance.now();
+      if (now - lastSent < 1000) return;
+      lastSent = now;
+      void reportSoloState();
+    };
+    const onImmediate = () => {
+      lastSent = performance.now();
+      void reportSoloState();
+    };
+    el.addEventListener('timeupdate', onTimeUpdate);
+    el.addEventListener('play', onImmediate);
+    el.addEventListener('pause', onImmediate);
+    el.addEventListener('volumechange', onImmediate);
+    window.addEventListener('beforeunload', onImmediate);
+    return () => {
+      el.removeEventListener('timeupdate', onTimeUpdate);
+      el.removeEventListener('play', onImmediate);
+      el.removeEventListener('pause', onImmediate);
+      el.removeEventListener('volumechange', onImmediate);
+      window.removeEventListener('beforeunload', onImmediate);
+    };
+  }, [isSoloPip, videoRef, seed?.streamUrl, reportSoloState]);
+
   const handleCloseWindow = useCallback(() => {
-    void getCurrentWindow().close().catch(() => {});
-  }, []);
+    void reportSoloState().finally(() => {
+      void getCurrentWindow().close().catch(() => {});
+    });
+  }, [reportSoloState]);
 
   const handleMinimize = useCallback(() => {
     void getCurrentWindow().minimize().catch(() => {});
@@ -521,7 +624,9 @@ const NookPopoutWindow: React.FC = () => {
   }, []);
 
   const isLoading = !seedLoaded || (!!seed && !seed.streamUrl && !seed.loadError);
+  const alwaysShowStreamInfo = settings.video_player?.always_show_stream_info === true;
   const titlebarVisible =
+    alwaysShowStreamInfo ||
     showControls ||
     barHovered ||
     isBuffering ||
@@ -545,33 +650,39 @@ const NookPopoutWindow: React.FC = () => {
           '--color-text-muted': '#71717a',
         } as React.CSSProperties
       }
+      data-always-show-overlay={alwaysShowStreamInfo ? 'true' : undefined}
       className="video-player-container relative w-screen h-screen overflow-hidden bg-black flex items-center justify-center select-none [&_.plyr]:w-full [&_.plyr]:h-full [&_.plyr]:absolute [&_.plyr]:inset-0"
     >
-      <video
-        ref={videoRef}
-        className="w-full h-full"
-        style={{
-          backgroundColor: '#000',
-          objectFit: 'contain',
-        }}
-        playsInline
-      />
+      {/* Static, unkeyed, stacking-context-free host isolating Plyr's
+          imperative reparenting of <video> from sibling reconciliation. */}
+      <div data-plyr-host className="w-full h-full min-w-0 min-h-0 flex items-center justify-center">
+        <video
+          ref={videoRef}
+          className="w-full h-full"
+          style={{
+            backgroundColor: '#000',
+            objectFit: 'contain',
+            transform: settings.video_player?.flip_video_horizontal ? 'scaleX(-1)' : undefined,
+          }}
+          playsInline
+        />
+      </div>
 
       {(isLoading || isBuffering) && !error && !seed?.loadError && !seed?.raid && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/50 backdrop-blur-sm z-10 pointer-events-none">
+        <div className="absolute inset-0 flex items-center justify-center bg-black/50 z-10 pointer-events-none">
           <Loader2 className="h-8 w-8 animate-spin text-white/80" strokeWidth={2.25} />
         </div>
       )}
 
       {seedLoaded && !seed && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/85 px-6 text-center">
-          <p className="text-sm font-semibold text-white/90">This stream is no longer active</p>
+          <p className="text-sm font-semibold text-white/90">{t('nook-popout-window-inactive')}</p>
           <button
             type="button"
             onClick={handleCloseWindow}
             className="px-3.5 py-1.5 text-xs font-semibold chrome-glaze chrome-glaze--control chrome-glaze--frosted text-white"
           >
-            Close window
+            {t('nook-popout-window-close-window')}
           </button>
         </div>
       )}
@@ -594,10 +705,10 @@ const NookPopoutWindow: React.FC = () => {
           <div className="flex max-w-full flex-col items-center rounded-xl bg-glass-ink/85 px-4 py-2.5 text-center backdrop-blur-md">
             <div className="flex items-center gap-1.5 text-sm font-medium text-rose-400">
               <CircleAlert className="h-4 w-4 shrink-0" strokeWidth={2.25} />
-              <p>{error}</p>
+              <p>{error === CODEC_UNPLAYABLE ? t('nook-popout-window-cant-play-quality') : error}</p>
             </div>
             {error === CODEC_UNPLAYABLE && (
-              <p className="mt-0.5 text-xs text-white/60">Pick another from the gear</p>
+              <p className="mt-0.5 text-xs text-white/60">{t('nook-popout-window-pick-another')}</p>
             )}
           </div>
         </div>
@@ -620,7 +731,7 @@ const NookPopoutWindow: React.FC = () => {
             </div>
           )}
           <div className="min-w-0 max-w-[280px]">
-            <p className="text-xs text-textMuted truncate">{displayName} raided</p>
+            <p className="text-xs text-textMuted truncate">{t('nook-popout-window-raided', { name: displayName })}</p>
             <p className="text-sm font-semibold text-white/95 truncate">{seed.raid.target_name}</p>
             {seed.raid.target_title && (
               <p className="text-xs text-textSecondary truncate mt-0.5">{seed.raid.target_title}</p>
@@ -633,15 +744,15 @@ const NookPopoutWindow: React.FC = () => {
               className="flex items-center gap-1.5 px-3 py-1.5 chrome-glaze chrome-glaze--control chrome-glaze--frosted text-accent hover:text-white text-xs font-semibold"
             >
               <Plus className="w-3.5 h-3.5" />
-              Add to MultiNook
+              {t('nook-popout-window-add-to-nook')}
             </button>
-            <Tooltip content="Show this stream again" delay={300} side="bottom">
+            <Tooltip content={t('nook-popout-window-show-again')} delay={300} side="bottom">
               <button
                 type="button"
                 onClick={() => sendAction({ kind: 'dismiss_raid' })}
                 className="flex items-center gap-1.5 px-3 py-1.5 chrome-glaze chrome-glaze--control chrome-glaze--frosted text-textSecondary hover:text-white text-xs font-semibold"
               >
-                Dismiss
+                {t('common-dismiss')}
               </button>
             </Tooltip>
           </div>
@@ -694,9 +805,15 @@ const NookPopoutWindow: React.FC = () => {
                   <ProviderLogo provider={provider} size={13} className="shrink-0" />
                 )}
               </div>
-              {seed?.title?.trim() && (
+              {(seed?.title?.trim() || seed?.gameName?.trim()) && (
                 <p className="text-[11px] text-white/70 truncate leading-tight drop-shadow">
-                  <StreamTitleWithEmojis title={seed.title} />
+                  {seed?.gameName?.trim() && (
+                    <span className="text-white/85 font-medium">
+                      {seed.gameName.trim()}
+                      {seed?.title?.trim() ? ' · ' : ''}
+                    </span>
+                  )}
+                  {seed?.title?.trim() && <StreamTitleWithEmojis title={seed.title} />}
                 </p>
               )}
             </div>
@@ -707,10 +824,10 @@ const NookPopoutWindow: React.FC = () => {
             className="flex items-center gap-1.5 shrink-0"
             onMouseDown={(e) => e.stopPropagation()}
           >
-            <Tooltip content={alwaysOnTop ? 'Unpin from top' : 'Always on top'} delay={200} side="bottom">
+            <Tooltip content={alwaysOnTop ? t('nook-popout-window-unpin-top') : t('nook-popout-window-always-top')} delay={200} side="bottom">
               <button
                 type="button"
-                aria-label={alwaysOnTop ? 'Unpin from top' : 'Always on top'}
+                aria-label={alwaysOnTop ? t('nook-popout-window-unpin-top') : t('nook-popout-window-always-top')}
                 aria-pressed={alwaysOnTop}
                 onClick={() => void toggleAlwaysOnTop()}
                 className={`${glassButton} ${alwaysOnTop ? '!text-accent ring-1 ring-accent/50' : ''}`}
@@ -720,10 +837,10 @@ const NookPopoutWindow: React.FC = () => {
             </Tooltip>
 
             {provider === 'twitch' && (
-              <Tooltip content="Pop out chat" delay={200} side="bottom">
+              <Tooltip content={t('nook-popout-window-pop-out-chat')} delay={200} side="bottom">
                 <button
                   type="button"
-                  aria-label="Pop out chat"
+                  aria-label={t('nook-popout-window-pop-out-chat')}
                   onClick={() => void handlePopOutChat()}
                   className={glassButton}
                 >
@@ -732,10 +849,10 @@ const NookPopoutWindow: React.FC = () => {
               </Tooltip>
             )}
 
-            <Tooltip content="Pop back into MultiNook" delay={200} side="bottom">
+            <Tooltip content={isSoloPip ? t('nook-popout-window-return-to-player') : t('nook-popout-window-pop-back-nook')} delay={200} side="bottom">
               <button
                 type="button"
-                aria-label="Pop back into MultiNook"
+                aria-label={isSoloPip ? t('nook-popout-window-return-to-player') : t('nook-popout-window-pop-back-nook')}
                 onClick={handleCloseWindow}
                 className={glassButton}
               >
@@ -743,29 +860,33 @@ const NookPopoutWindow: React.FC = () => {
               </button>
             </Tooltip>
 
-            <span className="mx-1 h-4 w-px bg-white/15" aria-hidden="true" />
+            {!isSoloPip && (
+              <>
+                <span className="mx-1 h-4 w-px bg-white/15" aria-hidden="true" />
 
-            <Tooltip content="Remove stream" delay={200} side="bottom">
-              <button
-                type="button"
-                aria-label="Remove stream"
-                onClick={() => sendAction({ kind: 'remove' })}
-                className={glassButton}
-                style={{
-                  backgroundImage:
-                    'linear-gradient(rgb(239 68 68 / 0.22), rgb(239 68 68 / 0.22))',
-                }}
-              >
-                <Trash size={14} weight="bold" className="text-red-400" />
-              </button>
-            </Tooltip>
+                <Tooltip content={t('nook-popout-window-remove-stream')} delay={200} side="bottom">
+                  <button
+                    type="button"
+                    aria-label={t('nook-popout-window-remove-stream')}
+                    onClick={() => sendAction({ kind: 'remove' })}
+                    className={glassButton}
+                    style={{
+                      backgroundImage:
+                        'linear-gradient(rgb(239 68 68 / 0.22), rgb(239 68 68 / 0.22))',
+                    }}
+                  >
+                    <Trash size={14} weight="bold" className="text-red-400" />
+                  </button>
+                </Tooltip>
+              </>
+            )}
 
             {!IS_MAC && (
               <div className="flex items-center titlebar-window-controls -mr-3 ml-1">
-                <Tooltip content="Minimize" delay={200} side="bottom">
+                <Tooltip content={t('nook-popout-window-minimize')} delay={200} side="bottom">
                   <button
                     type="button"
-                    aria-label="Minimize"
+                    aria-label={t('nook-popout-window-minimize')}
                     onClick={handleMinimize}
                     data-tauri-drag-region="false"
                     className="titlebar-window-btn !text-white/80 hover:!text-white"
@@ -774,10 +895,10 @@ const NookPopoutWindow: React.FC = () => {
                   </button>
                 </Tooltip>
                 {!isPlayerFullscreen && (
-                  <Tooltip content={isMaximized ? 'Restore' : 'Maximize'} delay={200} side="bottom">
+                  <Tooltip content={isMaximized ? t('nook-popout-window-restore') : t('nook-popout-window-maximize')} delay={200} side="bottom">
                     <button
                       type="button"
-                      aria-label={isMaximized ? 'Restore' : 'Maximize'}
+                      aria-label={isMaximized ? t('nook-popout-window-restore') : t('nook-popout-window-maximize')}
                       onClick={handleToggleMaximize}
                       data-tauri-drag-region="false"
                       className="titlebar-window-btn !text-white/80 hover:!text-white"
@@ -786,10 +907,10 @@ const NookPopoutWindow: React.FC = () => {
                     </button>
                   </Tooltip>
                 )}
-                <Tooltip content="Pop back in" delay={200} side="bottom">
+                <Tooltip content={t('nook-popout-window-pop-back-in')} delay={200} side="bottom">
                   <button
                     type="button"
-                    aria-label="Pop back in"
+                    aria-label={t('nook-popout-window-pop-back-in')}
                     onClick={handleCloseWindow}
                     data-tauri-drag-region="false"
                     className="titlebar-window-btn titlebar-window-btn-close !text-white/80 hover:!text-white"

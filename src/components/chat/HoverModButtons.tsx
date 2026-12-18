@@ -5,6 +5,7 @@ import { CaretDown, Clock, Prohibit, Trash, X } from 'phosphor-react';
 import { armedFor, moderateWithToast, pickerOpen, useModTimeoutSteps, type ModOutcome, type ModRequest } from '../../services/moderation';
 import { useAppStore } from '../../stores/AppStore';
 import { Tooltip } from '../ui/Tooltip';
+import { useT } from '../../i18n';
 import { ReasonPicker } from './ReasonPicker';
 import { pickerReasons } from './reasonPick';
 
@@ -17,6 +18,7 @@ function DockTimeoutPresets({
   provider: string;
   onPick: (seconds: number, label: string, e: React.MouseEvent<HTMLElement>) => void;
 }) {
+  const t = useT();
   const steps = useModTimeoutSteps(provider, true);
   return (
     <>
@@ -27,7 +29,7 @@ function DockTimeoutPresets({
             // Alt opens the reason picker here (ChatMessageList pauses chat at
             // the press, before the picker opens).
             data-mod-reason="true"
-            aria-label={`Time out for ${step.label}`}
+            aria-label={t('chat-mod-timeout-for', { length: step.label })}
             className="h-[22px] rounded-md px-1.5 text-[11px] font-semibold leading-none text-textSecondary hover:text-warning hover:bg-warning/20 transition-colors"
             onClick={(e) => {
               e.preventDefault();
@@ -90,10 +92,12 @@ export function HoverModButtons({
   onDelete,
   target,
 }: HoverModButtonsProps) {
+  const t = useT();
   const [picking, setPicking] = useState<Picking | null>(null);
   // Ban waiting for its second press (Ban confirmation on).
   const [banArmed, setBanArmed] = useState(false);
-  const altHint = target ? ' Alt-click to pick a reason.' : '';
+  const altHint = target ? ` ${t('chat-mod-alt-reason')}` : '';
+  const quickTimeoutLabel = t('hover-mod-buttons-10m');
   // Chat pauses while the picker is open, so the row it belongs to stays put
   // under it, and resumes when it closes (ChatMessageList).
   useEffect(() => {
@@ -142,7 +146,7 @@ export function HoverModButtons({
   const picker = picking && (
     <ReasonPicker
       anchor={picking.anchor}
-      title={picking.seconds == null ? `Ban ${targetName}` : `Time out ${targetName} for ${picking.label}`}
+      title={picking.seconds == null ? t('chat-mod-ban', { name: targetName }) : t('chat-mod-timeout-user', { name: targetName, length: picking.label ?? '' })}
       reasons={pickerReasons(useAppStore.getState().settings.moderation?.saved_ban_reasons)}
       onPick={pick}
       onClose={() => setPicking(null)}
@@ -159,9 +163,9 @@ export function HoverModButtons({
             press(e, seconds, label);
           }}
         />
-        <Tooltip content="Close lengths" side="top" requirePointerMove>
+        <Tooltip content={t('chat-mod-close-lengths')} side="top" requirePointerMove>
           <button
-            aria-label="Close lengths"
+            aria-label={t('chat-mod-close-lengths')}
             onClick={(e) => {
               e.preventDefault();
               onLengthsOpen(false);
@@ -183,7 +187,7 @@ export function HoverModButtons({
         <Tooltip
           // Keyed by the armed state, so a tooltip already up swaps its words.
           key={banArmed ? 'ban-armed' : 'ban'}
-          content={banArmed ? `Press again to ban ${targetName}` : `Ban ${targetName}. Shift-click to add a reason.${altHint}`}
+          content={banArmed ? t('chat-mod-ban-confirm', { name: targetName }) : `${t('chat-mod-ban-tip', { name: targetName })}${altHint}`}
           side="top"
           disabled={picking != null}
           // Only on a real move: a row that slid under a still pointer is not
@@ -193,7 +197,7 @@ export function HoverModButtons({
         >
           <button
             data-mod-reason="true"
-            aria-label={banArmed ? `Press again to ban ${targetName}` : `Ban ${targetName}`}
+            aria-label={t(banArmed ? 'chat-mod-ban-confirm' : 'chat-mod-ban', { name: targetName })}
             onClick={(e) => press(e, null, null)}
             className={`p-1 rounded-md transition-colors ${
               banArmed ? 'bg-error text-white' : 'text-textSecondary hover:text-error hover:bg-error/15'
@@ -204,9 +208,9 @@ export function HoverModButtons({
         </Tooltip>
       )}
       {canDelete && (
-        <Tooltip content="Delete this message" side="top" requirePointerMove>
+        <Tooltip content={t('chat-mod-delete')} side="top" requirePointerMove>
           <button
-            aria-label="Delete this message"
+            aria-label={t('chat-mod-delete')}
             onClick={(e) => {
               e.preventDefault();
               setPicking(null);
@@ -221,24 +225,24 @@ export function HoverModButtons({
       {canPunish && (
         <>
           <Tooltip
-            content={`Time out ${targetName} for 10m. Shift-click to add a reason.${altHint}`}
+            content={`${t('chat-mod-timeout-tip', { name: targetName, length: quickTimeoutLabel })}${altHint}`}
             side="top"
             disabled={picking != null}
             requirePointerMove
           >
             <button
               data-mod-reason="true"
-              aria-label={`Time out ${targetName} for 10m`}
-              onClick={(e) => press(e, 600, '10m')}
+              aria-label={t('chat-mod-timeout-user', { name: targetName, length: quickTimeoutLabel })}
+              onClick={(e) => press(e, 600, quickTimeoutLabel)}
               className="flex h-[22px] items-center gap-1 rounded-md px-1 text-[11px] font-semibold leading-none text-textSecondary hover:text-warning hover:bg-warning/20 transition-colors"
             >
               <Clock size={14} weight="bold" />
-              10m
+              {quickTimeoutLabel}
             </button>
           </Tooltip>
-          <Tooltip content="Other lengths" side="top" requirePointerMove>
+          <Tooltip content={t('chat-mod-other-lengths')} side="top" requirePointerMove>
             <button
-              aria-label="Other timeout lengths"
+              aria-label={t('chat-mod-other-lengths')}
               onClick={(e) => {
                 e.preventDefault();
                 setPicking(null);

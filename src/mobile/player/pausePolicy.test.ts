@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { createStandDownWatch, resyncOnResume, surfaceLossAction } from './pausePolicy';
+import { readFileSync } from 'node:fs';
+import { createStandDownWatch, resumedPlaceHolds, resyncOnResume, surfaceLossAction } from './pausePolicy';
 import { noteViewerPause, takeViewerPause } from './viewerPause';
 
 describe('pausePolicy', () => {
+  it('a pause that resumed in place keeps its place until the playhead reaches the edge again', () => {
+    expect(resumedPlaceHolds(true, 12, 2)).toBe(true);
+    expect(resumedPlaceHolds(true, 5, 2)).toBe(false);
+    expect(resumedPlaceHolds(false, 12, 2)).toBe(false);
+    const engine = readFileSync(new URL('./useMobileHlsEngine.ts', import.meta.url), 'utf8');
+    expect(engine).toMatch(/resumedInPlace = resumedPlaceHolds\(resumedInPlace, fwd, cushion\);\s+if \(fwd > cushion \+ 5 && fwd < 120\) \{\s+if \(resumedInPlace\)/);
+    expect(engine).toMatch(/if \(pausedAt !== null\) resumedInPlace = true;/);
+  });
+
   it('resyncs only after 30 s paused', () => {
     expect(resyncOnResume(null, 1e9)).toBe(false);
     expect(resyncOnResume(0, 29_999)).toBe(false);

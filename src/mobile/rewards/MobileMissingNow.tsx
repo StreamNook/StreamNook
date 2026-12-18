@@ -2,10 +2,14 @@
 // above the badge wall. The strip, its order, its state and every word on it
 // come ready from Rust (`get_badge_wall`, services/badge_wall.rs); this only
 // lays it out at phone density.
-import { Fragment, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Clapperboard, Coins, Dices, Eye, Info, MapPin, Radio, Sparkles, Ticket, type LucideIcon } from 'lucide-react';
 import { CardChip } from '../../components/ui/CardChip';
 import { SharpBadgeImg } from '../../components/badge/SharpBadgeImg';
+import { CampaignLinkMark } from './CampaignLinkMarks';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
+import { Rich } from '../../i18n/Rich';
 import { RewardsPopover } from './RewardsPopover';
 import type { CatchUp, EarnChip, MissingNow, MissingRow } from './rewardsModel';
 
@@ -36,6 +40,8 @@ const ChipIcon = ({ chip }: { chip: EarnChip }) => {
  * pill shows it and a tap anywhere else on the row still opens the badge.
  */
 const EarnPill = ({ chips, iconsOnly, title }: { chips: EarnChip[]; iconsOnly: boolean; title: string }) => {
+  const t = useT();
+  const fmt = useFormat();
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   if (chips.length === 0) return null;
@@ -49,7 +55,7 @@ const EarnPill = ({ chips, iconsOnly, title }: { chips: EarnChip[]; iconsOnly: b
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`How to earn: ${chips.map((c) => c.hint).join(', ')}`}
+        aria-label={t('m-mobile-missing-now-earn-aria', { steps: fmt.list(chips.map((c) => c.hint)) })}
         className="pointer-events-auto shrink-0 flex items-center -my-2.5 py-2.5 -mx-1 px-1 active:opacity-70 transition-opacity"
       >
         <span className="glaze-inset glaze-chip bg-white/[0.10] inline-flex items-center gap-1.5 h-[22px] px-2 text-[11px] font-medium leading-none text-textPrimary whitespace-nowrap">
@@ -70,7 +76,7 @@ const EarnPill = ({ chips, iconsOnly, title }: { chips: EarnChip[]; iconsOnly: b
         anchor={anchor}
         width={264}
         role="dialog"
-        label={`How to earn ${title}`}
+        label={t('m-mobile-missing-now-earn-label', { title })}
       >
         <div className="flex flex-col gap-2 px-2.5 py-2">
           {chips.map((chip, i) => (
@@ -88,6 +94,7 @@ const EarnPill = ({ chips, iconsOnly, title }: { chips: EarnChip[]; iconsOnly: b
 };
 
 const CatchUpPanel = ({ catchUp }: { catchUp: CatchUp }) => {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   return (
@@ -103,7 +110,7 @@ const CatchUpPanel = ({ catchUp }: { catchUp: CatchUp }) => {
               onClick={() => setOpen(true)}
               aria-haspopup="dialog"
               aria-expanded={open}
-              aria-label="How this is counted"
+              aria-label={t('m-mobile-missing-now-counted')}
               className="shrink-0 -my-2 -mr-2 w-8 h-8 flex items-center justify-center text-textMuted active:opacity-60 transition-opacity"
             >
               <Info size={13} aria-hidden />
@@ -126,7 +133,7 @@ const CatchUpPanel = ({ catchUp }: { catchUp: CatchUp }) => {
         width={280}
         align="end"
         role="dialog"
-        label="How this is counted"
+        label={t('m-mobile-missing-now-counted')}
       >
         <div className="flex flex-col gap-2 px-2.5 py-2">
           {catchUp.notes.map((note) => (
@@ -150,7 +157,15 @@ const MIN_TITLE_PX = 88;
 /** The gaps on the title line: title to chips, chips to time. */
 const LINE_GAPS_PX = 6 + 12;
 
-const MissingRowItem = ({ row, onOpen }: { row: MissingRow; onOpen: (key: string) => void }) => {
+const MissingRowItem = ({
+  row,
+  onOpen,
+  renderImage,
+}: {
+  row: MissingRow;
+  onOpen: (key: string, row: MissingRow) => void;
+  renderImage?: (row: MissingRow) => ReactNode;
+}) => {
   // Overflow squeezes in place, in a fixed order: the chips drop their words
   // and keep their icons, then the title wraps and ends in an ellipsis. Every
   // row keeps one height and nothing moves under it; the time never wraps.
@@ -172,31 +187,39 @@ const MissingRowItem = ({ row, onOpen }: { row: MissingRow; onOpen: (key: string
     observer.observe(line);
     return () => observer.disconnect();
   }, [squeezed, row.chips, row.time_left]);
-  const hasNote = !!(row.random_note || row.channels_note);
+  const hasNote = !!(row.random_note || row.channels_note || (row.needs_link && row.link_prompt));
+  const progressPct =
+    row.progress && row.progress.total > 0
+      ? Math.max(0, Math.min(100, Math.round((row.progress.done / row.progress.total) * 100)))
+      : 0;
 
   return (
   <div className="glass-panel relative [&:has(>.sn-missing-open:active)]:opacity-80">
     <button
       type="button"
-      onClick={() => onOpen(row.key)}
-      aria-label={[row.title, row.random_note, row.channels_note, row.time_left].filter(Boolean).join(', ')}
+      onClick={() => onOpen(row.key, row)}
+      aria-label={[row.title, row.random_note, row.channels_note, row.progress?.line, row.time_left].filter(Boolean).join(', ')}
       className="sn-missing-open absolute inset-0 w-full rounded-[inherit]"
     />
     <div className="relative pointer-events-none flex items-center gap-3 px-3 py-2">
-      <SharpBadgeImg
-        src={row.image}
-        art={row.art}
-        cssPx={36}
-        alt=""
-        className="w-9 h-9 object-contain shrink-0"
-        draggable={false}
-      />
-      <div className="flex-1 min-w-0 h-9 flex flex-col justify-center">
+      {renderImage ? (
+        renderImage(row)
+      ) : (
+        <SharpBadgeImg
+          src={row.image}
+          art={row.art}
+          cssPx={36}
+          alt=""
+          className="w-9 h-9 object-contain shrink-0"
+          draggable={false}
+        />
+      )}
+      <div className={`flex-1 min-w-0 flex flex-col justify-center ${row.progress ? 'min-h-[42px]' : 'h-9'}`}>
         <div ref={lineRef} className="flex items-center gap-1.5 min-w-0">
           <span
             aria-hidden
             className={`min-w-0 flex-1 text-[13px] leading-4 font-medium text-textPrimary [overflow-wrap:anywhere] ${
-              hasNote ? 'line-clamp-1' : 'line-clamp-2'
+              hasNote || row.progress ? 'line-clamp-1' : 'line-clamp-2'
             }`}
           >
             {row.title}
@@ -222,6 +245,9 @@ const MissingRowItem = ({ row, onOpen }: { row: MissingRow; onOpen: (key: string
         </div>
         {hasNote && (
           <div className="mt-0.5 flex items-center gap-2 min-w-0" aria-hidden>
+            {row.needs_link && row.link_prompt && (
+              <CampaignLinkMark card={{ needs_link: true, link_prompt: row.link_prompt }} />
+            )}
             {row.random_note && (
               <span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap text-[11px] text-textMuted">
                 <Dices size={11} className="shrink-0" />
@@ -236,13 +262,41 @@ const MissingRowItem = ({ row, onOpen }: { row: MissingRow; onOpen: (key: string
             )}
           </div>
         )}
+        {row.progress && (
+          <div className="mt-1.5 flex items-center gap-2 min-w-0" aria-hidden>
+            <span className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.10]">
+              <span
+                className="block h-full rounded-full bg-success"
+                style={{ width: `${progressPct}%` }}
+              />
+            </span>
+            <span className="shrink-0 text-[11px] tabular-nums text-textSecondary">
+              {row.progress.line}
+            </span>
+          </div>
+        )}
       </div>
     </div>
   </div>
   );
 };
 
-export function MobileMissingNow({ missing, onOpen }: { missing: MissingNow; onOpen: (key: string) => void }) {
+export function MobileMissingNow({
+  missing,
+  onOpen,
+  title,
+  failedLine,
+  emptyState,
+  renderImage,
+}: {
+  missing: MissingNow;
+  onOpen: (key: string, row: MissingRow) => void;
+  title?: string;
+  failedLine?: string;
+  emptyState?: ReactNode;
+  renderImage?: (row: MissingRow) => ReactNode;
+}) {
+  const t = useT();
   const [expanded, setExpanded] = useState(false);
   if (missing.state === 'hidden') return null;
   const rows = expanded ? missing.rows : missing.rows.slice(0, COLLAPSED_ROWS);
@@ -253,7 +307,7 @@ export function MobileMissingNow({ missing, onOpen }: { missing: MissingNow; onO
       <header className="pb-2.5">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="missing-now-title">Missing, earnable now</span>
+            <span className="missing-now-title">{title ?? t('m-mobile-missing-now-title')}</span>
             {list && (
               <CardChip kind="ready" flat>
                 {missing.rows.length}
@@ -264,12 +318,16 @@ export function MobileMissingNow({ missing, onOpen }: { missing: MissingNow; onO
             {missing.refreshing ? (
               <>
                 <span aria-hidden className="missing-now-pulse" />
-                <span>Checking Twitch</span>
+                <span>{t('m-mobile-missing-now-checking')}</span>
               </>
             ) : (
               missing.closes && (
                 <span>
-                  The next one closes <span className="font-medium text-textSecondary">{missing.closes}</span>
+                  <Rich
+                    id="m-mobile-missing-now-closes"
+                    args={{ when: missing.closes }}
+                    tags={{ b: (c) => <span className="font-medium text-textSecondary">{c}</span> }}
+                  />
                 </span>
               )
             )}
@@ -281,17 +339,17 @@ export function MobileMissingNow({ missing, onOpen }: { missing: MissingNow; onO
       {missing.state === 'loading' ? (
         <div className="h-[52px] rounded-xl glass-panel animate-pulse" />
       ) : missing.state === 'failed' ? (
-        <p className="text-[12.5px] text-textMuted">Couldn't read your badges from Twitch. Pull to try again.</p>
+        <p className="text-[12.5px] text-textMuted">{failedLine ?? t('m-mobile-missing-now-failed')}</p>
       ) : missing.state === 'none' ? (
-        <p className="text-[12.5px] text-textMuted">You have every badge that's earnable right now.</p>
+        emptyState ?? <p className="text-[12.5px] text-textMuted">{t('m-mobile-missing-now-none')}</p>
       ) : (
         <div className="flex flex-col gap-1.5">
           {rows.map((row) => (
-            <MissingRowItem key={row.key} row={row} onOpen={onOpen} />
+            <MissingRowItem key={row.key} row={row} onOpen={onOpen} renderImage={renderImage} />
           ))}
           {missing.rows.length > COLLAPSED_ROWS && (
             <button onClick={() => setExpanded((v) => !v)} className="self-start py-1 text-[12px] font-medium text-accent">
-              {expanded ? 'Show fewer' : `Show all ${missing.rows.length}`}
+              {expanded ? t('m-mobile-missing-now-show-fewer') : t('m-mobile-missing-now-show-all', { count: missing.rows.length })}
             </button>
           )}
         </div>

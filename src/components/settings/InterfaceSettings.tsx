@@ -8,7 +8,7 @@ import { SettingsSection, SettingsRow, SegmentedSelect } from './_primitives';
 import { SubControl, SubControls } from '../plugins/settingsPageKit';
 import { GlassMultiSelect } from '../ui/GlassMultiSelect';
 import {
-    DISCOVERY_LANGUAGE_OPTIONS,
+    discoveryLanguageOptions,
     nextDiscoveryLanguages,
 } from '../../utils/discoveryLanguages';
 import { useAppStore } from '../../stores/AppStore';
@@ -284,7 +284,7 @@ const InterfaceSettings = () => {
                                                     type="button"
                                                     onClick={() =>
                                                         void invoke('set_hidden_channel_blocked', { id: c.id, blocked: !c.blocked }).catch((err) =>
-                                                            useAppStore.getState().addToast(typeof err === 'string' ? err : 'Twitch did not take that change', 'error'),
+                                                            useAppStore.getState().addToast(typeof err === 'string' ? err : t('interface-settings-block-failed'), 'error'),
                                                         )
                                                     }
                                                     className="glass-button flex-shrink-0 px-2.5 py-1 text-xs text-textSecondary hover:text-textPrimary"
@@ -303,7 +303,7 @@ const InterfaceSettings = () => {
                                                     void unblock
                                                         .then(() => invoke('set_channel_hidden', { channel: c, hidden: false }))
                                                         .catch((err) =>
-                                                            useAppStore.getState().addToast(typeof err === 'string' ? err : 'Could not show that channel again', 'error'),
+                                                            useAppStore.getState().addToast(typeof err === 'string' ? err : t('interface-settings-show-failed'), 'error'),
                                                         );
                                                 }}
                                                 className="glass-button flex-shrink-0 px-2.5 py-1 text-xs text-textSecondary hover:text-textPrimary"
@@ -427,13 +427,7 @@ const InterfaceSettings = () => {
                         <GlassMultiSelect
                             values={settings.discovery_languages ?? []}
                             onChange={(v) => void applyDiscoveryLanguages(v)}
-                            options={DISCOVERY_LANGUAGE_OPTIONS.map((opt) =>
-                                opt.value === 'any'
-                                    ? { ...opt, label: t('settings-discover-any-language') }
-                                    : opt.value === 'other'
-                                        ? { ...opt, label: t('settings-discover-other-language') }
-                                        : opt
-                            )}
+                            options={discoveryLanguageOptions(t)}
                             emptyLabel={t('settings-discover-device-language')}
                         />
                     }
@@ -513,6 +507,22 @@ const InterfaceSettings = () => {
                         })}
                     </div>
                 </SettingsRow>
+                <SettingsRow
+                    title="Leaderboard shimmer"
+                    onReset={resetFor(['animate_leaderboard', true])}
+                    description="Animates the gold, silver, and bronze shimmer on the top three channels in the Stats points leaderboard."
+                    control={
+                        <Toggle
+                            enabled={settings.animate_leaderboard !== false}
+                            onChange={() =>
+                                updateSettings({
+                                    ...settings,
+                                    animate_leaderboard: !(settings.animate_leaderboard !== false),
+                                })
+                            }
+                        />
+                    }
+                />
             </SettingsSection>
 
             <SettingsSection

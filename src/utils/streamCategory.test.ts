@@ -3,6 +3,7 @@
 
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
+import { t } from '../i18n';
 
 import {
   categoryFillOnly,
@@ -132,21 +133,21 @@ test('a fill-only pass is the one that follows a name arriving for the same key'
 });
 
 test('a named category keeps the words Home shows today', () => {
-  assert.equal(categoryNote('live', 'Rust'), 'No one is streaming Rust.');
-  assert.equal(categoryNote('clips', 'Rust'), 'No clips have been generated for Rust yet.');
-  assert.equal(categoryNote('videos', 'Rust'), 'No videos exist for Rust.');
-  assert.equal(categoryNote('tags', 'Rust', 1), 'No live streams in Rust match that tag.');
-  assert.equal(categoryNote('tags', 'Rust', 2), 'No live streams in Rust match those tags.');
-  assert.equal(categoryNote('tags', 'Rust'), 'No live streams in Rust match those tags.');
+  assert.equal(categoryNote('live', 'Rust', t), 'No one is streaming Rust.');
+  assert.equal(categoryNote('clips', 'Rust', t), 'No clips have been generated for Rust yet.');
+  assert.equal(categoryNote('videos', 'Rust', t), 'No videos exist for Rust.');
+  assert.equal(categoryNote('tags', 'Rust', t, 1), 'No live streams in Rust match that tag.');
+  assert.equal(categoryNote('tags', 'Rust', t, 2), 'No live streams in Rust match those tags.');
+  assert.equal(categoryNote('tags', 'Rust', t), 'No live streams in Rust match those tags.');
 });
 
 test('a nameless category never reads the empty name', () => {
-  assert.equal(categoryNote('live', ''), 'No one is live in this category right now.');
-  assert.equal(categoryNote('tags', ''), 'No one is live in this category right now.');
-  assert.equal(categoryNote('clips', ''), 'No clips have been generated for this category yet.');
-  assert.equal(categoryNote('videos', ''), 'No videos exist for this category.');
+  assert.equal(categoryNote('live', '', t), 'No one is live in this category right now.');
+  assert.equal(categoryNote('tags', '', t), 'No one is live in this category right now.');
+  assert.equal(categoryNote('clips', '', t), 'No clips have been generated for this category yet.');
+  assert.equal(categoryNote('videos', '', t), 'No videos exist for this category.');
   for (const kind of ['live', 'tags', 'clips', 'videos'] as const) {
-    const text = categoryNote(kind, '');
+    const text = categoryNote(kind, '', t);
     assert.ok(!text.includes('  '), text);
     assert.ok(!text.includes(' .'), text);
   }

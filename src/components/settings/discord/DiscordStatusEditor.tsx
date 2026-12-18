@@ -23,18 +23,19 @@ import { flashSettingRow } from '../settingsNavigation';
 import { setSettingsFields } from '../../../utils/settingsFields';
 import { draftOf, presenceCommitter, reconcile, type Pending, type PresenceField } from './discordDraft';
 import { DiscordStatusPreview, type PreviewModel, type PreviewTab } from './DiscordStatusPreview';
+import { useT } from '../../../i18n';
 
 const CHANGED_EVENT = 'discord-presence://changed';
 const COMMIT_IDLE_MS = 500;
 const PREVIEW_DEBOUNCE_MS = 80;
 const CARD_WIDTH = 340;
 
-const TABS: { id: PreviewTab; label: string }[] = [
-  { id: 'live', label: 'Live' },
-  { id: 'replay', label: 'VOD & clips' },
-  { id: 'grid', label: 'MultiNook' },
-  { id: 'offline', label: 'Offline chat' },
-  { id: 'browsing', label: 'Browsing' },
+const TABS: { id: PreviewTab; labelKey: string }[] = [
+  { id: 'live', labelKey: 'settings-opt-live' },
+  { id: 'replay', labelKey: 'discord-status-tab-replay' },
+  { id: 'grid', labelKey: 'discord-status-tab-grid' },
+  { id: 'offline', labelKey: 'settings-opt-offline-chat' },
+  { id: 'browsing', labelKey: 'discord-status-tab-browsing' },
 ];
 
 /** The two lines each tab edits. */
@@ -52,6 +53,7 @@ const GLAZE_CARD = 'settings-card glaze-inset relative rounded-xl px-4';
  *  with the real Subscriber badge. Locked, it is the way to subscribe (the
  *  same link as Profile and Badges). */
 function SubscriberPill({ locked }: { locked: boolean }) {
+  const t = useT();
   const login = useAppStore((s) => s.currentUser?.login || s.currentUser?.username);
   const capsule = `${GLAZE_PILL} inline-flex h-[22px] items-center gap-1 pl-1 pr-2 text-[11px] leading-none`;
   const badge = (
@@ -67,7 +69,7 @@ function SubscriberPill({ locked }: { locked: boolean }) {
     return (
       <span className={capsule}>
         {badge}
-        Subscriber
+        {t('discord-status-subscriber')}
       </span>
     );
   }
@@ -83,10 +85,10 @@ function SubscriberPill({ locked }: { locked: boolean }) {
     })();
   };
   return (
-    <Tooltip content="Subscribe on streamnook.app to unlock" describe>
+    <Tooltip content={t('discord-status-subscribe-tooltip')} describe>
       <button type="button" onClick={subscribe} className={capsule} style={{ color: 'var(--color-accent)' }}>
         {badge}
-        Subscribe
+        {t('discord-status-subscribe')}
         <ArrowUpRight size={12} aria-hidden className="-mr-0.5" />
       </button>
     </Tooltip>
@@ -116,6 +118,7 @@ function TemplateInput({
   ariaLabel: string;
   max?: number;
 }) {
+  const t = useT();
   const ref = useRef<HTMLInputElement>(null);
   const insert = (token: string) => {
     const el = ref.current;
@@ -142,15 +145,15 @@ function TemplateInput({
       />
       {tokens.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {tokens.map((t) => (
-            <Tooltip key={t.token} content={t.value ? `Now: ${t.value}` : ''} disabled={!t.value} describe>
+          {tokens.map((chip) => (
+            <Tooltip key={chip.token} content={chip.value ? t('discord-status-token-now', { value: chip.value }) : ''} disabled={!chip.value} describe>
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => insert(t.token)}
+                onClick={() => insert(chip.token)}
                 className="rounded-md bg-white/[0.05] px-2 py-0.5 font-mono text-[11px] text-textSecondary transition-colors hover:bg-white/[0.1] hover:text-textPrimary"
               >
-                {t.token}
+                {chip.token}
               </button>
             </Tooltip>
           ))}
@@ -161,6 +164,7 @@ function TemplateInput({
 }
 
 export default function DiscordStatusEditor({ focusRow, onClose }: { focusRow?: string; onClose: () => void }) {
+  const t = useT();
   const settings = useAppStore((s) => s.settings);
   const motionOff = useAppStore((s) => s.settings.motion_mode) === 'off';
   const canonical = settings.discord_presence;
@@ -300,7 +304,7 @@ export default function DiscordStatusEditor({ focusRow, onClose }: { focusRow?: 
   useEffect(() => {
     if (!focusRow) return;
     const id = requestAnimationFrame(() => {
-      const find = (t: string) => leftRef.current?.querySelector<HTMLElement>(`[data-setting-row="${CSS.escape(t)}"]`) ?? null;
+      const find = (rowTitle: string) => leftRef.current?.querySelector<HTMLElement>(`[data-setting-row="${CSS.escape(rowTitle)}"]`) ?? null;
       const el = find(focusRow) ?? (focusRow === 'Text' ? find('Show') : focusRow === 'Label' ? find('Watch button') : null);
       if (!el) return;
       el.scrollIntoView({ block: 'center' });
@@ -330,18 +334,18 @@ export default function DiscordStatusEditor({ focusRow, onClose }: { focusRow?: 
   const member = model?.member ?? false;
   const status =
     commitStatus === 'retrying'
-      ? "Couldn't save, retrying"
+      ? t('discord-status-save-retrying')
       : !model
         ? ''
         : model.connection === 'off'
-          ? 'Discord Rich Presence is off'
+          ? t('discord-status-connection-off')
           : model.connection === 'waiting'
-            ? 'Open Discord and this shows up on your profile'
+            ? t('discord-status-connection-waiting')
             : model.connection === 'connecting'
-              ? 'Updating your Discord status'
+              ? t('discord-status-connection-connecting')
               : model.user
-                ? `Showing on Discord as ${model.user.name}`
-                : 'Showing on Discord';
+                ? t('discord-status-showing-as', { name: model.user.name })
+                : t('discord-status-showing');
   const lines = shownTab === 'browsing' ? null : LINES[shownTab];
 
   return createPortal(
@@ -367,7 +371,7 @@ export default function DiscordStatusEditor({ focusRow, onClose }: { focusRow?: 
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-label="Discord status"
+        aria-label={t('discord-status-title')}
         initial={motionOff ? false : { opacity: 0, scale: 0.98 }}
         animate={{ opacity: 1, scale: 1 }}
         exit={motionOff ? undefined : { opacity: 0, scale: 0.98 }}
@@ -377,21 +381,21 @@ export default function DiscordStatusEditor({ focusRow, onClose }: { focusRow?: 
       >
         <div className="flex h-14 flex-shrink-0 items-center gap-3 border-b border-white/[0.06] px-5">
           <DiscordGlyph size={20} className="text-[#5865F2]" />
-          <div className="flex-1 text-[15px] font-semibold text-textPrimary">Discord Status</div>
+          <div className="flex-1 text-[15px] font-semibold text-textPrimary">{t('discord-status-title')}</div>
           <span className="text-[12px] text-textSecondary">
-            Show on Discord
+            {t('discord-status-show-on-discord')}
             {resetSwitch && <ResetArrow onReset={resetSwitch} />}
           </span>
           <Toggle
             enabled={enabled}
-            ariaLabel="Show on Discord"
+            ariaLabel={t('discord-status-show-on-discord')}
             // One field, so a style write landing meanwhile is never put back by a stale copy.
             onChange={() => void setSettingsFields({ discord_rpc_enabled: !enabled }).catch(() => {})}
           />
           <button
             type="button"
             onClick={close}
-            aria-label="Close"
+            aria-label={t('common-close')}
             className="ml-1 rounded-full p-1.5 text-textMuted transition-colors duration-150 hover:bg-white/[0.06] hover:text-textPrimary"
           >
             <X size={16} />
@@ -471,7 +475,7 @@ export default function DiscordStatusEditor({ focusRow, onClose }: { focusRow?: 
               </div>
             </SettingsSection>
 
-            <SettingsSection label="Text" bare description={`For ${TABS.find((t) => t.id === shownTab)?.label ?? 'Live'}, the tab in the preview.`}>
+            <SettingsSection label="Text" bare description={t('discord-status-text-description', { tab: t(TABS.find((tabItem) => tabItem.id === shownTab)?.labelKey ?? 'settings-opt-live') })}>
               <div className={GLAZE_CARD}>
               {lines ? (
                 <>
@@ -480,7 +484,7 @@ export default function DiscordStatusEditor({ focusRow, onClose }: { focusRow?: 
                       value={String(draft[lines[0]])}
                       onChange={(v) => change(lines[0], v)}
                       tokens={model?.tokens ?? []}
-                      ariaLabel="Top line"
+                      ariaLabel={t('settings-row-top-line')}
                     />
                   </SettingsRow>
                   <SettingsRow title="Bottom line" onReset={reset(lines[1])}>
@@ -488,8 +492,8 @@ export default function DiscordStatusEditor({ focusRow, onClose }: { focusRow?: 
                       value={String(draft[lines[1]])}
                       onChange={(v) => change(lines[1], v)}
                       tokens={model?.tokens ?? []}
-                      placeholder="Leave empty for one line"
-                      ariaLabel="Bottom line"
+                      placeholder={t('discord-status-bottom-line-placeholder')}
+                      ariaLabel={t('settings-row-bottom-line')}
                     />
                   </SettingsRow>
                 </>
@@ -522,7 +526,7 @@ export default function DiscordStatusEditor({ focusRow, onClose }: { focusRow?: 
                             value={draft.idle_text}
                             onChange={(v) => change('idle_text', v)}
                             tokens={[]}
-                            ariaLabel="Browsing text"
+                            ariaLabel={t('discord-status-browsing-text')}
                           />
                         }
                       />
@@ -614,7 +618,7 @@ export default function DiscordStatusEditor({ focusRow, onClose }: { focusRow?: 
                 title="Show in the tray"
                 description="Keeps your status up while every StreamNook window is closed and it runs on in the tray."
                 onReset={reset('show_in_tray')}
-                control={<Toggle enabled={draft.show_in_tray} onChange={() => change('show_in_tray', !draft.show_in_tray)} ariaLabel="Show in the tray" />}
+                control={<Toggle enabled={draft.show_in_tray} onChange={() => change('show_in_tray', !draft.show_in_tray)} ariaLabel={t('settings-row-show-in-the-tray')} />}
               />
               </div>
             </SettingsSection>
@@ -625,7 +629,7 @@ export default function DiscordStatusEditor({ focusRow, onClose }: { focusRow?: 
                 title="Watch button"
                 description="Opens the channel, VOD or clip for friends who click it."
                 onReset={reset('watch_button')}
-                control={<Toggle enabled={draft.watch_button} onChange={() => change('watch_button', !draft.watch_button)} ariaLabel="Watch button" />}
+                control={<Toggle enabled={draft.watch_button} onChange={() => change('watch_button', !draft.watch_button)} ariaLabel={t('settings-row-watch-button')} />}
               >
                 {draft.watch_button && (
                   <SubControls>
@@ -637,8 +641,8 @@ export default function DiscordStatusEditor({ focusRow, onClose }: { focusRow?: 
                         <TemplateInput
                           value={draft.watch_button_label}
                           onChange={(v) => change('watch_button_label', v)}
-                          tokens={(model?.tokens ?? []).filter((t) => t.token === '{kind}' || t.token === '{streamer}' || t.token === '{platform}')}
-                          ariaLabel="Watch button label"
+                          tokens={(model?.tokens ?? []).filter((chip) => chip.token === '{kind}' || chip.token === '{streamer}' || chip.token === '{platform}')}
+                          ariaLabel={t('discord-status-watch-button-label')}
                           max={32}
                         />
                       }
@@ -658,7 +662,7 @@ export default function DiscordStatusEditor({ focusRow, onClose }: { focusRow?: 
                     enabled={member ? draft.promo_button : true}
                     onChange={() => change('promo_button', !draft.promo_button)}
                     disabled={!member}
-                    ariaLabel="StreamNook button"
+                    ariaLabel={t('settings-row-streamnook-button')}
                   />
                 }
               />
@@ -671,7 +675,7 @@ export default function DiscordStatusEditor({ focusRow, onClose }: { focusRow?: 
                 title="Clickable text"
                 description="The top line, and a streamer picture, open the channel."
                 onReset={reset('link_text')}
-                control={<Toggle enabled={draft.link_text} onChange={() => change('link_text', !draft.link_text)} ariaLabel="Clickable text" />}
+                control={<Toggle enabled={draft.link_text} onChange={() => change('link_text', !draft.link_text)} ariaLabel={t('settings-row-clickable-text')} />}
               />
               </div>
             </SettingsSection>
@@ -682,27 +686,27 @@ export default function DiscordStatusEditor({ focusRow, onClose }: { focusRow?: 
             <div
               className="chrome-glaze chrome-glaze--flat relative inline-flex max-w-full flex-none items-center gap-0.5 p-1"
               role="tablist"
-              aria-label="Preview"
+              aria-label={t('common-preview')}
             >
-              {TABS.map((t) => (
+              {TABS.map((tabItem) => (
                 <button
-                  key={t.id}
+                  key={tabItem.id}
                   type="button"
                   role="tab"
-                  aria-selected={shownTab === t.id}
-                  onClick={() => setTab(t.id)}
+                  aria-selected={shownTab === tabItem.id}
+                  onClick={() => setTab(tabItem.id)}
                   className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors duration-150 ${
-                    shownTab === t.id
+                    shownTab === tabItem.id
                       ? 'bg-white/[0.12] text-textPrimary'
                       : 'text-textSecondary hover:bg-white/[0.05] hover:text-textPrimary'
                   }`}
                 >
-                  {model?.shown === t.id && enabled && (
-                    <Tooltip content="Showing on Discord now">
+                  {model?.shown === tabItem.id && enabled && (
+                    <Tooltip content={t('discord-status-showing-now')}>
                       <span className="h-1.5 w-1.5 rounded-full bg-[#23a55a]" />
                     </Tooltip>
                   )}
-                  {t.label}
+                  {t(tabItem.labelKey)}
                 </button>
               ))}
             </div>
@@ -712,9 +716,9 @@ export default function DiscordStatusEditor({ focusRow, onClose }: { focusRow?: 
             <div className="text-center">
               <div className="text-[12px] text-textSecondary">{status}</div>
               {model && !model.live && (
-                <div className="mt-1 text-[11px] text-textMuted">A sample: Discord shows this tab when it matches what you watch.</div>
+                <div className="mt-1 text-[11px] text-textMuted">{t('discord-status-sample-note')}</div>
               )}
-              <div className="mt-1 text-[11px] text-textMuted">Friends see the buttons; Discord hides them on your own profile.</div>
+              <div className="mt-1 text-[11px] text-textMuted">{t('discord-status-buttons-note')}</div>
             </div>
           </div>
         </div>

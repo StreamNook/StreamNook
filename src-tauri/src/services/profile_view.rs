@@ -57,7 +57,10 @@ impl ProfileBadge {
         if !self.title.is_empty() {
             self.title.clone()
         } else {
-            self.name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| "Badge".into())
+            self.name
+                .clone()
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| crate::services::i18n::t("rs-profile-view-badge-fallback"))
         }
     }
 }
@@ -374,28 +377,32 @@ pub struct MemberRank {
 }
 
 pub fn member_rank(number: u32) -> MemberRank {
-    let (tier, label, accent, aura) = match number {
-        1 => ("ethereal", "Ethereal", "#8B5CF6", 0.16),
-        2..=10 => ("mythic", "Mythic", "#FBBF24", 0.13),
-        11..=100 => ("ascendant", "Ascendant", "#22D3EE", 0.10),
-        101..=250 => ("founder", "Founder", "#E2E8F0", 0.05),
-        _ => ("member", "Member", "#94A3B8", 0.04),
+    let (tier, accent, aura) = match number {
+        1 => ("ethereal", "#8B5CF6", 0.16),
+        2..=10 => ("mythic", "#FBBF24", 0.13),
+        11..=100 => ("ascendant", "#22D3EE", 0.10),
+        101..=250 => ("founder", "#E2E8F0", 0.05),
+        _ => ("member", "#94A3B8", 0.04),
     };
-    let famous = match number {
-        42 => Some("The Answer"),
-        67 => Some("Six Seven"),
-        69 => Some("Nice"),
-        141 => Some("Going Dark"),
-        404 => Some("Not Found"),
-        420 => Some("Blaze It"),
-        1337 => Some("Leet"),
-        9000 => Some("Over 9000"),
-        _ => None,
-    };
+    let label = crate::services::i18n::t(match number {
+        42 => "rs-profile-view-famous-42",
+        67 => "rs-profile-view-famous-67",
+        69 => "rs-profile-view-famous-69",
+        141 => "rs-profile-view-famous-141",
+        404 => "rs-profile-view-famous-404",
+        420 => "rs-profile-view-famous-420",
+        1337 => "rs-profile-view-famous-1337",
+        9000 => "rs-profile-view-famous-9000",
+        1 => "rs-profile-view-rank-ethereal",
+        2..=10 => "rs-profile-view-rank-mythic",
+        11..=100 => "rs-profile-view-rank-ascendant",
+        101..=250 => "rs-profile-view-rank-founder",
+        _ => "rs-profile-view-rank-member",
+    });
     MemberRank {
         number,
         tier: tier.into(),
-        label: famous.unwrap_or(label).into(),
+        label,
         accent: accent.into(),
         aura,
     }
@@ -538,7 +545,8 @@ fn badge_groups(twitch: Vec<ProfileBadge>, seventv: Vec<ProfileBadge>, chat: Vec
     for (key, title) in PROVIDER_GROUPS {
         push(title, key, chat.iter().filter(|b| provider_key(b) == key).cloned().collect());
     }
-    push("Other", "other", chat.iter().filter(|b| !PROVIDER_GROUPS.iter().any(|(key, _)| provider_key(b) == *key)).cloned().collect());
+    let other_title = crate::services::i18n::t("rs-profile-view-group-other");
+    push(&other_title, "other", chat.iter().filter(|b| !PROVIDER_GROUPS.iter().any(|(key, _)| provider_key(b) == *key)).cloned().collect());
     push("StreamNook", "streamnook", streamnook);
     groups
 }
@@ -901,7 +909,13 @@ fn merge_soft(mut new: Soft, cached: Option<&Soft>) -> Soft {
 /// part that failed takes the cached sheet's last answer.
 async fn fetch_and_build(req: SheetRequest, key: &str) -> Built {
     let user_id = req.user_id.as_str();
-    let (badges, (inventory, full_inventory), helix, pictures, look, read, loadout, bttv) = tokio::join!(
+    let known_color = req
+        .color
+        .clone()
+        .filter(|c| !c.trim().is_empty())
+        .or_else(|| crate::services::chat_row_view::seen_color(&req.login));
+    let need_chat_color = known_color.is_none() && !req.user_id.is_empty();
+    let (badges, (inventory, full_inventory), helix, pictures, look, read, loadout, bttv, fetched_color) = tokio::join!(
         crate::commands::badge_service::get_user_badges_with_earned_unified(
             req.user_id.clone(),
             req.login.clone(),
@@ -923,6 +937,16 @@ async fn fetch_and_build(req: SheetRequest, key: &str) -> Built {
         member_profile::member_reads(user_id, &req.login),
         loadout_part(user_id),
         bttv_part(user_id),
+        async {
+            if need_chat_color {
+                crate::services::twitch_service::TwitchService::get_user_chat_colors(vec![req.user_id.clone()])
+                    .await
+                    .remove(&req.user_id)
+                    .filter(|c| !c.trim().is_empty())
+            } else {
+                None
+            }
+        },
     );
     let badges = badges.map_err(|e| log::debug!("[ProfileView] badges unavailable: {e}")).ok();
     // Only the full inventory counts what they own; the worn-only fallback does not.
@@ -962,11 +986,11 @@ async fn fetch_and_build(req: SheetRequest, key: &str) -> Built {
         paint,
         helix: helix.ok(),
         picture: pictures.get(user_id).cloned().flatten().and_then(|p| pick_avatar(&p, 56.0, 3.0, true)),
-        // A sheet opened from a mention carries no color; chat has usually seen it.
+        // A sheet opened from a mention or /user carries no color; chat has
+        // usually seen it, and otherwise Twitch's chat/color endpoint supplies it (SN-856).
         name_color: crate::services::chat_row_view::readable_color(Some(
-            req.color
-                .clone()
-                .or_else(|| crate::services::chat_row_view::seen_color(&req.login))
+            known_color
+                .or(fetched_color)
                 .as_deref()
                 .unwrap_or("#9147FF"),
         )),
@@ -1630,7 +1654,7 @@ pub async fn streamnook_picker(user_id: &str) -> StreamNookPicker {
     let theme = prefs.profile_theme.clone();
     let mut atmospheres = vec![PickerAtmosphere {
         id: "tier".into(),
-        name: "Default".into(),
+        name: crate::services::i18n::t("common-default"),
         swatch: Fill::default(),
         allowed: true,
         worn: theme == "tier",
@@ -1776,7 +1800,26 @@ const NAMED_CHAT_COLORS: &[(&str, &str, &str)] = &[
 pub fn named_chat_colors() -> Vec<NamedColor> {
     NAMED_CHAT_COLORS
         .iter()
-        .map(|(label, value, hex)| NamedColor { label: label.to_string(), value: value.to_string(), hex: hex.to_string() })
+        .map(|&(_en_label, value, hex)| {
+            let label = crate::services::i18n::t(match value {
+                "blue" => "rs-profile-view-color-blue",
+                "blue_violet" => "rs-profile-view-color-blue-violet",
+                "cadet_blue" => "rs-profile-view-color-cadet-blue",
+                "chocolate" => "rs-profile-view-color-chocolate",
+                "coral" => "rs-profile-view-color-coral",
+                "dodger_blue" => "rs-profile-view-color-dodger-blue",
+                "firebrick" => "rs-profile-view-color-firebrick",
+                "golden_rod" => "rs-profile-view-color-golden-rod",
+                "green" => "rs-profile-view-color-green",
+                "hot_pink" => "rs-profile-view-color-hot-pink",
+                "orange_red" => "rs-profile-view-color-orange-red",
+                "red" => "rs-profile-view-color-red",
+                "sea_green" => "rs-profile-view-color-sea-green",
+                "spring_green" => "rs-profile-view-color-spring-green",
+                _ => "rs-profile-view-color-yellow-green",
+            });
+            NamedColor { label, value: value.to_string(), hex: hex.to_string() }
+        })
         .collect()
 }
 

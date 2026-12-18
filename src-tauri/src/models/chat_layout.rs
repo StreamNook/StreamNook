@@ -205,6 +205,10 @@ pub struct ReplyInfo {
     /// The parent author's name as rows show it (`services::chatter_name`).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub parent_shown_name: String,
+    /// The parent author's chat color as their own rows wear it, for the
+    /// quoted name (`services::chatter_name`). Empty when never seen.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub parent_color: String,
     /// The quoted parent tokenized the way its own row would be: with the
     /// channel and platform it was said in. The page has only the home
     /// channel's sets, so in combined chat it could not do this for a reply
@@ -250,6 +254,10 @@ pub struct MessageMetadata {
     /// System message for subscriptions/donations
     #[serde(skip_serializing_if = "Option::is_none")]
     pub system_message: Option<String>,
+    /// The emotes an Emote Chest share notice names, rarest first
+    /// (`legendary_emotes::pulls_from_tags`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legendary_pulls: Option<Vec<crate::services::legendary_emotes::LegendaryPull>>,
     /// True when the chat rule engine (services::chat_rules) has evaluated
     /// this message: the row treats the fields below as authoritative and
     /// runs no matcher of its own. False on optimistic local rows.

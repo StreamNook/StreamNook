@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatUser } from '../stores/chatUserStore';
-import { matchingUsers } from './mentionMatch';
+import { asAtMention, matchingUsers, stripAt } from './mentionMatch';
 
 const user = (userId: string, username: string, lastSeen: number, displayName = username): ChatUser => ({
   userId,
@@ -45,5 +45,13 @@ describe('matchingUsers', () => {
 
   it('matches a nickname the user gave a chatter', () => {
     expect(names(matchingUsers(chatters, 'buddy', 5, null, { '3': { nickname: 'Buddy' } }))).toEqual(['zed']);
+  });
+
+  it('matches YouTube @handle chatters without doubling @ (SN-704)', () => {
+    const yt = room([user('youtube:1', '@lemithehater', 500, '@Lemithehater')]);
+    expect(names(matchingUsers(yt, 'lem', 5, null, {}))).toEqual(['@lemithehater']);
+    expect(stripAt('@@Lemithehater')).toBe('Lemithehater');
+    expect(asAtMention('@Lemithehater')).toBe('@Lemithehater');
+    expect(asAtMention('Lemithehater')).toBe('@Lemithehater');
   });
 });

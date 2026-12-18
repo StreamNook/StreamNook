@@ -605,6 +605,7 @@ body[data-window-blurred="true"] .glaze-inset::after {
 }
 .sn-bar-search {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 7px;
   height: 34px;
@@ -641,12 +642,12 @@ body[data-window-blurred="true"] .glaze-inset::after {
 .sn-bar-search-placeholder {
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   transition: color 150ms ease;
 }
 .sn-bar-search:hover .sn-bar-search-placeholder,
 .sn-bar-search:focus-visible .sn-bar-search-placeholder {
-  color: var(--color-text-secondary);
+  color: var(--color-text-primary);
 }
 /* A channel result's live preview fades in when it arrives instead of
    popping over the empty box (SN-758). Opacity only: no layout moves. */
@@ -1261,12 +1262,14 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
   outline: none;
   color: var(--color-text-primary);
 }
-.titlebar-icon-btn svg,
-.titlebar-icon-btn img {
+.titlebar-icon-btn svg:not(.titlebar-badge-slot svg),
+.titlebar-icon-btn img:not(.titlebar-badge-slot img),
+.titlebar-icon-btn .titlebar-badge-slot {
   transition: transform 0.2s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
-.titlebar-icon-btn:hover svg,
-.titlebar-icon-btn:hover img {
+.titlebar-icon-btn:hover svg:not(.titlebar-badge-slot svg),
+.titlebar-icon-btn:hover img:not(.titlebar-badge-slot img),
+.titlebar-icon-btn:hover .titlebar-badge-slot {
   transform: scale(1.12);
 }
 
@@ -1299,9 +1302,9 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
   flex-shrink: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  min-height: 48px;
-  padding: 8px 52px 8px 16px;
+  gap: 12px 12px;
+  min-height: 52px;
+  padding: 10px 56px 10px 16px;
   border-bottom: 1px solid var(--color-border-subtle);
 }
 .overlay-page-tabs {
@@ -1324,14 +1327,15 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
 }
 .overlay-page-controls--own-row {
   justify-content: flex-start;
+  padding-left: 6px;
 }
 :is(.overlay-page-tabs, .overlay-page-controls):empty {
   display: none;
 }
 .overlay-page-close {
   position: absolute;
-  top: 8px;
-  right: 10px;
+  top: 10px;
+  right: 14px;
 }
 
 /* ===== Chat header =====
@@ -1784,16 +1788,17 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
 .chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-profile .dropdown-label {
   display: none;
 }
-.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-uptime,
-.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-rule,
-.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-stats--uptime-only {
+/* First drop buttons whose action is also in More, with a capsule that held
+   nothing else, and the pin's caret, BEFORE hiding the stream uptime timer (SN-888). */
+.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-shortcut,
+.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-tools:not(:has(> :not(.chat-header-shortcut))),
+.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-btn--pin > svg:last-child {
   display: none;
 }
-/* Then the buttons whose action is also in More, with a capsule that held nothing
-   else, and the pin's caret. */
-.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-shortcut,
-.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-tools:not(:has(> :not(.chat-header-shortcut))),
-.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-btn--pin > svg:last-child {
+/* Then hide the uptime timer when the bar is still tight. */
+.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-uptime,
+.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-rule,
+.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-stats--uptime-only {
   display: none;
 }
 /* Then the count goes and a button for the same list takes its place. */
@@ -2130,7 +2135,7 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
   margin-left: -5px;
 }
 .blend-sources-mark.is-off > * {
-  opacity: 0.4;
+  opacity: 0.6;
   filter: grayscale(1);
 }
 
@@ -2619,12 +2624,20 @@ html[data-motion="off"] .sn-bulb-rainbow stop {
 .sn-composer-row[data-narrow] .sn-composer-points-count {
   display: none;
 }
-/* Tint the Send glyph while a moderator's restriction is active. */
-button[data-chat-restricted]:disabled > svg {
-  color: var(--color-error, #b34b52);
+/* The placeholder stays on one line, cut with an ellipsis, at any width,
+   and sits a calm notch dimmer than secondary UI labels so typed text owns the box. */
+:root {
+  --sn-composer-placeholder: color-mix(in srgb, var(--color-text-secondary) 70%, transparent);
 }
-/* The placeholder stays on one line, cut with an ellipsis, at any width. */
+.sn-composer-hint {
+  color: var(--sn-composer-placeholder);
+}
+html[data-theme-tone='light'] .sn-composer-hint,
+html[data-theme-tone='light'] .sn-composer-input::placeholder {
+  color: color-mix(in srgb, var(--color-text-secondary) 76%, transparent);
+}
 .sn-composer-input::placeholder {
+  color: var(--sn-composer-placeholder);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2633,6 +2646,198 @@ button[data-chat-restricted]:disabled > svg {
    the words; the field keeps its own placeholder for screen readers, unseen. */
 textarea[data-hint-layer]::placeholder {
   color: transparent;
+}
+/* Dynamic Send button (chat/ComposerSendButton): recessed and quiet while idle,
+   wakes cleanly with contextual glaze when ready, replying, running a command,
+   cheering, sharing a streak, or draining a slow-mode ring. */
+.sn-send-btn {
+  border-radius: 10px;
+  transition:
+    background-color 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    color 180ms ease,
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sn-send-btn:active:not(:disabled) {
+  transform: scale(0.93);
+}
+.sn-send-btn > .sn-send-plane {
+  transform: translate(-0.5px, 0.5px);
+  transition:
+    transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    color 180ms ease,
+    opacity 180ms ease;
+}
+.sn-send-btn[data-send-state='idle'] {
+  color: var(--color-text-muted);
+}
+.sn-send-btn[data-send-state='idle'] > .sn-send-plane {
+  opacity: 0.62;
+}
+.sn-send-btn[data-send-state='idle']:hover:not(:disabled) {
+  color: var(--color-text-secondary);
+}
+.sn-send-btn[data-send-state='locked'] {
+  color: var(--color-text-muted);
+  border-color: color-mix(in srgb, var(--color-warning) 36%, var(--color-border-subtle));
+}
+.sn-send-btn[data-send-state='locked'] > .sn-send-lock {
+  opacity: 0.85;
+}
+.sn-send-btn[data-send-state='ready'] {
+  background-color: color-mix(in srgb, var(--color-accent) 26%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--color-accent) 52%, transparent);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.24),
+    0 2px 10px color-mix(in srgb, var(--color-accent) 24%, transparent);
+}
+.sn-send-btn[data-send-state='ready']:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--color-accent) 36%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--color-accent) 68%, transparent);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.3),
+    0 3px 14px color-mix(in srgb, var(--color-accent) 32%, transparent);
+}
+.sn-send-btn[data-send-state='reply'] {
+  background-color: color-mix(in srgb, var(--sn-send-tint, var(--color-accent)) 28%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--sn-send-tint, var(--color-accent)) 58%, transparent);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.24),
+    0 2px 12px color-mix(in srgb, var(--sn-send-tint, var(--color-accent)) 28%, transparent);
+}
+.sn-send-btn[data-send-state='reply']:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--sn-send-tint, var(--color-accent)) 38%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--sn-send-tint, var(--color-accent)) 74%, transparent);
+}
+.sn-send-btn[data-send-state='command'] {
+  background-color: color-mix(in srgb, var(--color-accent) 34%, var(--color-surface));
+  border-color: var(--color-accent);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.32),
+    0 0 14px color-mix(in srgb, var(--color-accent-neon, var(--color-accent)) 32%, transparent);
+}
+.sn-send-btn[data-send-state='command']:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--color-accent) 44%, var(--color-surface));
+}
+.sn-send-btn[data-send-state='cheer'] {
+  background-color: color-mix(in srgb, #a855f7 24%, var(--color-surface));
+  border-color: color-mix(in srgb, #c084fc 56%, transparent);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.26),
+    0 2px 12px color-mix(in srgb, #a855f7 30%, transparent);
+}
+.sn-send-btn[data-send-state='cheer']:hover:not(:disabled) {
+  background-color: color-mix(in srgb, #a855f7 34%, var(--color-surface));
+  border-color: color-mix(in srgb, #c084fc 72%, transparent);
+}
+.sn-send-btn[data-send-state='streak'] {
+  background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+  border: 1px solid color-mix(in srgb, #fde68a 42%, transparent);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.34),
+    0 2px 12px color-mix(in srgb, var(--color-warning) 34%, transparent);
+}
+.sn-send-btn[data-send-state='streak']:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fbbf24 0%, #e18207 100%);
+}
+.sn-send-btn[data-send-state='slow'] {
+  color: var(--color-text-primary);
+}
+.sn-send-btn:not([data-send-state='idle']):not([data-send-state='slow']):hover:not(:disabled) > .sn-send-plane {
+  transform: translate(1px, -1px) scale(1.05);
+}
+html[data-theme-tone='light'] .sn-send-btn[data-send-state='ready'] {
+  background-color: color-mix(in srgb, var(--color-accent) 88%, black);
+  border-color: color-mix(in srgb, var(--color-accent) 95%, black);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
+    0 2px 8px color-mix(in srgb, var(--color-accent) 26%, transparent);
+}
+html[data-theme-tone='light'] .sn-send-btn[data-send-state='reply'] {
+  background-color: color-mix(in srgb, var(--sn-send-tint, var(--color-accent)) 84%, black);
+  border-color: color-mix(in srgb, var(--sn-send-tint, var(--color-accent)) 92%, black);
+  color: #ffffff;
+}
+html[data-theme-tone='light'] .sn-send-btn[data-send-state='command'] {
+  background-color: color-mix(in srgb, var(--color-accent) 92%, black);
+  border-color: var(--color-accent);
+  color: #ffffff;
+}
+html[data-theme-tone='light'] .sn-send-btn[data-send-state='cheer'] {
+  background-color: color-mix(in srgb, #9333ea 11%, #ffffff);
+  border-color: color-mix(in srgb, #9333ea 52%, transparent);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.9),
+    0 2px 10px color-mix(in srgb, #9333ea 18%, transparent);
+}
+.sn-send-ring {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  pointer-events: none;
+  overflow: visible;
+}
+.sn-send-ring-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--color-text-muted) 22%, transparent);
+  stroke-width: 1.5;
+}
+.sn-send-ring-arc {
+  fill: none;
+  stroke: color-mix(in srgb, var(--color-accent) 85%, white);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  transition: stroke-dasharray 950ms linear;
+}
+html[data-theme-tone='light'] .sn-send-ring-arc {
+  stroke: var(--color-accent);
+}
+html[data-motion='off'] .sn-send-ring-arc,
+html[data-sn-perf] .sn-send-ring-arc {
+  transition: none;
+}
+@keyframes sn-send-launch {
+  0% {
+    transform: translate(-0.5px, 0.5px) scale(1);
+    opacity: 1;
+  }
+  42% {
+    transform: translate(5px, -5px) scale(0.84);
+    opacity: 0;
+  }
+  43% {
+    transform: translate(-4px, 4px) scale(0.82);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(-0.5px, 0.5px) scale(1);
+    opacity: 1;
+  }
+}
+.sn-send-btn[data-send-launch='true'] > .sn-send-plane {
+  animation: sn-send-launch 260ms cubic-bezier(0.2, 0.8, 0.2, 1) 1;
+}
+html[data-motion='off'] .sn-send-btn[data-send-launch='true'] > .sn-send-plane,
+html[data-motion='reduced'] .sn-send-btn[data-send-launch='true'] > .sn-send-plane,
+html[data-sn-perf] .sn-send-btn[data-send-launch='true'] > .sn-send-plane {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sn-send-btn[data-send-launch='true'] > .sn-send-plane {
+    animation: none;
+  }
+}
+/* Tint the Send glyph while a moderator's restriction is active. */
+button[data-chat-restricted]:disabled > svg {
+  color: var(--color-error, #b34b52);
+  opacity: 0.92;
 }
 .sn-hint-narrow,
 .sn-composer-row[data-narrow] .sn-hint-wide {
@@ -2764,6 +2969,53 @@ html[data-sn-perf] .sn-deck--pulse {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   cursor: var(--sn-cursor-default, default);
+}
+.sn-room-chip[data-barrier='blocked'] {
+  background: color-mix(in srgb, var(--color-warning) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-warning) 34%, transparent);
+}
+.sn-barrier-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-text-primary) 12%, transparent);
+  color: var(--color-text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.sn-barrier-follow-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-accent) 22%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-accent) 52%, transparent);
+  color: var(--color-text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.sn-barrier-follow-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-accent) 34%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--color-accent) 70%, transparent);
+}
+.sn-barrier-follow-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+html[data-theme-tone='light'] .sn-barrier-follow-btn {
+  background: color-mix(in srgb, var(--color-accent) 88%, black);
+  border-color: var(--color-accent);
+  color: #ffffff;
 }
 .sn-room-chip-more {
   opacity: 0.7;
@@ -3272,14 +3524,13 @@ body {
     inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
     var(--hairline-contour),
     var(--elev-1);
-  /* Scoped, never `all`: animating backdrop-filter on state change is the
-     WebView2 flicker bug (see the MultiChat glass-artifact fix). */
+  /* Scoped, never `all`, and never `transform`/`opacity`: animating
+     backdrop-filter flickers WebView2, and transitioning transform/opacity
+     fights Framer Motion's per-frame entrance updates on modal panels. */
   transition: background-color 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.25),
     box-shadow 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.25),
     border-color 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.25),
-    color 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.25),
-    transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.25),
-    opacity 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.25);
+    color 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.25);
 }
 
 /* A glass panel that is also a glazed COMPONENT — a card sitting inside
@@ -3611,9 +3862,7 @@ html[data-theme-tone='light'] .settings-card {
      events) continues line by line instead of moving to the next column whole
      and leaving the one before it half empty; its heading stays with its first
      lines and never fewer than two lines are left at the end. Short lists (the
-     four platforms) stay whole. SwitchList marks the row (data-long-list): a
-     `:has()` here made every change anywhere restyle the whole page, chat
-     included. */
+     four platforms) stay whole. */
   [data-section-tabs] section[data-settings-section] > .settings-card .settings-row[data-long-list] {
     break-inside: auto;
   }
@@ -3914,11 +4163,11 @@ html[data-theme-tone='light'] .sn-palette-tile {
      behind it into soft gradients — scaled by the Glassiness slider down to none. */
   -webkit-backdrop-filter: blur(calc(96px * var(--glass-strength))) saturate(180%);
   backdrop-filter: blur(calc(96px * var(--glass-strength))) saturate(180%);
+  /* Framer Motion owns transform and opacity on overlay panels; transitioning
+     them here restarts a 300ms CSS transition on every animation frame. */
   transition: background-color 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
     box-shadow 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
-    border-color 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
-    transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
-    opacity 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+    border-color 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 /* Nearly the whole tertiary: a light dialog blurs a page its own black scrim has
    already darkened, so anything less leaves dark text on a mid-gray sheet at
@@ -3979,8 +4228,8 @@ html[data-theme-tone='light'] .sn-sidebar-glass {
    collapses it with every other transition. The fill runs from a deeper tone
    of the accent to the accent itself, with a soft glow of its own color. */
 .drops-bar-fill {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--color-accent-on-surface) 62%, black), var(--color-accent-on-surface));
-  box-shadow: 0 0 8px color-mix(in srgb, var(--color-accent-on-surface) 45%, transparent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-accent-on-surface) 88%, black), color-mix(in srgb, var(--color-accent-on-surface) 85%, white));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--color-accent-on-surface) 55%, transparent);
   transition: width 700ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .drops-bar-fill.is-ready {
@@ -4511,6 +4760,8 @@ textarea:where(.glass-input)::placeholder {
 .sn-chat-badge {
   width: calc(1.4em * var(--sn-badge-scale, 1));
   height: calc(1.4em * var(--sn-badge-scale, 1));
+  flex-shrink: 0;
+  object-fit: contain;
 }
 
 /* The StreamNook mark is opaque to the edge of its canvas, where Twitch and
@@ -4749,6 +5000,7 @@ textarea:where(.glass-input)::placeholder {
    line; `middle` measured from the x-height drew them about 2px low. */
 .sn-badge-strip {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
   vertical-align: calc(0.38em - 0.7em * var(--sn-badge-scale, 1));
@@ -5257,6 +5509,229 @@ textarea:where(.glass-input)::placeholder {
   background-size: 100% 100%;
 }
 
+:root {
+  --legendary-uncommon-dark: #86efac;
+  --legendary-rare-dark: #a5d0fe;
+  --legendary-epic-dark: #dcbcfe;
+  --legendary-divine-dark: #fcd34d;
+  --legendary-uncommon-light: #125029;
+  --legendary-rare-light: #1e40af;
+  --legendary-epic-light: #6b21a8;
+  --legendary-divine-light: #733608;
+  --legendary-uncommon: var(--legendary-uncommon-dark);
+  --legendary-rare: var(--legendary-rare-dark);
+  --legendary-epic: var(--legendary-epic-dark);
+  --legendary-divine: var(--legendary-divine-dark);
+}
+html[data-theme-tone='light'] {
+  --legendary-uncommon: var(--legendary-uncommon-light);
+  --legendary-rare: var(--legendary-rare-light);
+  --legendary-epic: var(--legendary-epic-light);
+  --legendary-divine: var(--legendary-divine-light);
+}
+.sn-legendary-ring[data-tier='uncommon'],
+.sn-legendary-ink[data-tier='uncommon'] {
+  --sn-legendary-ink: var(--legendary-uncommon);
+}
+.sn-legendary-ring[data-tier='rare'],
+.sn-legendary-ink[data-tier='rare'] {
+  --sn-legendary-ink: var(--legendary-rare);
+}
+.sn-legendary-ring[data-tier='epic'],
+.sn-legendary-ink[data-tier='epic'] {
+  --sn-legendary-ink: var(--legendary-epic);
+}
+.sn-legendary-ring[data-tier='divine'],
+.sn-legendary-ink[data-tier='divine'] {
+  --sn-legendary-ink: var(--legendary-divine);
+}
+.sn-legendary-ink[data-tier] {
+  color: var(--sn-legendary-ink);
+}
+.sn-legendary-ring[data-tier] {
+  background-color: color-mix(in srgb, var(--sn-legendary-ink) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sn-legendary-ink) 70%, transparent);
+}
+.legendary-gradient {
+  background-color: var(--color-background);
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-highlight-purple) 12%, transparent) 0%,
+    color-mix(in srgb, var(--color-highlight-blue) 8%, transparent) 50%,
+    color-mix(in srgb, var(--color-highlight-purple) 12%, transparent) 100%
+  );
+  background-size: 100% 100%;
+}
+.legendary-gradient:hover {
+  background-color: var(--color-background);
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-highlight-purple) 16%, transparent) 0%,
+    color-mix(in srgb, var(--color-highlight-blue) 10%, transparent) 50%,
+    color-mix(in srgb, var(--color-highlight-purple) 16%, transparent) 100%
+  );
+  background-size: 100% 100%;
+}
+
+:root {
+  --sn-legendary-band-tint: 6%;
+  --sn-legendary-band-edge: 22%;
+  --sn-legendary-band-glow: 10%;
+  --sn-legendary-divine-base: 14%;
+  --sn-legendary-locked-tint: 12%;
+  --sn-legendary-locked-ground: 7%;
+  --sn-legendary-locked-edge: 22%;
+  --sn-legendary-locked-shade: rgba(0, 0, 0, 0.25);
+  --sn-legendary-sheen-period: 6s;
+  --sn-legendary-fill-ms: 600ms;
+  --sn-legendary-meter-h: 6px;
+  --sn-legendary-foil-ms: 1100ms;
+}
+.sn-legendary-band[data-tier='uncommon'],
+.sn-legendary-locked[data-tier='uncommon'] {
+  --sn-legendary-ink: var(--legendary-uncommon);
+}
+.sn-legendary-band[data-tier='rare'],
+.sn-legendary-locked[data-tier='rare'] {
+  --sn-legendary-ink: var(--legendary-rare);
+}
+.sn-legendary-band[data-tier='epic'],
+.sn-legendary-locked[data-tier='epic'] {
+  --sn-legendary-ink: var(--legendary-epic);
+}
+.sn-legendary-band[data-tier='divine'],
+.sn-legendary-locked[data-tier='divine'] {
+  --sn-legendary-ink: var(--legendary-divine);
+}
+.sn-legendary-band[data-tier] {
+  background-color: color-mix(in srgb, var(--sn-legendary-ink) var(--sn-legendary-band-tint), transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--sn-legendary-ink) var(--sn-legendary-band-edge), transparent),
+    inset 0 0 14px color-mix(in srgb, var(--sn-legendary-ink) var(--sn-legendary-band-glow), transparent);
+}
+.sn-legendary-band[data-tier='divine'] {
+  background-image: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--sn-legendary-ink) var(--sn-legendary-divine-base), transparent),
+    transparent 70%
+  );
+}
+.sn-legendary-locked[data-tier] {
+  background-color: color-mix(
+    in srgb,
+    var(--sn-legendary-ink) var(--sn-legendary-locked-tint),
+    color-mix(in srgb, var(--color-text-primary) var(--sn-legendary-locked-ground), transparent)
+  );
+  box-shadow:
+    inset 0 1px 2px var(--sn-legendary-locked-shade),
+    inset 0 0 0 1px color-mix(in srgb, var(--sn-legendary-ink) var(--sn-legendary-locked-edge), transparent);
+}
+.sn-legendary-silhouette,
+.sn-legendary-fill {
+  filter: brightness(0) drop-shadow(0 0 0.5px var(--sn-legendary-ink))
+    drop-shadow(0 0 1px color-mix(in srgb, var(--sn-legendary-ink) 70%, transparent));
+}
+.sn-legendary-sheen {
+  filter: brightness(0) drop-shadow(0 0 1px var(--legendary-divine)) drop-shadow(0 0 1.5px var(--legendary-divine));
+  opacity: 0;
+  will-change: opacity;
+  animation: sn-legendary-sheen var(--sn-legendary-sheen-period) ease-in-out 1.2s infinite;
+}
+@keyframes sn-legendary-sheen {
+  0%,
+  68%,
+  100% {
+    opacity: 0;
+  }
+  82% {
+    opacity: 0.8;
+  }
+}
+.sn-legendary-fill {
+  opacity: 0;
+  animation: sn-legendary-fill var(--sn-legendary-fill-ms) cubic-bezier(0.2, 0.8, 0.2, 1) 180ms both;
+}
+.sn-legendary-meter {
+  position: relative;
+  height: var(--sn-legendary-meter-h);
+  padding: 1px;
+  border-radius: 9999px;
+  background-color: color-mix(in srgb, var(--color-text-primary) 10%, transparent);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.2);
+  overflow: hidden;
+}
+.sn-legendary-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background-color: var(--color-accent);
+  transform-origin: left center;
+  transition: transform 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html[data-motion='off'] .sn-legendary-meter-fill,
+html[data-motion='reduced'] .sn-legendary-meter-fill,
+html[data-sn-perf] .sn-legendary-meter-fill {
+  transition: none;
+}
+@keyframes sn-legendary-fill {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.sn-legendary-foil {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.sn-legendary-foil::after {
+  content: '';
+  position: absolute;
+  inset: -20% -60%;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 38%,
+    color-mix(in srgb, var(--legendary-divine) 40%, transparent) 47%,
+    rgba(255, 255, 255, 0.5) 50%,
+    color-mix(in srgb, var(--legendary-divine) 40%, transparent) 53%,
+    transparent 62%
+  );
+  opacity: 0;
+  transform: translateX(-60%);
+  animation: sn-legendary-foil var(--sn-legendary-foil-ms) cubic-bezier(0.2, 0.8, 0.2, 1) 180ms 1 both;
+}
+@keyframes sn-legendary-foil {
+  0% {
+    opacity: 0;
+    transform: translateX(-60%);
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(60%);
+  }
+}
+html[data-motion='off'] .sn-legendary-sheen,
+html[data-motion='reduced'] .sn-legendary-sheen,
+html[data-sn-perf] .sn-legendary-sheen,
+html[data-motion='off'] .sn-legendary-foil::after,
+html[data-motion='reduced'] .sn-legendary-foil::after,
+html[data-sn-perf] .sn-legendary-foil::after {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sn-legendary-sheen,
+  .sn-legendary-foil::after {
+    animation: none;
+  }
+}
+
 /* Redemption style Solid and Edge (SN-281). Both paint with background-image
    (a flat one-stop gradient), as the banded style does, so the row's
    hover:bg-glass background-color never fights them. Edge draws its bar as an
@@ -5476,9 +5951,35 @@ html[data-theme-tone='light'] .hype-train-type {
 }
 
 /* The emote picker's source tabs, stepped down by fitHeaderDensity when the
-   panel is too narrow for every count: the counts go (their tooltips keep
-   the exact numbers), the logos stay. */
+   panel narrows:
+   - density 0: spacious px-2.5 capsules sized proportionally around each mark+count
+   - density 1: tighter px-2 padding & 14px marks so all counts stay crisp without touching pill edges
+   - density 2: counts drop (tooltips keep exact numbers) and logos share the row evenly. */
+/* Uppercase/lining numerals carry empty descender space below the baseline, so
+   flex centering floats them ~1px above the adjacent icon's optical midpoint. */
+.sn-emote-tab .sn-emote-tab-count {
+  transform: translateY(1px);
+}
+.sn-emote-tabs[data-density='1'] .sn-emote-tab {
+  padding-left: 7px;
+  padding-right: 7px;
+  gap: 3px;
+}
+.sn-emote-tabs[data-density='1'] .sn-emote-tab-mark {
+  width: 14px;
+  height: 14px;
+}
 .sn-emote-tabs[data-density='1'] .sn-emote-tab-count {
+  font-size: 10px;
+}
+.sn-emote-tabs[data-density='2'] .sn-emote-tab {
+  flex: 1 1 0%;
+  min-width: 0;
+  padding-left: 4px;
+  padding-right: 4px;
+  gap: 0;
+}
+.sn-emote-tabs[data-density='2'] .sn-emote-tab-count {
   display: none;
 }
 
@@ -5824,6 +6325,104 @@ html[data-theme-tone='light'] .hype-train-type {
 /* A type's level-up words lead in its own gradient, as the fill. */
 .hype-train-card[data-themed] .hype-train-words-lead {
   background-image: var(--hype-fill-gradient);
+}
+
+/* Bonus Round 2026 Gift Sub Level Counter (HypeTrainBanner promo drawer).
+   Calm glass layering inside the existing glaze card; dark & light themes
+   keep every label, badge, and CTA >= 4.5:1 WCAG AA contrast. */
+.bonus-round-pill--unlocked {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.36);
+}
+.bonus-round-pill--action {
+  background: color-mix(in srgb, var(--hype-accent, #c084fc) 20%, transparent);
+  color: #f3e8ff;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hype-accent, #c084fc) 44%, transparent);
+}
+.bonus-round-icon-unlocked {
+  color: #34d399;
+}
+.bonus-round-toggle {
+  background: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
+}
+.bonus-round-toggle:hover {
+  background: color-mix(in srgb, var(--color-text-primary) 13%, transparent);
+}
+.bonus-round-meta-chip {
+  background: color-mix(in srgb, var(--hype-accent, #c084fc) 18%, transparent);
+  color: #e9d5ff;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hype-accent, #c084fc) 34%, transparent);
+}
+.bonus-round-track {
+  padding-right: 16px;
+  mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+}
+.bonus-round-tile {
+  background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+.bonus-round-tile--claimed {
+  background: rgba(16, 185, 129, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.38);
+}
+.bonus-round-tile--reached {
+  background: color-mix(in srgb, var(--hype-accent, #c084fc) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hype-accent, #c084fc) 42%, transparent);
+}
+.bonus-round-tile--locked {
+  opacity: 0.72;
+}
+.bonus-round-tile-lvl {
+  color: var(--color-text-primary);
+}
+.bonus-round-gifter {
+  background: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 10%, transparent);
+}
+.bonus-round-cta {
+  background: #f2f2f4;
+  color: #111114;
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.8), 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+.bonus-round-cta:hover {
+  background: #ffffff;
+}
+html[data-theme-tone='light'] .bonus-round-pill--unlocked {
+  background: rgba(5, 150, 105, 0.14);
+  color: #065f46;
+  box-shadow: inset 0 0 0 1px rgba(5, 150, 105, 0.34);
+}
+html[data-theme-tone='light'] .bonus-round-pill--action {
+  background: rgba(109, 40, 217, 0.12);
+  color: #5b21b6;
+  box-shadow: inset 0 0 0 1px rgba(109, 40, 217, 0.32);
+}
+html[data-theme-tone='light'] .bonus-round-icon-unlocked {
+  color: #059669;
+}
+html[data-theme-tone='light'] .bonus-round-meta-chip {
+  background: rgba(109, 40, 217, 0.12);
+  color: #5b21b6;
+  box-shadow: inset 0 0 0 1px rgba(109, 40, 217, 0.28);
+}
+html[data-theme-tone='light'] .bonus-round-tile--claimed {
+  background: rgba(5, 150, 105, 0.11);
+  box-shadow: inset 0 0 0 1px rgba(5, 150, 105, 0.34);
+}
+html[data-theme-tone='light'] .bonus-round-tile--reached {
+  background: rgba(109, 40, 217, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(109, 40, 217, 0.32);
+}
+html[data-theme-tone='light'] .bonus-round-cta {
+  background: #18181b;
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+html[data-theme-tone='light'] .bonus-round-cta:hover {
+  background: #27272a;
 }
 
 /* Heart break animation for unfavoriting */
@@ -6616,6 +7215,141 @@ html[data-fs-chat-available] .video-player-container .plyr--fullscreen-fallback 
   opacity: 0.5;
 }
 
+/* Stream-bar live latency pill (injected directly after .sn-live-btn).
+   Zero compositor animations (watching gate), tabular numerals + fixed min-width
+   so decimal ticks never shift adjacent controls, color-coded health dot synced
+   with PlayerStatsOverlay thresholds. */
+.video-player-container .plyr__control.sn-latency-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  min-width: 66px;
+  padding: 0 7px;
+  margin-left: 2px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.video-player-container .plyr__control.sn-latency-pill[hidden] {
+  display: none;
+}
+.video-player-container .plyr__control.sn-latency-pill:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  text-shadow: none;
+}
+.video-player-container .plyr__control.sn-latency-pill:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+.sn-latency-pill__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: #34d399;
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="healthy"] .sn-latency-pill__dot {
+  background: #34d399;
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="paused"] {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.78);
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="paused"] .sn-latency-pill__dot {
+  background: rgba(255, 255, 255, 0.55);
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="paused"]:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.13);
+  color: #ffffff;
+  text-shadow: none;
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="drifting"] {
+  border-color: rgba(251, 191, 36, 0.34);
+  background: rgba(251, 191, 36, 0.11);
+  color: #fde68a;
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="drifting"] .sn-latency-pill__dot {
+  background: #fbbf24;
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="drifting"]:hover {
+  border-color: rgba(251, 191, 36, 0.54);
+  background: rgba(251, 191, 36, 0.2);
+  color: #fef3c7;
+  text-shadow: none;
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="buffering"] {
+  border-color: rgba(248, 113, 113, 0.38);
+  background: rgba(248, 113, 113, 0.14);
+  color: #fecaca;
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="buffering"] .sn-latency-pill__dot {
+  background: #f87171;
+}
+.video-player-container .plyr__control.sn-latency-pill[data-health="buffering"]:hover {
+  border-color: rgba(248, 113, 113, 0.58);
+  background: rgba(248, 113, 113, 0.24);
+  color: #fee2e2;
+  text-shadow: none;
+}
+.video-player-container .plyr__control.sn-latency-pill .plyr__tooltip {
+  left: 50%;
+  transform: translate(-50%, 6px) scale(0.94);
+  transform-origin: 50% 100%;
+  margin-bottom: 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  text-align: left;
+  width: max-content;
+  max-width: 360px;
+  color: rgba(255, 255, 255, 0.94);
+  background: color-mix(in srgb, #141418 calc(92% + (1 - var(--glass-strength, 1)) * 8%), transparent);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.video-player-container .plyr__control.sn-latency-pill .plyr__tooltip::before {
+  left: 50%;
+  transform: translateX(-50%);
+  border-top-color: #141418;
+}
+.video-player-container .plyr__control.sn-latency-pill:hover .plyr__tooltip,
+.video-player-container .plyr__control.sn-latency-pill:focus-visible .plyr__tooltip {
+  transform: translate(-50%, 0) scale(1);
+}
+.sn-latency-tip__row {
+  display: block;
+  white-space: nowrap;
+}
+.sn-latency-tip__hint {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 10.5px;
+}
+/* Keep PiP and narrow player bars uncluttered for essential transport controls. */
+.video-player-container[data-pip-overlay="true"] .plyr__control.sn-latency-pill,
+.video-player-container .plyr__control.sn-latency-pill[data-narrow="true"] {
+  display: none;
+}
+@media (max-width: 560px) {
+  .video-player-container .plyr__control.sn-latency-pill {
+    display: none;
+  }
+}
+
 /* ===== Watching gate =====
    `data-watching` is set on <html> while a stream is actually on screen (see
    App.tsx). Decorative chrome animations are the app's character while you are
@@ -6913,13 +7647,13 @@ html[data-sn-still-chat] [class*="sn-bttv-anim-"] {
 
 /* Tooltip */
 .video-player-container .plyr__tooltip {
-  background: color-mix(in srgb, #000 calc(85% + (1 - var(--glass-strength, 1)) * 15%), transparent);
+  background: color-mix(in srgb, #141418 calc(92% + (1 - var(--glass-strength, 1)) * 8%), transparent);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border: 1px solid var(--color-border-light);
-  border-radius: 4px;
-  color: var(--color-text-primary);
-  font-size: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 12px;
 }
 
 /* The settings menu (gear) wears the glaze flyout like every other menu in the
@@ -7073,6 +7807,15 @@ html[data-sn-still-chat] [class*="sn-bttv-anim-"] {
   z-index: var(--sn-z-player-fs) !important;
 }
 
+/* Keep fullscreen letterbox bars solid black even while Immersive glow is on
+   so docked chat or the titlebar never bleed through behind the fixed player. */
+.video-player-container[data-immersive="true"] .plyr--fullscreen-fallback,
+.video-player-container[data-immersive="true"] .plyr--fullscreen-fallback .plyr__video-wrapper,
+.video-player-container[data-immersive="true"] .plyr--fullscreen-fallback .plyr__poster,
+.video-player-container[data-immersive="true"] .plyr--fullscreen-fallback video {
+  background: #000;
+}
+
 /* Full screen chat "Keep beside video" (SN-764): shift the fullscreen video
    container aside so chat sits next to the picture instead of covering it. */
 html[data-fs-chat-push="right"] .video-player-container .plyr--fullscreen-fallback {
@@ -7153,22 +7896,25 @@ html[data-fs-chat-push="left"] .video-player-container:has(.plyr--fullscreen-fal
    Autoprefixer deletes a rule that still carries the outdated
    :-webkit-full-screen when a later rule uses :fullscreen, again taking every
    other selector in its list along. */
-.plyr--fullscreen-active ~ .subscribe-overlay {
+.plyr--fullscreen-active ~ .subscribe-overlay,
+.video-player-container:has(.plyr--fullscreen-active) .subscribe-overlay,
+.video-player-container:has(.plyr--fullscreen-fallback) .subscribe-overlay {
   position: fixed;
-  top: 12px;
   right: 12px;
   z-index: var(--sn-z-player-fs-badge);
 }
 
 .video-player-container:fullscreen .subscribe-overlay,
-.plyr:fullscreen ~ .subscribe-overlay {
+.plyr:fullscreen ~ .subscribe-overlay,
+.video-player-container:has(.plyr:fullscreen) .subscribe-overlay {
   position: fixed;
-  top: 12px;
   right: 12px;
   z-index: var(--sn-z-player-fs-badge);
 }
 
-.plyr--fullscreen-active ~ .stream-title-overlay {
+.plyr--fullscreen-active ~ .stream-title-overlay,
+.video-player-container:has(.plyr--fullscreen-active) .stream-title-overlay,
+.video-player-container:has(.plyr--fullscreen-fallback) .stream-title-overlay {
   position: fixed;
   top: 0;
   left: 0;
@@ -7176,8 +7922,39 @@ html[data-fs-chat-push="left"] .video-player-container:has(.plyr--fullscreen-fal
   z-index: var(--sn-z-player-fs-title);
 }
 
+/* Shift lifted fullscreen overlays clear of pushed fullscreen chat ("Keep beside video"). */
+html[data-fs-chat-push="right"] .video-player-container:has(.plyr--fullscreen-fallback) .subscribe-overlay {
+  right: calc(var(--fs-chat-width, 340px) + 12px);
+}
+html[data-fs-chat-push="right"] .video-player-container:has(.plyr--fullscreen-fallback) .stream-title-overlay {
+  right: var(--fs-chat-width, 340px);
+}
+html[data-fs-chat-push="left"] .video-player-container:has(.plyr--fullscreen-fallback) .stream-title-overlay {
+  left: var(--fs-chat-width, 340px);
+}
+
+/* When Plyr hides controls on idle in fullscreen, also hide hover-driven tile
+   title overlays (e.g. MultiNookCell group-hover) so the bar does not stick.
+   Skipped when the user enabled Always show stream info (SN-901). */
+.video-player-container:not([data-always-show-overlay="true"]):has(.plyr--fullscreen-fallback.plyr--hide-controls) .stream-title-overlay {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Opt-in setting (SN-901): keep bottom player controls visible and captions
+   lifted clear of them when Plyr enters its idle hide-controls state. */
+.video-player-container[data-always-show-overlay="true"] .plyr--hide-controls .plyr__controls {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  transform: none !important;
+}
+.video-player-container[data-always-show-overlay="true"] .plyr--hide-controls .plyr__controls:not(:empty) ~ .plyr__captions {
+  transform: translateY(calc(var(--plyr-control-spacing, 10px) * -4));
+}
+
 .video-player-container:fullscreen .stream-title-overlay,
-.plyr:fullscreen ~ .stream-title-overlay {
+.plyr:fullscreen ~ .stream-title-overlay,
+.video-player-container:has(.plyr:fullscreen) .stream-title-overlay {
   position: fixed;
   top: 0;
   left: 0;
@@ -7188,7 +7965,6 @@ html[data-fs-chat-push="left"] .video-player-container:has(.plyr--fullscreen-fal
 /* Alternative approach: Target elements when document has fullscreen element */
 :fullscreen .subscribe-overlay {
   position: fixed !important;
-  top: 12px !important;
   right: 12px !important;
   z-index: var(--sn-z-player-fs-badge) !important;
 }
@@ -9172,8 +9948,9 @@ html[data-os="linux"] .sn-sidebar-list {
      That needs a stacking context, and at Glassiness 0 the global override
      strips the backdrop-filter that was otherwise providing one. */
   isolation: isolate;
+  /* Keep transform and opacity free for Framer Motion popovers. */
   transition: background-color 0.2s ease, box-shadow 0.2s ease,
-    border-color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
+    border-color 0.2s ease;
 }
 
 /* The pseudo needs this element to be its containing block. Most popovers are
@@ -9936,6 +10713,52 @@ html[data-motion="reduced"] .sn-ffz-anim-leave {
   background-image: none !important;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
 }
+/* Fullscreen highlights, event notifications, stripes, and top-stack cards
+   (polls, predictions, pins, hype train) honor --fs-chat-opacity instead of
+   painting opaque var(--color-background) slabs over the video (SN-565, SN-551). */
+.chat-fullscreen-overlay :is(
+  .highlight-message-gradient,
+  .highlight-message-solid,
+  .highlight-message-edge,
+  .subscription-gradient,
+  .donation-gradient,
+  .bits-gradient,
+  .watchstreak-gradient,
+  .raid-gradient
+),
+.chat-fullscreen-overlay :is(
+  .highlight-message-gradient,
+  .highlight-message-solid,
+  .highlight-message-edge,
+  .subscription-gradient,
+  .donation-gradient,
+  .bits-gradient,
+  .watchstreak-gradient,
+  .raid-gradient
+):hover {
+  background-color: transparent !important;
+  --flash-rest: transparent;
+}
+.chat-fullscreen-overlay .chat-striped > .chat-message-row[data-stripe] {
+  background-color: color-mix(in srgb, var(--color-surface) var(--fs-chat-opacity, 55%), transparent);
+}
+/* Keep the stack wrapper transparent (avoiding double-stacked alpha inside cards)
+   and scale interactive poll/prediction/pin cards with --fs-chat-opacity down to a
+   38% contrast floor so controls remain legible over bright video (SN-565). */
+.chat-fullscreen-overlay [data-stack-backing],
+.chat-fullscreen-overlay [data-stack-gap] {
+  background-color: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.chat-fullscreen-overlay [data-chat-top-stack] .chrome-glaze {
+  background-color: color-mix(in srgb, var(--color-background-tertiary) max(var(--fs-chat-opacity, 55%), 38%), transparent) !important;
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, rgba(255, 255, 255, 0.08) max(var(--fs-chat-opacity, 55%), 38%), transparent),
+    transparent 45%
+  ) !important;
+}
 
 /* ---------------------------------------------------------------------------
    Chat overlay window (#/chat-overlay). The window itself is transparent; this
@@ -10011,6 +10834,43 @@ html[data-motion="reduced"] .sn-ffz-anim-leave {
 }
 .sn-overlay-feed .chat-striped > .chat-message-row[data-stripe] {
   background-color: color-mix(in srgb, var(--color-surface) calc(var(--sn-overlay-alpha) * 100%), transparent);
+}
+.sn-overlay-feed :is(
+  .highlight-message-gradient,
+  .highlight-message-solid,
+  .highlight-message-edge,
+  .subscription-gradient,
+  .donation-gradient,
+  .bits-gradient,
+  .watchstreak-gradient,
+  .raid-gradient
+),
+.sn-overlay-feed :is(
+  .highlight-message-gradient,
+  .highlight-message-solid,
+  .highlight-message-edge,
+  .subscription-gradient,
+  .donation-gradient,
+  .bits-gradient,
+  .watchstreak-gradient,
+  .raid-gradient
+):hover {
+  background-color: transparent !important;
+  --flash-rest: transparent;
+}
+.sn-overlay-feed [data-stack-backing],
+.sn-overlay-feed [data-stack-gap] {
+  background-color: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.sn-overlay-feed [data-chat-top-stack] .chrome-glaze {
+  background-color: color-mix(in srgb, var(--color-background-tertiary) calc(max(var(--sn-overlay-alpha), 0.38) * 100%), transparent) !important;
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, calc(0.08 * max(var(--sn-overlay-alpha), 0.38))),
+    transparent 45%
+  ) !important;
 }
 .sn-overlay-feed .overflow-y-auto::-webkit-scrollbar {
   width: 6px;
@@ -10604,4 +11464,10 @@ html[data-motion="off"] .sn-refuse-shake {
 }
 html[data-motion='off'] :is(.sn-translating, .sn-translated) {
   animation: none;
+}
+
+/* Crisp text readability over the unblurred live Snowfall profile backdrop.
+   Uses text-shadow instead of filter so the scroll container stays wheel-scrollable in WebView2. */
+.sn-nookmas-profile-body {
+  text-shadow: 0 1px 2px rgba(6, 6, 10, 0.72);
 }

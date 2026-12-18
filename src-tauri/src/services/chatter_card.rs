@@ -26,8 +26,10 @@
 //! The note lives in `user_notes` and the color in
 //! `chat_customization.user_overrides`, both on this device, as on desktop.
 
+use crate::services::i18n::{t, t_args};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sn_i18n::FluentValue;
 
 /// The timeout lengths when the viewer never set any (the desktop dock's).
 pub const DEFAULT_LENGTHS: [u32; 4] = [1, 600, 3_600, 86_400];
@@ -166,12 +168,19 @@ fn button(id: String, label: String, kind: ButtonKind, seconds: Option<u32>, rea
     let (action, spoken) = match kind {
         ButtonKind::Timeout => {
             let s = seconds.unwrap_or(600);
-            let spoken = if s == 1 { "Purge their messages".to_string() } else { format!("Time out for {}", spoken_length(s)) };
+            let spoken = if s == 1 {
+                t("rs-chatter-card-purge")
+            } else {
+                t_args(
+                    "rs-chatter-card-timeout-for",
+                    &[("length", FluentValue::from(spoken_length(s)))],
+                )
+            };
             (json!({ "kind": "timeout", "seconds": s }), spoken)
         }
-        ButtonKind::Ban => (json!({ "kind": "ban" }), "Ban".to_string()),
+        ButtonKind::Ban => (json!({ "kind": "ban" }), t("rs-chatter-card-ban")),
         ButtonKind::Unban => (json!({ "kind": "unban", "timeout": seconds.is_some() }), label.clone()),
-        ButtonKind::Warn => (json!({ "kind": "warn" }), "Warn: they must acknowledge it before they can chat".to_string()),
+        ButtonKind::Warn => (json!({ "kind": "warn" }), t("rs-chatter-card-warn-spoken")),
     };
     CardButton {
         id,
@@ -198,12 +207,12 @@ pub fn buttons_for(
         .map(|&s| button(format!("t{s}"), short_length(s), ButtonKind::Timeout, Some(s), None))
         .collect();
     out.push(match current {
-        Some(c) if c.permanent => button("unban".into(), "Unban".into(), ButtonKind::Unban, None, None),
-        Some(_) => button("unban".into(), "Lift timeout".into(), ButtonKind::Unban, Some(0), None),
-        None => button("ban".into(), "Ban".into(), ButtonKind::Ban, None, None),
+        Some(c) if c.permanent => button("unban".into(), t("rs-chatter-card-unban"), ButtonKind::Unban, None, None),
+        Some(_) => button("unban".into(), t("rs-chatter-card-lift-timeout"), ButtonKind::Unban, Some(0), None),
+        None => button("ban".into(), t("rs-chatter-card-ban"), ButtonKind::Ban, None, None),
     });
     if can_warn {
-        out.push(button("warn".into(), "Warn".into(), ButtonKind::Warn, None, None));
+        out.push(button("warn".into(), t("rs-chatter-card-warn"), ButtonKind::Warn, None, None));
     }
     out
 }
@@ -299,7 +308,7 @@ pub fn moderate_for(settings: &Value, history: Option<crate::services::mod_histo
     let unknown = matches!(history.status, HistoryStatus::NoAccess | HistoryStatus::SignedOut | HistoryStatus::Failed);
     if unknown && history.current.is_none() {
         let at = buttons.iter().position(|b| b.kind == ButtonKind::Ban).map_or(buttons.len(), |i| i + 1);
-        buttons.insert(at, button("unban".into(), "Unban".into(), ButtonKind::Unban, None, None));
+        buttons.insert(at, button("unban".into(), t("rs-chatter-card-unban"), ButtonKind::Unban, None, None));
     }
     Moderate { buttons, custom: custom_buttons(&custom_from(settings)), history }
 }
@@ -390,7 +399,7 @@ pub async fn set_card_timeout_length(
     crate::commands::settings::commit_settings_patch(&app, &state, None, |current| {
         let value = serde_json::to_value(current).map_err(|e| e.to_string())?;
         let Some(list) = with_length(&value, index, seconds) else {
-            return Err("That length is already one of the four, or out of range (1 second to 14 days).".to_string());
+            return Err(t("rs-chatter-card-length-invalid"));
         };
         stored = list.iter().take(CARD_LENGTHS).copied().collect();
         let mut changes = serde_json::Map::new();

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { t } from '../i18n';
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(async () => undefined) }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }));
@@ -84,7 +85,7 @@ const catalogOf = (entries: CatalogEntry[], updates: Catalog['updates'] = []): C
 
 const ranked = (query: string): PaletteItem[] => {
   const q = query.toLowerCase();
-  return getStaticItems(0)
+  return getStaticItems(t, undefined, 0)
     .map((item) => ({ item, score: scoreItem(item, q) }))
     .filter((r) => r.score >= 0)
     .sort((a, b) => b.score - a.score)
@@ -172,16 +173,16 @@ describe('not-installed plugins in the palette', () => {
 describe('palette quick actions', () => {
   it('always offers Open Marketplace and names Drops by its name', () => {
     setStores([]);
-    const items = getStaticItems(0);
+    const items = getStaticItems(t, undefined, 0);
     expect(items.some((i) => i.id === 'qa.openMarketplace' && i.title === 'Open Marketplace')).toBe(true);
     expect(items.find((i) => i.id === 'qa.openDrops')?.title).toBe('Open Drops');
   });
 
   it('shows Plugin updates only when some are counted', () => {
     setStores([], catalogOf([]));
-    expect(getStaticItems(0).some((i) => i.id === 'qa.pluginUpdates')).toBe(false);
+    expect(getStaticItems(t, undefined, 0).some((i) => i.id === 'qa.pluginUpdates')).toBe(false);
     setStores([], catalogOf([], [{ id: 'a', name: 'A', version: '2', source_url: 'u' }]));
-    const row = getStaticItems(0).find((i) => i.id === 'qa.pluginUpdates');
+    const row = getStaticItems(t, undefined, 0).find((i) => i.id === 'qa.pluginUpdates');
     expect(row?.title).toBe('Plugin updates (1)');
     const market = vi.spyOn(useAppStore.getState(), 'openMarketplace').mockImplementation(() => {});
     void row?.run();
@@ -191,7 +192,7 @@ describe('palette quick actions', () => {
 });
 
 describe('plugin rows in Settings search', () => {
-  const rows = (q: string, plugins: PluginInfo[], catalog: Catalog | null = null) => pluginSearchRows(q, plugins, catalog);
+  const rows = (q: string, plugins: PluginInfo[], catalog: Catalog | null = null) => pluginSearchRows(q, t, plugins, catalog);
 
   it.each([
     ['autopilot', 'Autopilot'],
@@ -232,10 +233,10 @@ describe('copy', () => {
   it('new strings avoid the banned words and em dashes', () => {
     setStores([plugin({}), adFree({ status: status('off') })], catalogOf([entry({})], [{ id: 'a', name: 'A', version: '2', source_url: 'u' }]));
     const text = [
-      ...getStaticItems(0).filter((i) => i.id.startsWith('plugin.') || i.id.startsWith('qa.plugin') || i.id === 'qa.openMarketplace'),
+      ...getStaticItems(t, undefined, 0).filter((i) => i.id.startsWith('plugin.') || i.id.startsWith('qa.plugin') || i.id === 'qa.openMarketplace'),
     ]
       .map((i) => `${i.title} ${i.subtitle}`)
-      .concat(pluginSearchRows('channel points', [plugin({})], null).map((r) => r.description ?? ''))
+      .concat(pluginSearchRows('channel points', t, [plugin({})], null).map((r) => r.description ?? ''))
       .join(' ')
       .toLowerCase();
     for (const banned of ['add-on', 'store', 'overlay', 'center', 'process', '—']) {

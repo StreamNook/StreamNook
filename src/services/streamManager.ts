@@ -3,6 +3,7 @@
 // (services/stream_manager.rs); these types only mirror what it sends.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { t as translate } from '../i18n';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useAccountRosterStore, type AccountRoster } from '../stores/accountRosterStore';
 import { isBackgrounded } from '../mobile/backgroundGate';
@@ -547,7 +548,7 @@ export function useStreamManager(
       failures.current = 0;
       dispatch({ type: 'view', channelId: id, view, sent: sent.current });
     } catch (e) {
-      dispatch({ type: 'error', channelId: id, error: typeof e === 'string' ? e : 'Could not read the channel', seq });
+      dispatch({ type: 'error', channelId: id, error: typeof e === 'string' ? e : translate('stream-manager-read-failed'), seq });
     }
   }, [id, channelLogin]);
 

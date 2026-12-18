@@ -11,9 +11,12 @@ afterAll(() => {
   process.env.TZ = zone;
 });
 
+import { t } from '../../i18n';
+import { formatNow } from '../../i18n/format';
 import {
   anchorDelta,
   boundsFor,
+  groupLabel,
   filedToTop,
   HEADER_HEIGHT,
   heldCount,
@@ -29,21 +32,25 @@ import {
 
 const DAY = 86_400_000;
 const at = (y: number, m: number, d: number) => new Date(y, m, d).getTime();
+const words = (b: { labels: string[] }) => b.labels.map((token) => groupLabel(token, t, formatNow()));
 
 describe('time group bounds', () => {
   it('names today, yesterday, the week, the month, two years of months, then years', () => {
     const b = boundsFor(new Date(2026, 9, 29, 15, 30));
     expect(b.labels.length).toBe(b.ms.length + 1);
-    expect(b.labels.slice(0, 6)).toEqual(['Today', 'Yesterday', 'This week', 'Earlier this month', 'September', 'August']);
+    expect(b.labels.slice(0, 6)).toEqual(['today', 'yesterday', 'week', 'month', 'm:8', 'm:7']);
+    expect(words(b).slice(0, 6)).toEqual(['Today', 'Yesterday', 'This week', 'Earlier this month', 'September', 'August']);
     expect(b.ms.slice(0, 5)).toEqual([at(2026, 9, 29), at(2026, 9, 28), at(2026, 9, 23), at(2026, 9, 1), at(2026, 8, 1)]);
-    expect(b.labels).toContain('January');
-    expect(b.labels).toContain('December 2025');
+    expect(words(b)).toContain('January');
+    expect(words(b)).toContain('December 2025');
     // 24 months back is October 2024; then the years before it.
-    const last = b.labels.indexOf('October 2024');
-    expect(b.labels.slice(last, last + 3)).toEqual(['October 2024', '2024', '2023']);
+    const last = words(b).indexOf('October 2024');
+    expect(b.labels[last]).toBe('m:9:2024');
+    expect(words(b).slice(last, last + 3)).toEqual(['October 2024', '2024', '2023']);
     expect(b.ms[last + 1]).toBe(at(2024, 0, 1));
-    expect(b.labels.at(-2)).toBe('2016');
-    expect(b.labels.at(-1)).toBe('Older');
+    expect(words(b).at(-2)).toBe('2016');
+    expect(b.labels.at(-1)).toBe('older');
+    expect(words(b).at(-1)).toBe('Older');
     for (let i = 1; i < b.ms.length; i++) expect(b.ms[i]).toBeLessThan(b.ms[i - 1]);
     expect(b.ms.length).toBeLessThanOrEqual(64);
   });
@@ -57,15 +64,17 @@ describe('time group bounds', () => {
 
   it('drops the month when the week already reaches past its start', () => {
     const b = boundsFor(new Date(2026, 9, 3, 12));
-    expect(b.labels.slice(0, 4)).toEqual(['Today', 'Yesterday', 'This week', 'September']);
+    expect(b.labels.slice(0, 4)).toEqual(['today', 'yesterday', 'week', 'm:8']);
+    expect(words(b).slice(0, 4)).toEqual(['Today', 'Yesterday', 'This week', 'September']);
     expect(b.ms[2]).toBe(at(2026, 8, 27));
   });
 
   it('names last year with its year in January', () => {
     const mid = boundsFor(new Date(2027, 0, 15, 12));
-    expect(mid.labels.slice(0, 6)).toEqual(['Today', 'Yesterday', 'This week', 'Earlier this month', 'December 2026', 'November 2026']);
+    expect(mid.labels.slice(4, 6)).toEqual(['m:11:2026', 'm:10:2026']);
+    expect(words(mid).slice(0, 6)).toEqual(['Today', 'Yesterday', 'This week', 'Earlier this month', 'December 2026', 'November 2026']);
     const early = boundsFor(new Date(2027, 0, 3, 12));
-    expect(early.labels.slice(0, 4)).toEqual(['Today', 'Yesterday', 'This week', 'December 2026']);
+    expect(words(early).slice(0, 4)).toEqual(['Today', 'Yesterday', 'This week', 'December 2026']);
     expect(early.ms[2]).toBe(at(2026, 11, 28));
   });
 

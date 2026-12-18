@@ -1067,8 +1067,8 @@ async fn handle_emote_set_update(
         .pointer("/actor/display_name")
         .and_then(|v| v.as_str())
         .or_else(|| body.pointer("/actor/username").and_then(|v| v.as_str()))
-        .unwrap_or("Someone")
-        .to_string();
+        .map(str::to_string)
+        .unwrap_or_else(|| crate::services::i18n::t("rs-seventv-eventapi-someone"));
 
     // The ChangeMap carries whole ActiveEmote rows, the same shape the channel
     // set fetch parses, so the rows below are exactly what a full fetch would
@@ -1275,8 +1275,8 @@ async fn handle_user_update(
         .pointer("/actor/display_name")
         .and_then(Value::as_str)
         .or_else(|| body.pointer("/actor/username").and_then(Value::as_str))
-        .unwrap_or("Someone")
-        .to_string();
+        .map(str::to_string)
+        .unwrap_or_else(|| crate::services::i18n::t("rs-seventv-eventapi-someone"));
     // The refetch takes seconds on a large set; never in the read loop.
     let (app_handle, emote_service, subs, user_id) =
         (app_handle.clone(), Arc::clone(emote_service), Arc::clone(subs), user_id.to_string());

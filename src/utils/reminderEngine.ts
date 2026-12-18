@@ -3,6 +3,7 @@
 // keystroke. Parsing, saving, listing and posting reminders are Rust's
 // (services/reminder_service.rs, through run_slash_command).
 
+import type { TranslateFn } from '../i18n';
 import type { CommandDefinition } from './chatCommands';
 import type { Reminder } from '../types';
 
@@ -28,18 +29,18 @@ function formatDuration(totalSeconds: number): string {
   return [h ? `${h}h` : '', m ? `${m}m` : '', sec ? `${sec}s` : ''].join('') || '0s';
 }
 
-function reminderTriggerPhrase(r: Reminder): string {
+function reminderTriggerPhrase(r: Reminder, t: TranslateFn): string {
   switch (r.trigger) {
     case 'interval':
-      return `every ${formatDuration(getIntervalSeconds(r))}`;
+      return t('reminder-engine-trigger-every', { duration: formatDuration(getIntervalSeconds(r)) });
     case 'delay':
-      return `in ${formatDuration(getDelaySeconds(r))}`;
+      return t('reminder-engine-trigger-in', { duration: formatDuration(getDelaySeconds(r)) });
     case 'clock':
-      return `at ${r.clock_time}`;
+      return t('reminder-engine-trigger-at', { time: r.clock_time ?? '' });
     case 'uptime':
-      return `at ${formatDuration(getUptimeSeconds(r))} uptime`;
+      return t('reminder-engine-trigger-uptime', { duration: formatDuration(getUptimeSeconds(r)) });
     case 'keyword':
-      return `on "${r.keyword}"`;
+      return t('reminder-engine-trigger-keyword', { keyword: r.keyword ?? '' });
     default:
       return '';
   }
@@ -59,48 +60,48 @@ function mkStep(
   return { name, usage, description, category: 'Everyone', badgeLabel };
 }
 
-function mkHint(usage: string, description: string): CommandDefinition[] {
-  return [{ name: 'hint', usage, description, category: 'Everyone', hint: true, badgeLabel: 'STEP' }];
+function mkHint(usage: string, description: string, t: TranslateFn): CommandDefinition[] {
+  return [{ name: 'hint', usage, description, category: 'Everyone', hint: true, badgeLabel: t('reminder-engine-badge-step') }];
 }
 
-function durationLabel(mode: string, d: string): string {
-  if (mode === 'every') return `Repeat every ${d}`;
-  if (mode === 'in') return `Once, ${d} from now`;
-  return `Once live for ${d}`;
+function durationLabel(mode: string, d: string, t: TranslateFn): string {
+  if (mode === 'every') return t('reminder-engine-duration-every', { duration: d });
+  if (mode === 'in') return t('reminder-engine-duration-in', { duration: d });
+  return t('reminder-engine-duration-uptime', { duration: d });
 }
 
-function reminderInlineLabel(r: Reminder): string {
+function reminderInlineLabel(r: Reminder, t: TranslateFn): string {
   const msg = r.message.length > 40 ? `${r.message.slice(0, 37)}…` : r.message;
-  return `${reminderTriggerPhrase(r)} · "${msg}"`;
+  return `${reminderTriggerPhrase(r, t)} · "${msg}"`;
 }
 
 // A completed repeat token, e.g. "x4" / "x:4" / "repeat:4". Mirrors the set the
 // parser strips, so the flow can treat repeat counts as position-independent.
-function isRepeatToken(t: string): boolean {
-  return /^(?:x:?\d+|repeat:\d+)$/i.test(t);
+function isRepeatToken(token: string): boolean {
+  return /^(?:x:?\d+|repeat:\d+)$/i.test(token);
 }
 
-function repeatPresets(): CommandDefinition[] {
+function repeatPresets(t: TranslateFn): CommandDefinition[] {
   return [2, 3, 4, 5].map((n) => ({
     name: `x${n}`,
     usage: `x${n}`,
-    description: `Send it ${n} times back to back`,
+    description: t('reminder-engine-repeat-preset', { count: n }),
     category: 'Everyone' as const,
     badgeLabel: `×${n}`,
   }));
 }
 
-function filterRepeatPresets(partial: string): CommandDefinition[] {
+function filterRepeatPresets(partial: string, t: TranslateFn): CommandDefinition[] {
   const lower = partial.toLowerCase();
-  const matches = repeatPresets().filter((s) => s.name.toLowerCase().startsWith(lower));
+  const matches = repeatPresets(t).filter((s) => s.name.toLowerCase().startsWith(lower));
   if (matches.length) return matches;
   return [{
     name: 'hint',
     usage: 'x<count>',
-    description: `Send it up to ${MAX_REPEAT} times, e.g. x4`,
+    description: t('reminder-engine-repeat-max', { max: MAX_REPEAT }),
     category: 'Everyone',
     hint: true,
-    badgeLabel: 'STEP',
+    badgeLabel: t('reminder-engine-badge-step'),
   }];
 }
 
@@ -169,7 +170,11 @@ export function tokenizeRemindOverlay(value: string): RemindOverlaySegment[] {
   return segs;
 }
 
-export function getRemindFlowSuggestions(value: string, reminders: Reminder[]): RemindFlowSuggestions | null {
+export function getRemindFlowSuggestions(
+  value: string,
+  reminders: Reminder[],
+  t: TranslateFn,
+): RemindFlowSuggestions | null {
   if (!/^\/remind\s/i.test(value)) return null;
 
   const words = value.split(' ');
@@ -190,59 +195,75 @@ export function getRemindFlowSuggestions(value: string, reminders: Reminder[]): 
     ((mode === 'every' || mode === 'in' || mode === 'at' || mode === 'uptime' || mode === 'on') && completed.length >= 2);
 
   if (atMessageSlot && /^(?:x|repeat):?\d*$/i.test(partial)) {
-    return { suggestions: filterRepeatPresets(partial), replaceFrom };
+    return { suggestions: filterRepeatPresets(partial, t), replaceFrom };
   }
 
   if (completed.length === 0) {
+    const createBadge = t('reminder-engine-badge-create');
+    const manageBadge = t('reminder-engine-badge-manage');
     const verbs = [
-      mkStep('every', 'every <minutes> <message>', 'Repeat on a timer', 'CREATE'),
-      mkStep('in', 'in <minutes> <message>', 'Once, after a delay', 'CREATE'),
-      mkStep('at', 'at <HH:MM> <message>', 'Once a day at a time', 'CREATE'),
-      mkStep('uptime', 'uptime <duration> <message>', 'Once at a stream uptime', 'CREATE'),
-      mkStep('on', 'on <keyword> <message>', 'When a keyword appears', 'CREATE'),
-      mkStep('now', 'now <message>', 'Post it right now', 'CREATE'),
-      mkStep('list', 'list', 'Show your reminders', 'MANAGE'),
-      mkStep('remove', 'remove <#>', 'Delete one', 'MANAGE'),
-      mkStep('enable', 'enable <#>', 'Turn one on', 'MANAGE'),
-      mkStep('disable', 'disable <#>', 'Turn one off', 'MANAGE'),
-      mkStep('clear', 'clear', 'Delete all of them', 'MANAGE'),
-      mkStep('help', 'help', 'Full reference', 'MANAGE'),
+      mkStep('every', 'every <minutes> <message>', t('reminder-engine-verb-every'), createBadge),
+      mkStep('in', 'in <minutes> <message>', t('reminder-engine-verb-in'), createBadge),
+      mkStep('at', 'at <HH:MM> <message>', t('reminder-engine-verb-at'), createBadge),
+      mkStep('uptime', 'uptime <duration> <message>', t('reminder-engine-verb-uptime'), createBadge),
+      mkStep('on', 'on <keyword> <message>', t('reminder-engine-verb-on'), createBadge),
+      mkStep('now', 'now <message>', t('reminder-engine-verb-now'), createBadge),
+      mkStep('list', 'list', t('reminder-engine-verb-list'), manageBadge),
+      mkStep('remove', 'remove <#>', t('reminder-engine-verb-remove'), manageBadge),
+      mkStep('enable', 'enable <#>', t('reminder-engine-verb-enable'), manageBadge),
+      mkStep('disable', 'disable <#>', t('reminder-engine-verb-disable'), manageBadge),
+      mkStep('clear', 'clear', t('reminder-engine-verb-clear'), manageBadge),
+      mkStep('help', 'help', t('reminder-engine-verb-help'), manageBadge),
     ];
     return { suggestions: filt(verbs), replaceFrom };
   }
 
   if ((mode === 'every' || mode === 'in' || mode === 'uptime') && completed.length === 1) {
+    const whenBadge = t('reminder-engine-badge-when');
     const presets = ['30s', '1m', '5m', '10m', '15m', '20m', '30m', '1h', '2h'].map((d) =>
-      mkStep(d, `${mode} ${d} <message>`, durationLabel(mode, d), 'WHEN'),
+      mkStep(d, `${mode} ${d} <message>`, durationLabel(mode, d, t), whenBadge),
     );
     const matches = filt(presets);
     return {
-      suggestions: matches.length ? matches : mkHint(`${mode} <time> <message>`, 'Type any length — 30s, 90s, 20m, 1h30m — then your message'),
+      suggestions: matches.length
+        ? matches
+        : mkHint(`${mode} <time> <message>`, t('reminder-engine-hint-duration'), t),
       replaceFrom,
     };
   }
 
   if (mode === 'at' && completed.length === 1) {
-    const presets = ['09:00', '12:00', '15:00', '18:00', '20:00', '21:00', '22:00'].map((t) =>
-      mkStep(t, `at ${t} <message>`, 'Fires once a day at this time', 'WHEN'),
+    const whenBadge = t('reminder-engine-badge-when');
+    const presets = ['09:00', '12:00', '15:00', '18:00', '20:00', '21:00', '22:00'].map((time) =>
+      mkStep(time, `at ${time} <message>`, t('reminder-engine-at-preset'), whenBadge),
     );
     const matches = filt(presets);
     return {
-      suggestions: matches.length ? matches : mkHint('at <HH:MM> <message>', 'Type a 24-hour time like 21:00, then your message'),
+      suggestions: matches.length
+        ? matches
+        : mkHint('at <HH:MM> <message>', t('reminder-engine-hint-clock'), t),
       replaceFrom,
     };
   }
 
   if (mode === 'on' && completed.length === 1) {
-    return { suggestions: mkHint('on <keyword> <message>', 'Type the word or phrase to watch for, then your message'), replaceFrom };
+    return {
+      suggestions: mkHint('on <keyword> <message>', t('reminder-engine-hint-keyword'), t),
+      replaceFrom,
+    };
   }
 
   if (['remove', 'delete', 'rm', 'del', 'enable', 'disable', 'toggle'].includes(mode) && completed.length === 1) {
     if (reminders.length === 0) {
-      return { suggestions: mkHint(`${mode} <#>`, 'No reminders yet — create one first'), replaceFrom };
+      return { suggestions: mkHint(`${mode} <#>`, t('reminder-engine-hint-empty'), t), replaceFrom };
     }
     const items = reminders.map((r, i) =>
-      mkStep(String(i + 1), `${mode} ${i + 1}`, reminderInlineLabel(r), r.enabled ? 'ON' : 'OFF'),
+      mkStep(
+        String(i + 1),
+        `${mode} ${i + 1}`,
+        reminderInlineLabel(r, t),
+        r.enabled ? t('common-on') : t('common-off'),
+      ),
     );
     return { suggestions: filt(items), replaceFrom };
   }
@@ -255,13 +276,13 @@ export function getRemindFlowSuggestions(value: string, reminders: Reminder[]): 
       {
         name: 'hint',
         usage: '<message>',
-        description: hasRepeat ? 'Type the message to post' : 'Type the message — or pick how many times to send it',
+        description: hasRepeat ? t('reminder-engine-hint-message') : t('reminder-engine-hint-message-or-repeat'),
         category: 'Everyone',
         hint: true,
-        badgeLabel: 'STEP',
+        badgeLabel: t('reminder-engine-badge-step'),
       },
     ];
-    if (!hasRepeat) rows.push(...repeatPresets());
+    if (!hasRepeat) rows.push(...repeatPresets(t));
     return { suggestions: rows, replaceFrom };
   }
 

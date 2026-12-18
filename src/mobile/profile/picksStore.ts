@@ -16,6 +16,7 @@ import type {
 } from '../../types/profileView';
 import { connectSevenTv as runSevenTvSignIn, getSevenTvStatus } from '../cosmetics/sevenTvConnect';
 import { Logger } from '../../utils/logger';
+import { t as translate } from '../../i18n';
 
 export interface PicksUser {
   userId: string;
@@ -187,15 +188,15 @@ export const usePicksStore = create<PicksState>((set, get) => {
         if (!status.is_authenticated) {
           // A token was stored but does not count as a session (expired or
           // refused). Saying so is what keeps Connect from looking dead.
-          toast('7TV did not finish signing you in. Try again.');
+          toast(translate('m-picks-store-seventv-unfinished'));
           return null;
         }
         const id = status.user_id ?? get().sevenTv?.userId ?? null;
-        if (!id) toast('7TV did not identify your account.');
+        if (!id) toast(translate('m-picks-store-seventv-no-account'));
         return id;
       } catch (err) {
         Logger.error('[Picks] 7TV sign-in failed:', err);
-        toast('Could not sign in to 7TV.');
+        toast(translate('m-picks-store-seventv-sign-in-failed'));
         return null;
       } finally {
         set({ connecting: false });
@@ -209,7 +210,7 @@ export const usePicksStore = create<PicksState>((set, get) => {
         return true;
       } catch (err) {
         Logger.error('[Picks] 7TV sign-out failed:', err);
-        toast('Could not sign out of 7TV.');
+        toast(translate('m-picks-store-seventv-sign-out-failed'));
         return false;
       }
     },

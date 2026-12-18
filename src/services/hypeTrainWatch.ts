@@ -7,6 +7,7 @@ import { listen } from '@tauri-apps/api/event';
 import type { HypeTrainData } from '../types';
 import { useActivityStore } from '../stores/activityStore';
 import { makeKey } from '../utils/providerKey';
+import { t as translate } from '../i18n';
 import { Logger } from '../utils/logger';
 
 export interface HypeTrainSource {
@@ -60,6 +61,11 @@ export function recordHypeTrainActivity(login: string, displayName: string, trai
     channel_display: displayName || login,
     kind: 'hypetrain',
     actor: { username: login, display_name: displayName || login },
-    system_text: train.is_golden_kappa ? `Level ${train.level} · Golden Kappa` : `Level ${train.level}`,
+    system_text:
+      train.promo || train.look?.kind === 'promo'
+        ? translate('bonus-round-activity-level', { level: train.level })
+        : train.is_golden_kappa
+          ? `Level ${train.level} · Golden Kappa`
+          : `Level ${train.level}`,
   });
 }

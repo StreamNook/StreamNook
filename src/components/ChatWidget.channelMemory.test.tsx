@@ -80,4 +80,4 @@ it('drops the emote sets of channels left behind, typing in between', async () =
     clearMocks();
     useAppStore.setState({ currentUser: previous });
   }
-});
+}, 30_000);

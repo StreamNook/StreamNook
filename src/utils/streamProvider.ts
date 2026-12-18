@@ -3,6 +3,7 @@
 // A row with no `provider` is Twitch, the same "bare = twitch" convention the
 // composite-key codec uses (utils/providerKey).
 
+import type { TranslateFn } from '../i18n';
 import type { TwitchStream } from '../types';
 import type { ProviderId } from '../types/providers';
 import { DEFAULT_PROVIDER, providerLabel } from '../types/providers.ts';
@@ -91,6 +92,6 @@ export function buildProviderUrl(provider: ProviderId, channel: string): string 
   }
 }
 
-export function openOnLabel(provider: ProviderId): string {
-  return `Open on ${providerLabel(provider)}`;
+export function openOnLabel(provider: ProviderId, t: TranslateFn): string {
+  return t('stream-provider-open-on', { provider: providerLabel(provider) });
 }

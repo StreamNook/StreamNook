@@ -12,7 +12,6 @@ import {
   useState,
 } from 'react';
 import {
-  ArrowBendUpLeft,
   Broadcast,
   CaretDown,
   Check,
@@ -25,6 +24,7 @@ import {
 import { ProviderMark } from '../ProviderLogo';
 import { Tooltip } from '../ui/Tooltip';
 import { TimeoutDetails } from '../chat/TimeoutDetails';
+import { ReplyContextCard } from '../chat/ReplyContextCard';
 import {
   subscribeOwnLines,
   useChatConnectionStore,
@@ -50,7 +50,8 @@ import { varyRepeat } from '../../utils/sentContent';
 import { wordBeforeCaret } from '../../utils/chatInputWord';
 import { isImeComposing } from '../../utils/imeComposing';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
-import { useT } from '../../i18n';
+import { t as translate, useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 import { Logger } from '../../utils/logger';
 import { PROVIDERS } from '../../types/providers';
 import { ACCENT_BUTTON, ACCENT_FILL } from '../ui/glazeButtons';
@@ -61,7 +62,7 @@ import {
   type VisibleSplitPane,
 } from './splitPaneIdentity';
 import type { PaneComposerBridge } from './paneComposerBridge';
-import { COMMAND_FAILED, namedRooms, refusalWords } from './splitRouterWords';
+import { COMMAND_FAILED, refusalWords } from './splitRouterWords';
 
 export const ROUTER_ALL_CONFIRMED_KEY = 'sn-multichat-router-all-confirmed';
 
@@ -128,6 +129,7 @@ export function SplitInputRouter({
   onBroadcastLitChange,
 }: SplitInputRouterProps) {
   const t = useT();
+  const fmt = useFormat();
   const [text, setText] = useState('');
   const [broadcastAll, setBroadcastAll] = useState(false);
   const [seenTargetPaneKey, setSeenTargetPaneKey] = useState(targetPaneKey);
@@ -272,18 +274,25 @@ export function SplitInputRouter({
       if (p === 'twitch') {
         const notice = restrictionFor(c);
         if (notice) return `${c.channelName} · ${notice.message}`;
-        if (!effectiveTwitchAccountId) return 'Sign in to Twitch to send messages.';
+        if (!effectiveTwitchAccountId) return t('split-input-router-sign-in-twitch');
         if (!connectedTwitchSet.has(twitchRoomLogin(c.channel))) {
-          return `${c.channelName} · Chat is not connected.`;
+          return t('split-input-router-not-connected', { channel: c.channelName });
         }
         return null;
       }
-      if (p === 'kick') return kickConnected ? null : 'Log in to Kick in Account Connections to send.';
-      if (p === 'youtube') return youtubeConnected ? null : 'Log in to YouTube in Account Connections to send.';
-      if (p === 'tiktok') return tiktokConnected ? null : 'Log in to TikTok in Account Connections to send.';
-      return `${PROVIDERS[p]?.label ?? p} chat is read-only.`;
+      if (p === 'kick') {
+        return kickConnected ? null : t('split-input-router-log-in-to-send', { platform: 'Kick' });
+      }
+      if (p === 'youtube') {
+        return youtubeConnected ? null : t('split-input-router-log-in-to-send', { platform: 'YouTube' });
+      }
+      if (p === 'tiktok') {
+        return tiktokConnected ? null : t('split-input-router-log-in-to-send', { platform: 'TikTok' });
+      }
+      return t('split-input-router-read-only', { platform: PROVIDERS[p]?.label ?? p });
     },
     [
+      t,
       effectiveTwitchAccountId,
       connectedTwitchSet,
       restrictionFor,
@@ -511,12 +520,12 @@ export function SplitInputRouter({
     if (activeRestrictedList.length > 0) return null;
     if (activeReply) return unsendableReason(activeReply.channel);
     if (effectiveBroadcast) {
-      if (uniqueSendablePanes.length === 0) return 'None of these chats can send right now.';
+      if (uniqueSendablePanes.length === 0) return t('split-input-router-none-can-send');
       return null;
     }
     if (activePane) return unsendableReason(activePane.entry);
     return null;
-  }, [activeRestrictedList.length, activeReply, effectiveBroadcast, uniqueSendablePanes.length, activePane, unsendableReason]);
+  }, [activeRestrictedList.length, activeReply, effectiveBroadcast, uniqueSendablePanes.length, activePane, unsendableReason, t]);
 
   const restrictionNoticeId = useId();
   const slowNoticeId = useId();
@@ -723,7 +732,7 @@ export function SplitInputRouter({
       const isBroadcast = effectiveBroadcast;
       const isSlashLine = trimmedBody.startsWith('/');
       if (isBroadcast && isSlashLine) {
-        setCommandError('Slash commands work in one chat at a time.');
+        setCommandError(translate('split-input-router-slash-one-chat'));
         setPendingAllConfirm(null);
         return;
       }
@@ -980,24 +989,41 @@ export function SplitInputRouter({
   const activeProvider = sourceProviderOf(pillEntry);
   const mixedPlatforms = new Set(uniquePanes.map((p) => sourceProviderOf(p.entry))).size > 1;
 
+  const roomList = (names: readonly string[]): string => {
+    const tags = names.map((name) => `#${name}`);
+    if (tags.length <= 3) return fmt.list(tags);
+    return t('split-input-router-rooms-more', {
+      rooms: fmt.list(tags.slice(0, 3), 'unit'),
+      count: tags.length - 3,
+    });
+  };
+
   const targetPillLabel =
     retryRooms && targets.length > 0
-      ? `Retry: ${targets.map((c) => `#${c.channelName}`).join(', ')}`
+      ? t('split-input-router-retry-pill', {
+          rooms: fmt.list(
+            targets.map((c) => `#${c.channelName}`),
+            'unit',
+          ),
+        })
       : effectiveBroadcast
-        ? `All ${targets.length} ${targets.length === 1 ? 'channel' : 'channels'}`
+        ? t('split-input-router-all-channels', { count: targets.length })
         : `#${pillEntry.channelName}`;
 
   const placeholder = activeReply
-    ? `Reply to @${activeReply.username} in #${activeReply.channel.channelName}...`
+    ? t('chat-reply-placeholder', {
+        user: activeReply.username.replace(/^@+/, ''),
+        channel: activeReply.channel.channelName,
+      })
     : armedShare
       ? t(armedShare === 'streak' ? 'chat-watch-streak' : 'chat-resub')
       : retryRooms && targets.length > 0
-        ? `Retry in ${namedRooms(targets.map((c) => c.channelName))}...`
+        ? t('split-input-router-retry-placeholder', { rooms: roomList(targets.map((c) => c.channelName)) })
         : effectiveBroadcast
           ? targets.length === 0
-            ? 'None of these chats can send right now'
-            : `Send to all ${targets.length} ${targets.length === 1 ? 'channel' : 'channels'}...`
-          : `Message #${pillEntry.channelName}...`;
+            ? t('split-input-router-none-can-send-placeholder')
+            : t('split-input-router-send-all-placeholder', { count: targets.length })
+          : t('split-input-router-message-placeholder', { channel: pillEntry.channelName });
 
   const sendDisabled =
     (!body && !armedShare) ||
@@ -1017,7 +1043,7 @@ export function SplitInputRouter({
           className="flex items-center justify-between gap-2 rounded-md border border-accent/40 bg-surface px-2.5 py-1.5 text-xs text-textPrimary"
         >
           <span className="min-w-0 flex-1">
-            Send to {namedRooms(pendingAllConfirm.names)}?
+            {t('split-input-router-confirm-send', { rooms: roomList(pendingAllConfirm.names) })}
           </span>
           <div className="flex shrink-0 items-center gap-1.5">
             <button
@@ -1026,41 +1052,27 @@ export function SplitInputRouter({
               className={`${ACCENT_BUTTON} px-3 py-1 text-xs`}
               style={ACCENT_FILL}
             >
-              Send to all
+              {t('split-input-router-send-to-all')}
             </button>
             <button
               type="button"
               onClick={() => setPendingAllConfirm(null)}
               className="rounded border border-borderSubtle bg-secondary px-2 py-1 text-xs font-medium text-textSecondary transition-colors hover:text-textPrimary"
             >
-              Cancel
+              {t('common-cancel')}
             </button>
           </div>
         </div>
       )}
 
       {activeReply && (
-        <div
-          data-router-reply-banner=""
-          className="flex items-center justify-between gap-2 rounded-md border border-borderSubtle bg-surface px-2.5 py-1 text-xs text-textSecondary"
-        >
-          <span className="flex min-w-0 items-center gap-1.5 truncate">
-            <ArrowBendUpLeft size={13} weight="bold" className="shrink-0 text-accent" aria-hidden />
-            <span className="truncate">
-              Replying to <strong className="font-semibold text-textPrimary">@{activeReply.username}</strong> in{' '}
-              <span className="font-medium text-textPrimary">#{activeReply.channel.channelName}</span>
-            </span>
-          </span>
-          <Tooltip content="Cancel reply" side="top">
-            <button
-              type="button"
-              onClick={cancelReply}
-              aria-label="Cancel reply"
-              className="grid h-5 w-5 shrink-0 place-items-center rounded text-textMuted transition-colors hover:bg-secondary hover:text-textPrimary"
-            >
-              <X size={12} weight="bold" aria-hidden />
-            </button>
-          </Tooltip>
+        <div data-router-reply-banner="">
+          <ReplyContextCard
+            username={activeReply.username}
+            row={activeReply.row}
+            source={{ provider: activeReply.channel.provider ?? 'twitch', channelName: activeReply.channel.channelName }}
+            onCancel={cancelReply}
+          />
         </div>
       )}
 
@@ -1094,7 +1106,9 @@ export function SplitInputRouter({
       {visibleRefusedNote && (
         <div className="flex items-center gap-1.5 text-xs" role="alert">
           <WarningCircle size={13} weight="fill" className="shrink-0 text-warning" aria-hidden />
-          <span className="min-w-0 flex-1 text-textSecondary">Not sent: {visibleRefusedNote.reason}</span>
+          <span className="min-w-0 flex-1 text-textSecondary">
+            {t('split-input-router-not-sent', { reason: visibleRefusedNote.reason })}
+          </span>
           <span className="text-textMuted" aria-hidden>·</span>
           <button
             type="button"
@@ -1102,7 +1116,7 @@ export function SplitInputRouter({
             disabled={sendDisabled}
             className="shrink-0 px-1 font-semibold text-accent hover:opacity-80 disabled:opacity-50"
           >
-            Send again
+            {t('split-input-router-send-again')}
           </button>
         </div>
       )}
@@ -1110,27 +1124,32 @@ export function SplitInputRouter({
       {retryRooms && (
         <p id={retryNoticeId} className="text-xs text-textSecondary">
           {targets.length > 0
-            ? `Retry in ${targets.map((c) => c.channelName).join(', ')}`
-            : 'Select a remaining chat to retry this message.'}
+            ? t('split-input-router-retry-in', {
+                rooms: fmt.list(
+                  targets.map((c) => c.channelName),
+                  'unit',
+                ),
+              })
+            : t('split-input-router-pick-remaining')}
         </p>
       )}
 
       {slowWait > 0 && (
         <p id={slowNoticeId} className="text-xs tabular-nums text-warning">
-          Slow mode · Send again in {slowWait}s
+          {t('split-input-router-slow-mode', { seconds: slowWait })}
         </p>
       )}
 
       <div className="flex items-end gap-2">
         <div ref={pickerRef} onPointerDownCapture={markInsidePicker} className="relative shrink-0">
-          <Tooltip content="Select target pane (Tab when empty, Ctrl+Tab anytime)" side="top">
+          <Tooltip content={t('split-input-router-target-tip')} side="top">
             <button
               type="button"
               data-router-target-pill=""
               onClick={() => setPickerOpen((open) => !open)}
               aria-haspopup="listbox"
               aria-expanded={pickerOpen}
-              aria-label={`Target pane: ${targetPillLabel}`}
+              aria-label={t('split-input-router-target-pane', { label: targetPillLabel })}
               className="flex h-9 max-w-[11rem] items-center gap-1.5 rounded-md border border-borderSubtle bg-surface px-2.5 text-xs font-medium text-textPrimary transition-colors hover:border-accent/60"
             >
               {effectiveBroadcast ? (
@@ -1151,7 +1170,7 @@ export function SplitInputRouter({
           {pickerOpen && (
             <div
               role="listbox"
-              aria-label="Split pane targets"
+              aria-label={t('split-input-router-targets-label')}
               className="glass-flyout no-live-blur absolute bottom-full left-0 z-50 mb-1 max-h-56 w-52 overflow-y-auto rounded-xl p-1"
               style={{ backdropFilter: 'none', WebkitBackdropFilter: 'none' }}
             >
@@ -1159,7 +1178,7 @@ export function SplitInputRouter({
                 const selected = pane.paneKey === activePane.paneKey;
                 const lockedReason = canSendTo(pane.entry)
                   ? null
-                  : (unsendableReason(pane.entry) ?? 'Locked').replace(
+                  : (unsendableReason(pane.entry) ?? t('split-input-router-locked')).replace(
                       `${pane.entry.channelName} · `,
                       '',
                     );
@@ -1204,10 +1223,10 @@ export function SplitInputRouter({
         <Tooltip
           content={
             activeReply
-              ? 'Replies always send only to the replied channel'
+              ? t('split-input-router-all-tip-reply')
               : armedShare
-                ? 'A share always sends only to its own channel'
-                : 'Send to every open channel (Ctrl+Shift+Enter)'
+                ? t('split-input-router-all-tip-share')
+                : t('split-input-router-all-tip')
           }
           side="top"
         >
@@ -1229,7 +1248,7 @@ export function SplitInputRouter({
             }`}
           >
             <Broadcast size={14} weight={effectiveBroadcast ? 'fill' : 'bold'} aria-hidden />
-            <span>All</span>
+            <span>{t('common-all')}</span>
           </button>
         </Tooltip>
 
@@ -1243,11 +1262,13 @@ export function SplitInputRouter({
             ) : (
               <Star size={14} weight="fill" className="text-accent" aria-hidden />
             )}
-            <span>{armedShare === 'streak' ? 'Watch streak' : 'Resub'}</span>
-            <Tooltip content="Cancel share" side="top">
+            <span>
+              {armedShare === 'streak' ? t('split-input-router-share-streak') : t('split-input-router-share-resub')}
+            </span>
+            <Tooltip content={t('split-input-router-cancel-share')} side="top">
               <button
                 type="button"
-                aria-label="Cancel share"
+                aria-label={t('split-input-router-cancel-share')}
                 onClick={() => {
                   shareBridge?.cancelShare();
                   setShareTick((tick) => tick + 1);
@@ -1267,26 +1288,27 @@ export function SplitInputRouter({
           value={text}
           onChange={(e) => editText(e.target.value)}
           onKeyDown={handleKeyDown}
-          aria-label="Shared split chat input"
+          aria-label={t('split-input-router-input-label')}
           aria-describedby={describedBy}
           placeholder={placeholder}
-          className="max-h-[120px] min-h-[36px] min-w-0 flex-1 resize-none rounded-md border border-borderSubtle bg-surface px-3 py-2 text-sm leading-5 text-textPrimary placeholder-textSecondary focus:border-accent focus:outline-none"
+          className="max-h-[120px] min-h-[36px] min-w-0 flex-1 resize-none rounded-md border border-borderSubtle bg-surface px-3 pb-[7px] pt-[9px] text-sm leading-5 text-textPrimary placeholder-textSecondary focus:border-accent focus:outline-none"
         />
 
         <Tooltip
-          content={effectiveBroadcast ? 'Send to all split panes' : 'Send'}
+          content={effectiveBroadcast ? t('split-input-router-send-all-tip') : t('split-input-router-send')}
           side="top"
         >
           <button
             type="button"
-            aria-label="Send"
+            aria-label={t('split-input-router-send')}
             aria-describedby={describedBy}
             disabled={sendDisabled}
             onClick={() => void handleSubmit()}
-            style={ACCENT_FILL}
-            className={`${ACCENT_BUTTON} flex h-9 w-9 shrink-0 items-center justify-center disabled:cursor-not-allowed`}
+            style={sendDisabled ? undefined : ACCENT_FILL}
+            data-send-state={sendDisabled ? 'idle' : armedShare ? 'streak' : 'ready'}
+            className={`sn-send-btn ${sendDisabled ? 'glass-button' : ACCENT_BUTTON} flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] disabled:cursor-not-allowed`}
           >
-            <PaperPlaneTilt size={18} weight="bold" aria-hidden />
+            <PaperPlaneTilt size={18} weight={sendDisabled ? 'bold' : 'fill'} className="sn-send-plane" aria-hidden />
           </button>
         </Tooltip>
       </div>

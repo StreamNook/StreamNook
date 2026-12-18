@@ -25,6 +25,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { helixGet } from '../services/helix';
 import { useAppStore, clipSourceOf, type SettingsTab } from '../stores/AppStore';
 import { sectionIdFromLabel } from '../components/settings/sectionId';
+import { slugifyKey } from '../components/settings/_primitives';
 import {
   pageMeta,
   resolveSettingsTarget,
@@ -62,7 +63,7 @@ import type { TagSuggestions } from './tagFilter';
 import { getPlayerControls } from '../keybindings/playerControls';
 import { getBindableCommand } from '../keybindings/commands';
 import { getGlobalChatSearchController } from '../keybindings/globalChatSearchController';
-import { getLocaleSnapshot, t } from '../i18n';
+import { getLocaleSnapshot, t as translate, type TranslateFn } from '../i18n';
 import { setAppLanguage } from '../i18n/setAppLanguage';
 import { isTwitchStream, streamProvider, streamThumbnail } from './streamProvider';
 import { makeKey } from './providerKey';
@@ -88,15 +89,15 @@ const LOCALE_ALIASES: Record<string, string> = {
   ja: 'japanese nihongo',
 };
 
-function buildChatProfileQuickActions(): PaletteItem[] {
+function buildChatProfileQuickActions(t: TranslateFn): PaletteItem[] {
   const chatProfiles = useAppStore.getState().settings.chat_profiles;
   const profiles = getProfilesList(chatProfiles);
   const items: PaletteItem[] = [
     {
       id: 'qa.chatProfile.default',
       section: 'Quick Actions',
-      title: 'Switch chat profile: Default',
-      subtitle: 'Your normal chat settings, unchanged',
+      title: t('command-palette-sources-chat-profile-default-title'),
+      subtitle: t('command-palette-sources-chat-profile-default-subtitle'),
       keywords: 'chat profile preset switch default base settings reset',
       icon: { kind: 'lucide', name: 'sliders-horizontal' },
       run: () => void switchActiveChatProfile(null),
@@ -106,8 +107,8 @@ function buildChatProfileQuickActions(): PaletteItem[] {
     items.push({
       id: `qa.chatProfile.${profile.id}`,
       section: 'Quick Actions',
-      title: `Switch chat profile: ${profile.name}`,
-      subtitle: summarizeChatProfile(profile),
+      title: t('command-palette-sources-chat-profile-title', { name: profile.name }),
+      subtitle: summarizeChatProfile(profile, t),
       keywords: `chat profile preset switch ${profile.name.toLowerCase()} ${profile.id.toLowerCase()}`,
       icon: { kind: 'lucide', name: 'sliders-horizontal' },
       run: () => void switchActiveChatProfile(profile.id),
@@ -116,20 +117,20 @@ function buildChatProfileQuickActions(): PaletteItem[] {
   return items;
 }
 
-function buildClosetQuickActions(): PaletteItem[] {
+function buildClosetQuickActions(t: TranslateFn): PaletteItem[] {
   ensureCosmeticsClosetStarted();
   return useCosmeticsClosetStore.getState().looks.map((look) => ({
     id: `qa.closet.${look.id}`,
     section: 'Quick Actions',
-    title: `Wear look: ${look.name}`,
-    subtitle: 'Badges, paint and name color from your Closet',
+    title: t('command-palette-sources-wear-look-title', { name: look.name }),
+    subtitle: t('command-palette-sources-wear-look-subtitle'),
     keywords: `closet look outfit badge paint color wear switch ${look.name.toLowerCase()}`,
     icon: { kind: 'lucide', name: 'sparkles' },
     run: () => void wearLook(look),
   }));
 }
 
-function buildLanguageQuickActions(): PaletteItem[] {
+function buildLanguageQuickActions(t: TranslateFn): PaletteItem[] {
   const { available, detected } = getLocaleSnapshot();
   const detectedName = available.find((l) => l.code === detected)?.native_name ?? detected;
   const items: PaletteItem[] = [
@@ -363,10 +364,14 @@ function channelOf(stream: TwitchStream, live: boolean): PaletteChannel {
 export async function copyToClipboard(text: string, successMessage?: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
-    useAppStore.getState().addToast(successMessage ?? 'Copied to clipboard', 'success', undefined, { notice: 'copied' });
+    useAppStore
+      .getState()
+      .addToast(successMessage ?? translate('command-palette-sources-copied-clipboard'), 'success', undefined, {
+        notice: 'copied',
+      });
   } catch (err) {
     Logger.warn('[CommandPalette] clipboard write failed:', err);
-    useAppStore.getState().addToast('Copy failed', 'error');
+    useAppStore.getState().addToast(translate('command-palette-sources-copy-failed'), 'error');
   }
 }
 
@@ -375,7 +380,7 @@ async function openExternalBrowserUrl(url: string): Promise<void> {
     await invoke('open_browser_url', { url });
   } catch (e) {
     Logger.warn('[CommandPalette] open_browser_url failed:', e);
-    useAppStore.getState().addToast("Couldn't open link in your browser", 'error');
+    useAppStore.getState().addToast(translate('command-palette-sources-open-browser-failed'), 'error');
   }
 }
 
@@ -392,26 +397,26 @@ function setSleepTimer(minutes: number) {
     sleepTimerEnd = 0;
     const store = useAppStore.getState();
     if (store.currentStream) void store.exitStream();
-    store.addToast(`Sleep timer fired — stream stopped`, 'info');
+    store.addToast(translate('command-palette-sources-sleep-fired'), 'info');
   }, minutes * 60_000);
-  useAppStore.getState().addToast(`Sleep timer set for ${minutes} minute${minutes === 1 ? '' : 's'}`, 'success');
+  useAppStore.getState().addToast(translate('command-palette-sources-sleep-set', { count: minutes }), 'success');
 }
 
 function cancelSleepTimer() {
   if (!sleepTimer) {
-    useAppStore.getState().addToast('No sleep timer active', 'info');
+    useAppStore.getState().addToast(translate('command-palette-sources-sleep-none-active'), 'info');
     return;
   }
   clearTimeout(sleepTimer);
   sleepTimer = null;
   sleepTimerEnd = 0;
-  useAppStore.getState().addToast('Sleep timer cancelled', 'success');
+  useAppStore.getState().addToast(translate('command-palette-sources-sleep-cancelled'), 'success');
 }
 
-function sleepTimerSubtitle(minutes: number): string {
-  if (!sleepTimer) return `Auto-stop stream in ${minutes} minute${minutes === 1 ? '' : 's'}`;
+function sleepTimerSubtitle(minutes: number, t: TranslateFn): string {
+  if (!sleepTimer) return t('command-palette-sources-sleep-subtitle-idle', { count: minutes });
   const remainingMin = Math.max(0, Math.round((sleepTimerEnd - Date.now()) / 60_000));
-  return `Currently ${remainingMin}m remaining · click to reset to ${minutes}m`;
+  return t('command-palette-sources-sleep-subtitle-active', { remaining: remainingMin, minutes });
 }
 
 // ---------- Quick actions ---------------------------------------------------
@@ -428,7 +433,7 @@ function streamSocialUrl(login: string, segment: 'schedule' | ''): string {
 function requireStream(): TwitchStream | null {
   const stream = useAppStore.getState().currentStream;
   if (!stream || !stream.user_login) {
-    useAppStore.getState().addToast('No active stream', 'warning');
+    useAppStore.getState().addToast(translate('command-palette-sources-no-active-stream'), 'warning');
     return null;
   }
   return stream;
@@ -437,7 +442,7 @@ function requireStream(): TwitchStream | null {
 /** One row per platform context, so the seam's menu has a keyboard equivalent.
  *  The subtitle carries the same live count the seam shows, which is what makes
  *  the row worth choosing between rather than a bare rename. */
-function buildPlatformItems(): PaletteItem[] {
+function buildPlatformItems(t: TranslateFn): PaletteItem[] {
   if (WATCHABLE_PROVIDERS.length < 2) return [];
   const followed = useAppStore.getState().followedStreams.length;
   const live = Object.values(useFollowsStore.getState().liveByKey).filter((r) => r.is_live);
@@ -451,28 +456,30 @@ function buildPlatformItems(): PaletteItem[] {
   };
   const options: (ProviderId | 'all')[] = ['all', ...WATCHABLE_PROVIDERS];
   return options.map((p) => {
-    const label = p === 'all' ? 'All platforms' : providerLabel(p);
+    const label = p === 'all' ? t('command-palette-sources-all-platforms') : providerLabel(p);
     return {
       id: `qa.platform.${p}`,
       section: 'Quick Actions' as const,
-      title: `Switch to ${label}`,
-      subtitle: `${countOf(p)} followed live`,
-      keywords: `platform provider switch scope ${label.toLowerCase()} ${p}`,
+      title: t('command-palette-sources-switch-platform-title', { platform: label }),
+      subtitle: t('command-palette-sources-switch-platform-subtitle', { count: countOf(p) }),
+      keywords: `platform provider switch scope ${p === 'all' ? 'all platforms ' : ''}${label} ${p}`.toLowerCase(),
       icon: p === 'all' ? { kind: 'lucide', name: 'globe' } : { kind: 'provider', provider: p },
       run: () => useAppStore.getState().setActivePlatform(p),
     };
   });
 }
 
-const YOUR_SONGS_ITEM: PaletteItem = {
-  id: 'qa.openSongs',
-  section: 'Quick Actions',
-  title: 'Open Your songs',
-  subtitle: 'Every song you identified, with its links',
-  keywords: 'songs your songs song history identified music shazam what song track name remember',
-  icon: { kind: 'lucide', name: 'music' },
-  run: () => openSongs(),
-};
+function buildYourSongsItem(t: TranslateFn): PaletteItem {
+  return {
+    id: 'qa.openSongs',
+    section: 'Quick Actions',
+    title: t('command-palette-sources-open-your-songs-title'),
+    subtitle: t('command-palette-sources-open-your-songs-subtitle'),
+    keywords: 'songs your songs song history identified music shazam what song track name remember',
+    icon: { kind: 'lucide', name: 'music' },
+    run: () => openSongs(),
+  };
+}
 
 /** Runs one of the tray's automation actions and says how it went. */
 function automationAction(work: Promise<unknown>, done: string): void {
@@ -484,15 +491,15 @@ function automationAction(work: Promise<unknown>, done: string): void {
     });
 }
 
-function buildQuickActions(queueCount: number): PaletteItem[] {
+function buildQuickActions(queueCount: number, t: TranslateFn): PaletteItem[] {
   const items: PaletteItem[] = [];
 
   items.push(
     {
       id: 'chat.searchAll',
       section: 'Quick Actions',
-      title: 'Search all open chats',
-      subtitle: 'Find messages across every open chat in this window',
+      title: t('command-palette-sources-search-all-chats-title'),
+      subtitle: t('command-palette-sources-search-all-chats-subtitle'),
       keywords: 'search all open chats global find messages history ctrl shift f',
       icon: { kind: 'lucide', name: 'search' },
       run: () => getGlobalChatSearchController()?.open(),
@@ -500,8 +507,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.openMultiChat',
       section: 'Quick Actions',
-      title: 'Open MultiChat',
-      subtitle: 'Spawn a new chat-only popout window',
+      title: t('command-palette-sources-open-multichat-title'),
+      subtitle: t('command-palette-sources-open-multichat-subtitle'),
       keywords: 'multichat popout chat window new',
       icon: { kind: 'lucide', name: 'columns-2' },
       run: () => spawnMultiChat({}).catch((err) => Logger.error('[CommandPalette] openMultiChat failed:', err)),
@@ -509,8 +516,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.openStreamQueue',
       section: 'Quick Actions',
-      title: 'Open Stream Queue',
-      subtitle: 'View and reorder channels queued to play next',
+      title: t('command-palette-sources-open-stream-queue-title'),
+      subtitle: t('command-palette-sources-open-stream-queue-subtitle'),
       keywords: 'stream queue up next playlist auto advance',
       icon: { kind: 'lucide', name: 'list' },
       run: () => useStreamQueueStore.getState().setOpen(true),
@@ -520,8 +527,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
           {
             id: 'qa.playNextInQueue',
             section: 'Quick Actions' as const,
-            title: 'Play next in Stream Queue',
-            subtitle: 'Switch immediately to the next live queued channel',
+            title: t('command-palette-sources-play-next-queue-title'),
+            subtitle: t('command-palette-sources-play-next-queue-subtitle'),
             keywords: 'stream queue play next advance skip up next',
             icon: { kind: 'lucide' as const, name: 'skip-forward' as const },
             run: () => void useStreamQueueStore.getState().playNext(),
@@ -529,13 +536,13 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
           {
             id: 'qa.clearStreamQueue',
             section: 'Quick Actions' as const,
-            title: 'Clear Stream Queue',
-            subtitle: 'Remove all queued channels',
+            title: t('command-palette-sources-clear-stream-queue-title'),
+            subtitle: t('command-palette-sources-clear-stream-queue-subtitle'),
             keywords: 'stream queue clear empty remove all',
             icon: { kind: 'lucide' as const, name: 'x' as const },
             run: () => {
               void useStreamQueueStore.getState().clear();
-              useAppStore.getState().addToast('Stream Queue cleared', 'info');
+              useAppStore.getState().addToast(translate('command-palette-sources-stream-queue-cleared'), 'info');
             },
           },
         ]
@@ -543,8 +550,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.openDrops',
       section: 'Quick Actions',
-      title: 'Open Drops',
-      subtitle: 'Active campaigns, claimed rewards, automation status',
+      title: t('command-palette-sources-open-drops-title'),
+      subtitle: t('command-palette-sources-open-drops-subtitle'),
       keywords: 'drops campaigns rewards automation inventory',
       icon: { kind: 'lucide', name: 'gift' },
       run: () => useAppStore.getState().setShowDropsOverlay(true),
@@ -552,8 +559,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.openBadges',
       section: 'Quick Actions',
-      title: 'Open Badges & Paints',
-      subtitle: 'Browse Twitch + 7TV cosmetics catalog',
+      title: t('command-palette-sources-open-badges-title'),
+      subtitle: t('command-palette-sources-open-badges-subtitle'),
       keywords: 'badges paints cosmetics 7tv twitch',
       icon: { kind: 'lucide', name: 'award' },
       run: () => useAppStore.getState().setShowBadgesOverlay(true),
@@ -561,8 +568,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.openEmoteSets',
       section: 'Quick Actions',
-      title: 'Open 7TV Emotes',
-      subtitle: 'Manage 7TV emotes, sets, and editors for channels you edit',
+      title: t('command-palette-sources-open-7tv-emotes-title'),
+      subtitle: t('command-palette-sources-open-7tv-emotes-subtitle'),
       keywords: 'emotes 7tv emote sets manage add remove rename editor channel',
       icon: { kind: 'lucide', name: 'smile' },
       run: () => useAppStore.getState().openEmoteSets(),
@@ -570,8 +577,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.openStreamNookTab',
       section: 'Quick Actions',
-      title: 'Open StreamNook badge tab',
-      subtitle: 'See your rank, tier, and identity surface',
+      title: t('command-palette-sources-open-streamnook-badge-title'),
+      subtitle: t('command-palette-sources-open-streamnook-badge-subtitle'),
       keywords: 'streamnook rank tier number identity ethereal mythic',
       icon: { kind: 'streamnook' },
       run: () => useAppStore.getState().openBadgesOnStreamNook(),
@@ -579,18 +586,18 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.openWhispers',
       section: 'Quick Actions',
-      title: 'Open Whispers',
-      subtitle: 'DMs imported from Twitch',
+      title: t('command-palette-sources-open-whispers-title'),
+      subtitle: t('command-palette-sources-open-whispers-subtitle'),
       keywords: 'whispers dms messages inbox',
       icon: { kind: 'lucide', name: 'message-circle' },
       run: () => useAppStore.getState().setShowWhispersOverlay(true),
     },
-    ...(AUDIO_GRAPH_SUPPORTED ? [YOUR_SONGS_ITEM] : []),
+    ...(AUDIO_GRAPH_SUPPORTED ? [buildYourSongsItem(t)] : []),
     {
       id: 'qa.openProfile',
       section: 'Quick Actions',
-      title: 'Open your profile',
-      subtitle: 'Account, badges, StreamNook identity',
+      title: t('command-palette-sources-open-profile-title'),
+      subtitle: t('command-palette-sources-open-profile-subtitle'),
       keywords: 'profile account me',
       icon: { kind: 'lucide', name: 'user' },
       run: () => useAppStore.getState().openSettings('Profile'),
@@ -598,20 +605,20 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.clearSearchHistory',
       section: 'Quick Actions',
-      title: 'Clear search history',
-      subtitle: 'Forget all remembered searches across every view',
+      title: t('command-palette-sources-clear-search-history-title'),
+      subtitle: t('command-palette-sources-clear-search-history-subtitle'),
       keywords: 'clear search history recent searches wipe delete forget remove following discover categories',
       icon: { kind: 'lucide', name: 'x' },
       run: () => {
         clearAllRecentSearches();
-        useAppStore.getState().addToast('Search history cleared', 'success');
+        useAppStore.getState().addToast(translate('command-palette-sources-search-history-cleared'), 'success');
       },
     },
     {
       id: 'window.toggleFullscreen',
       section: 'Quick Actions',
-      title: 'Theater mode',
-      subtitle: 'Fill the whole screen (over the taskbar) with the stream and its docked chat',
+      title: t('settings-row-theater-mode'),
+      subtitle: t('command-palette-sources-theater-mode-subtitle'),
       keywords: 'fullscreen full screen borderless taskbar immersive window maximize theater theatre cinema',
       icon: { kind: 'lucide', name: 'maximize-2' },
       run: () => useAppStore.getState().toggleWindowFullscreen(),
@@ -619,14 +626,14 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'window.toggleKeepOnTop',
       section: 'Quick Actions',
-      title: 'Keep compact player on top',
-      subtitle: 'Float the Compact View player above other apps',
+      title: t('command-palette-sources-keep-compact-on-top-title'),
+      subtitle: t('command-palette-sources-keep-compact-on-top-subtitle'),
       keywords: 'always on top pin float above stay in front behind browser buried cover overlay compact mini player',
       icon: { kind: 'lucide', name: 'pin' },
       run: () => {
         const state = useAppStore.getState();
         if (!state.isTheaterMode) {
-          state.addToast('Enter Compact View first', 'warning');
+          state.addToast(translate('command-palette-sources-enter-compact-first'), 'warning');
           return;
         }
         return state.toggleKeepOnTop();
@@ -635,8 +642,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.goHome',
       section: 'Quick Actions',
-      title: 'Go to Home',
-      subtitle: 'Followed, recommended, browse, search',
+      title: t('command-palette-sources-go-home-title'),
+      subtitle: t('command-palette-sources-go-home-subtitle'),
       keywords: 'home following recommended browse',
       icon: { kind: 'lucide', name: 'home' },
       run: () => {
@@ -647,8 +654,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.openSettings',
       section: 'Quick Actions',
-      title: 'Open Settings',
-      subtitle: 'All preferences',
+      title: t('command-palette-sources-open-settings-title'),
+      subtitle: t('command-palette-sources-open-settings-subtitle'),
       keywords: 'settings preferences options config',
       icon: { kind: 'lucide', name: 'settings' },
       run: () => useAppStore.getState().openSettings(),
@@ -656,8 +663,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.openWhatsNew',
       section: 'Quick Actions',
-      title: 'Changelog',
-      subtitle: 'Release notes for every version, and updates',
+      title: t('command-palette-sources-changelog-title'),
+      subtitle: t('command-palette-sources-changelog-subtitle'),
       keywords: 'changelog whats new whatsnew updates update release notes version',
       icon: { kind: 'lucide', name: 'sparkles' },
       run: () => requestChangelog(),
@@ -665,8 +672,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.openPaletteWiki',
       section: 'Quick Actions',
-      title: 'Command Palette · Guide & Snippet Manager',
-      subtitle: 'Browse every feature; manage favorites, custom snippets, aliases',
+      title: t('command-palette-sources-palette-wiki-title'),
+      subtitle: t('command-palette-sources-palette-wiki-subtitle'),
       keywords: 'command palette guide help wiki snippets favorites alias manager docs',
       icon: { kind: 'lucide', name: 'book-open' },
       run: () => useAppStore.getState().openSettings('Command Palette'),
@@ -674,8 +681,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.refreshFollows',
       section: 'Quick Actions',
-      title: 'Refresh followed streams',
-      subtitle: 'Re-pull the live following list from Twitch',
+      title: t('command-palette-sources-refresh-follows-title'),
+      subtitle: t('command-palette-sources-refresh-follows-subtitle'),
       keywords: 'refresh reload follows followed live update',
       icon: { kind: 'lucide', name: 'refresh-cw' },
       run: () => useAppStore.getState().loadFollowedStreams(),
@@ -683,14 +690,14 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.surpriseMe',
       section: 'Quick Actions',
-      title: 'Surprise me, a random live follow',
-      subtitle: 'Jump into a random channel from your following',
+      title: t('command-palette-sources-surprise-me-title'),
+      subtitle: t('command-palette-sources-surprise-me-subtitle'),
       keywords: 'random shuffle surprise lucky pick',
       icon: { kind: 'lucide', name: 'shuffle' },
       run: () => {
         const followed = useAppStore.getState().followedStreams;
         if (followed.length === 0) {
-          useAppStore.getState().addToast('No live channels to choose from', 'warning');
+          useAppStore.getState().addToast(translate('command-palette-sources-no-live-channels'), 'warning');
           return;
         }
         const pick = followed[Math.floor(Math.random() * followed.length)];
@@ -700,14 +707,14 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.topFollow',
       section: 'Quick Actions',
-      title: 'Watch your top live follow',
-      subtitle: 'Highest viewer count in your following right now',
+      title: t('command-palette-sources-top-follow-title'),
+      subtitle: t('command-palette-sources-top-follow-subtitle'),
       keywords: 'top biggest most viewers follow',
       icon: { kind: 'lucide', name: 'flame' },
       run: () => {
         const followed = [...useAppStore.getState().followedStreams];
         if (followed.length === 0) {
-          useAppStore.getState().addToast('No live follows right now', 'warning');
+          useAppStore.getState().addToast(translate('command-palette-sources-no-live-follows'), 'warning');
           return;
         }
         followed.sort((a, b) => (b.viewer_count || 0) - (a.viewer_count || 0));
@@ -715,17 +722,17 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
         return useAppStore.getState().startStream(top.user_login, top);
       },
     },
-    ...buildLanguageQuickActions(),
-    ...buildChatProfileQuickActions(),
-    ...buildClosetQuickActions(),
+    ...buildLanguageQuickActions(t),
+    ...buildChatProfileQuickActions(t),
+    ...buildClosetQuickActions(t),
   );
 
   items.push(
     {
       id: 'cs.popoutCurrent',
       section: 'Current Stream',
-      title: 'Pop out current chat to MultiChat',
-      subtitle: "Move this stream's chat into a popout window",
+      title: t('command-palette-sources-popout-chat-title'),
+      subtitle: t('command-palette-sources-popout-chat-subtitle'),
       keywords: 'popout pop out chat current stream',
       icon: { kind: 'lucide', name: 'columns-2' },
       run: () => {
@@ -741,8 +748,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'cs.toggleTheatre',
       section: 'Current Stream',
-      title: 'Compact View',
-      subtitle: 'Shrink the window to the small player, without chat',
+      title: t('settings-section-compact-view'),
+      subtitle: t('command-palette-sources-compact-view-subtitle'),
       keywords: 'compact view mini small player shrink window hide sidebar chat',
       icon: { kind: 'lucide', name: 'minimize-2' },
       run: () => useAppStore.getState().toggleTheaterMode(),
@@ -750,8 +757,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'cs.restartStream',
       section: 'Current Stream',
-      title: 'Restart current stream',
-      subtitle: 'Stop and re-fetch the active stream',
+      title: t('command-palette-sources-restart-stream-title'),
+      subtitle: t('command-palette-sources-restart-stream-subtitle'),
       keywords: 'restart refresh stream reload',
       icon: { kind: 'lucide', name: 'rotate-cw' },
       run: () => {
@@ -762,8 +769,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'cs.stopStream',
       section: 'Current Stream',
-      title: 'Stop current stream',
-      subtitle: 'Exit the stream and return home',
+      title: t('command-palette-sources-stop-stream-title'),
+      subtitle: t('command-palette-sources-stop-stream-subtitle'),
       keywords: 'stop exit close stream leave',
       icon: { kind: 'lucide', name: 'square' },
       run: () => {
@@ -774,8 +781,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'cs.toggleFavorite',
       section: 'Current Stream',
-      title: 'Toggle favorite streamer',
-      subtitle: 'Keep this channel in your Favorites, followed or not',
+      title: t('command-palette-sources-toggle-favorite-title'),
+      subtitle: t('command-palette-sources-toggle-favorite-subtitle'),
       keywords: 'favorite fav pin star current watchlist',
       icon: { kind: 'lucide', name: 'star' },
       run: async () => {
@@ -788,8 +795,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'cs.followCurrent',
       section: 'Current Stream',
-      title: 'Follow current channel',
-      subtitle: 'Add this channel to your Twitch follows',
+      title: t('command-palette-sources-follow-current-title'),
+      subtitle: t('command-palette-sources-follow-current-subtitle'),
       keywords: 'follow current channel twitch',
       icon: { kind: 'lucide', name: 'heart' },
       run: async () => {
@@ -797,19 +804,19 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
         if (!stream?.user_id) return;
         try {
           await invoke('follow_channel', { targetUserId: stream.user_id });
-          useAppStore.getState().addToast(`Following ${stream.user_name}`, 'success');
+          useAppStore.getState().addToast(translate('command-palette-sources-following-toast', { name: stream.user_name }), 'success');
         } catch (e) {
           if (isApprovalClosed(e)) return;
           Logger.warn('[CommandPalette] follow_channel failed:', e);
-          useAppStore.getState().addToast(`Couldn't follow ${stream.user_name}. Try again.`, 'error');
+          useAppStore.getState().addToast(translate('command-palette-sources-follow-failed', { name: stream.user_name }), 'error');
         }
       },
     },
     {
       id: 'cs.unfollowCurrent',
       section: 'Current Stream',
-      title: 'Unfollow current channel',
-      subtitle: 'Remove this channel from your Twitch follows',
+      title: t('command-palette-sources-unfollow-current-title'),
+      subtitle: t('command-palette-sources-unfollow-current-subtitle'),
       keywords: 'unfollow current channel twitch',
       icon: { kind: 'lucide', name: 'heart-off' },
       run: async () => {
@@ -817,19 +824,19 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
         if (!stream?.user_id) return;
         try {
           await invoke('unfollow_channel', { targetUserId: stream.user_id });
-          useAppStore.getState().addToast(`Unfollowed ${stream.user_name}`, 'success');
+          useAppStore.getState().addToast(translate('command-palette-sources-unfollowed-toast', { name: stream.user_name }), 'success');
         } catch (e) {
           if (isApprovalClosed(e)) return;
           Logger.warn('[CommandPalette] unfollow_channel failed:', e);
-          useAppStore.getState().addToast(`Couldn't unfollow ${stream.user_name}. Try again.`, 'error');
+          useAppStore.getState().addToast(translate('command-palette-sources-unfollow-failed', { name: stream.user_name }), 'error');
         }
       },
     },
     {
       id: 'cs.dropsForGame',
       section: 'Current Stream',
-      title: 'View drops for current game',
-      subtitle: "Open Drops, filtered to this stream's game",
+      title: t('command-palette-sources-drops-current-game-title'),
+      subtitle: t('command-palette-sources-drops-current-game-subtitle'),
       keywords: 'drops current game campaigns this',
       icon: { kind: 'lucide', name: 'gift' },
       run: () => {
@@ -837,7 +844,7 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
         if (!stream) return;
         const game = stream.game_name?.trim();
         if (!game) {
-          useAppStore.getState().addToast('No game category on current stream', 'warning');
+          useAppStore.getState().addToast(translate('command-palette-sources-no-game-category'), 'warning');
           return;
         }
         useAppStore.getState().openDropsWithSearch(game);
@@ -846,8 +853,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'cs.browseCurrentGame',
       section: 'Current Stream',
-      title: 'Browse other streams of this game',
-      subtitle: "Jump to the Home category page for this stream's game",
+      title: t('command-palette-sources-browse-current-game-title'),
+      subtitle: t('command-palette-sources-browse-current-game-subtitle'),
       keywords: 'browse current game category other streams',
       icon: { kind: 'lucide', name: 'gamepad-2' },
       run: () => {
@@ -855,7 +862,7 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
         if (!stream) return;
         const target = currentCategoryTarget(stream, useAppStore.getState().currentMediaType);
         if (!target) {
-          useAppStore.getState().addToast('No game category on current stream', 'warning');
+          useAppStore.getState().addToast(translate('command-palette-sources-no-game-category'), 'warning');
           return;
         }
         useAppStore.getState().openStreamCategory(target);
@@ -867,8 +874,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'cs.openStreamerProfile',
       section: 'Current Stream',
-      title: "Open this streamer's profile",
-      subtitle: 'In-app modal: bio, panels, socials, follower count',
+      title: t('command-palette-sources-open-streamer-profile-title'),
+      subtitle: t('command-palette-sources-open-streamer-profile-subtitle'),
       keywords: 'about profile bio panels socials current streamer modal',
       icon: { kind: 'lucide', name: 'user' },
       run: () => {
@@ -880,8 +887,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'cs.createClip',
       section: 'Current Stream',
-      title: 'Create clip',
-      subtitle: 'Clip ~30s of what you are watching (live, or a VOD at the current spot)',
+      title: t('command-palette-sources-create-clip-title'),
+      subtitle: t('command-palette-sources-create-clip-subtitle'),
       keywords: 'clip create capture moment highlight save vod',
       icon: { kind: 'lucide', name: 'scissors' },
       run: () => {
@@ -891,8 +898,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'cs.watchLatestVod',
       section: 'Current Stream',
-      title: "Watch this streamer's latest VOD",
-      subtitle: 'Fetches the most recent archive and plays it in-app',
+      title: t('command-palette-sources-watch-latest-vod-title'),
+      subtitle: t('command-palette-sources-watch-latest-vod-subtitle'),
       keywords: 'vod video latest watch past broadcast archive replay',
       icon: { kind: 'lucide', name: 'film' },
       run: async () => {
@@ -906,7 +913,7 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
           })) as [TwitchVideo[], string | null];
           const latest = vods?.[0];
           if (!latest) {
-            useAppStore.getState().addToast(`${stream.user_name} has no archived VODs`, 'info');
+            useAppStore.getState().addToast(translate('command-palette-sources-no-archived-vods', { name: stream.user_name }), 'info');
             return;
           }
           await useAppStore.getState().playMedia('video', latest.url, {
@@ -921,15 +928,15 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
           });
         } catch (e) {
           Logger.warn('[CommandPalette] get_user_videos failed:', e);
-          useAppStore.getState().addToast('Could not load VODs', 'error');
+          useAppStore.getState().addToast(translate('command-palette-sources-load-vods-failed'), 'error');
         }
       },
     },
     {
       id: 'cs.watchTopClip',
       section: 'Current Stream',
-      title: "Watch this streamer's top clip",
-      subtitle: 'Pulls the highest-viewed clip and plays it in-app',
+      title: t('command-palette-sources-watch-top-clip-title'),
+      subtitle: t('command-palette-sources-watch-top-clip-subtitle'),
       keywords: 'clip top best highest viewed watch current streamer',
       icon: { kind: 'lucide', name: 'clapperboard' },
       run: async () => {
@@ -939,7 +946,7 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
           const data = await helixGet<{ data?: TwitchClip[] }>('clips', `broadcaster_id=${encodeURIComponent(stream.user_id)}&first=1`);
           const top = data?.data?.[0];
           if (!top) {
-            useAppStore.getState().addToast(`${stream.user_name} has no clips yet`, 'info');
+            useAppStore.getState().addToast(translate('command-palette-sources-no-clips-yet', { name: stream.user_name }), 'info');
             return;
           }
           await useAppStore.getState().playMedia('clip', top.url, {
@@ -956,7 +963,7 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
           });
         } catch (e) {
           Logger.warn('[CommandPalette] top clip fetch failed:', e);
-          useAppStore.getState().addToast('Could not load clips', 'error');
+          useAppStore.getState().addToast(translate('command-palette-sources-load-clips-failed'), 'error');
         }
       },
     },
@@ -966,20 +973,23 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'sh.copyUrl',
       section: 'Share',
-      title: 'Copy stream URL',
+      title: t('command-palette-sources-copy-url-title'),
       subtitle: 'twitch.tv/<channel>',
       keywords: 'copy url link twitch share current',
       icon: { kind: 'lucide', name: 'link-2' },
       run: () => {
         const stream = requireStream();
         if (!stream) return;
-        return copyToClipboard(`https://www.twitch.tv/${stream.user_login}`, `Copied twitch.tv/${stream.user_login}`);
+        return copyToClipboard(
+          `https://www.twitch.tv/${stream.user_login}`,
+          translate('command-palette-sources-copied-url', { channel: stream.user_login }),
+        );
       },
     },
     {
       id: 'sh.copyMarkdown',
       section: 'Share',
-      title: 'Copy as markdown link',
+      title: t('command-palette-sources-copy-markdown-title'),
       subtitle: '[DisplayName](https://twitch.tv/login)',
       keywords: 'copy markdown md link discord reddit',
       icon: { kind: 'lucide', name: 'file-code' },
@@ -987,43 +997,49 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
         const stream = requireStream();
         if (!stream) return;
         const md = `[${stream.user_name}](https://www.twitch.tv/${stream.user_login})`;
-        return copyToClipboard(md, 'Copied markdown link');
+        return copyToClipboard(md, translate('command-palette-sources-copied-markdown'));
       },
     },
     {
       id: 'sh.copyShareText',
       section: 'Share',
-      title: 'Copy share text',
-      subtitle: '"Watching X streaming Y on twitch.tv/X"',
+      title: t('command-palette-sources-copy-share-text-title'),
+      subtitle: t('command-palette-sources-copy-share-text-subtitle'),
       keywords: 'copy share tweet message twitter discord',
       icon: { kind: 'lucide', name: 'share-2' },
       run: () => {
         const stream = requireStream();
         if (!stream) return;
-        const game = stream.game_name ? ` streaming ${stream.game_name}` : '';
-        const text = `Watching ${stream.user_name}${game} on Twitch: https://www.twitch.tv/${stream.user_login}`;
-        return copyToClipboard(text, 'Copied share text');
+        const url = `https://www.twitch.tv/${stream.user_login}`;
+        const text = stream.game_name
+          ? translate('command-palette-sources-share-text-with-game', {
+              name: stream.user_name,
+              game: stream.game_name,
+              url,
+            })
+          : translate('command-palette-sources-share-text', { name: stream.user_name, url });
+        return copyToClipboard(text, translate('command-palette-sources-copied-share-text'));
       },
     },
     {
       id: 'sh.copyEmbed',
       section: 'Share',
-      title: 'Copy embed iframe HTML',
-      subtitle: 'For pasting into a website or forum',
+      title: t('command-palette-sources-copy-embed-title'),
+      subtitle: t('command-palette-sources-copy-embed-subtitle'),
       keywords: 'copy embed iframe html parent website',
       icon: { kind: 'lucide', name: 'code' },
       run: () => {
         const stream = requireStream();
         if (!stream) return;
         const html = `<iframe src="https://player.twitch.tv/?channel=${stream.user_login}&parent=yourdomain.com" height="378" width="620" allowfullscreen></iframe>`;
-        return copyToClipboard(html, 'Copied iframe HTML (replace parent=)');
+        return copyToClipboard(html, translate('command-palette-sources-copied-embed'));
       },
     },
     {
       id: 'sh.openTwitch',
       section: 'Share',
-      title: 'Open current stream on twitch.tv',
-      subtitle: 'Launches in your OS default browser (explicit external)',
+      title: t('command-palette-sources-open-twitch-title'),
+      subtitle: t('command-palette-sources-open-twitch-subtitle'),
       keywords: 'open browser twitch web current stream external',
       icon: { kind: 'provider', provider: 'twitch' },
       external: true,
@@ -1036,8 +1052,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'sh.openSchedule',
       section: 'Share',
-      title: "Open this streamer's schedule on twitch.tv",
-      subtitle: 'Opens schedule in browser',
+      title: t('command-palette-sources-open-schedule-title'),
+      subtitle: t('command-palette-sources-open-schedule-subtitle'),
       keywords: 'schedule go live time when external',
       icon: { kind: 'lucide', name: 'calendar' },
       external: true,
@@ -1053,8 +1069,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.sleep15',
       section: 'Quick Actions',
-      title: 'Sleep timer · 15 minutes',
-      subtitle: sleepTimerSubtitle(15),
+      title: t('command-palette-sources-sleep-minutes-title', { count: 15 }),
+      subtitle: sleepTimerSubtitle(15, t),
       keywords: 'sleep timer 15 minutes auto stop',
       icon: { kind: 'lucide', name: 'moon' },
       run: () => setSleepTimer(15),
@@ -1062,8 +1078,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.sleep30',
       section: 'Quick Actions',
-      title: 'Sleep timer · 30 minutes',
-      subtitle: sleepTimerSubtitle(30),
+      title: t('command-palette-sources-sleep-minutes-title', { count: 30 }),
+      subtitle: sleepTimerSubtitle(30, t),
       keywords: 'sleep timer 30 minutes auto stop',
       icon: { kind: 'lucide', name: 'moon' },
       run: () => setSleepTimer(30),
@@ -1071,8 +1087,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.sleep60',
       section: 'Quick Actions',
-      title: 'Sleep timer · 1 hour',
-      subtitle: sleepTimerSubtitle(60),
+      title: t('command-palette-sources-sleep-hours-title', { count: 1 }),
+      subtitle: sleepTimerSubtitle(60, t),
       keywords: 'sleep timer 60 minutes 1 hour auto stop',
       icon: { kind: 'lucide', name: 'moon' },
       run: () => setSleepTimer(60),
@@ -1080,8 +1096,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.sleep120',
       section: 'Quick Actions',
-      title: 'Sleep timer · 2 hours',
-      subtitle: sleepTimerSubtitle(120),
+      title: t('command-palette-sources-sleep-hours-title', { count: 2 }),
+      subtitle: sleepTimerSubtitle(120, t),
       keywords: 'sleep timer 120 minutes 2 hours auto stop',
       icon: { kind: 'lucide', name: 'moon' },
       run: () => setSleepTimer(120),
@@ -1089,8 +1105,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.sleepCancel',
       section: 'Quick Actions',
-      title: 'Cancel sleep timer',
-      subtitle: 'Stops any scheduled auto-stop',
+      title: t('command-palette-sources-sleep-cancel-title'),
+      subtitle: t('command-palette-sources-sleep-cancel-subtitle'),
       keywords: 'cancel clear sleep timer off',
       icon: { kind: 'lucide', name: 'alarm-clock-off' },
       run: () => cancelSleepTimer(),
@@ -1101,38 +1117,38 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.automationsPause',
       section: 'Quick Actions',
-      title: 'Pause automations',
-      subtitle: 'Rules stop until you resume them',
+      title: t('command-palette-sources-automations-pause-title'),
+      subtitle: t('command-palette-sources-automations-pause-subtitle'),
       keywords: 'automations pause stop off rules auto reply bot',
       icon: { kind: 'lucide', name: 'pause' },
-      run: () => automationAction(automationsApi.setRun('off'), 'Automations paused'),
+      run: () => automationAction(automationsApi.setRun('off'), translate('command-palette-sources-automations-paused')),
     },
     {
       id: 'qa.automationsResume',
       section: 'Quick Actions',
-      title: 'Resume automations',
-      subtitle: 'Rules go back to Test or On, as you left them',
+      title: t('command-palette-sources-automations-resume-title'),
+      subtitle: t('command-palette-sources-automations-resume-subtitle'),
       keywords: 'automations resume start on test rules auto reply bot',
       icon: { kind: 'lucide', name: 'play' },
-      run: () => automationAction(resumeAutomations(), 'Automations resumed'),
+      run: () => automationAction(resumeAutomations(), translate('command-palette-sources-automations-resumed')),
     },
     {
       id: 'qa.automationsAway',
       section: 'Quick Actions',
-      title: 'Set away',
-      subtitle: 'Away on this device, with your last away message',
+      title: t('command-palette-sources-automations-away-title'),
+      subtitle: t('command-palette-sources-automations-away-subtitle'),
       keywords: 'away afk brb set away automations',
       icon: { kind: 'lucide', name: 'workflow' },
-      run: () => automationAction(setAwayNow(), 'Away is set on this device'),
+      run: () => automationAction(setAwayNow(), translate('command-palette-sources-automations-away-set')),
     },
     {
       id: 'qa.automationsBack',
       section: 'Quick Actions',
-      title: "I'm back",
-      subtitle: 'Clears away on this device',
+      title: t('command-palette-sources-automations-back-title'),
+      subtitle: t('command-palette-sources-automations-back-subtitle'),
       keywords: 'back afk clear away automations',
       icon: { kind: 'lucide', name: 'workflow' },
-      run: () => automationAction(automationsApi.setAway(null), 'Away is cleared'),
+      run: () => automationAction(automationsApi.setAway(null), translate('command-palette-sources-automations-away-cleared')),
     },
   );
 
@@ -1140,8 +1156,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.githubIssue',
       section: 'Quick Actions',
-      title: 'Report an issue on GitHub',
-      subtitle: 'Opens the StreamNook issues page in your browser',
+      title: t('command-palette-sources-github-issue-title'),
+      subtitle: t('command-palette-sources-github-issue-subtitle'),
       keywords: 'github issue bug report feedback help',
       icon: { kind: 'social', platform: 'github' },
       external: true,
@@ -1150,8 +1166,8 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.githubRepo',
       section: 'Quick Actions',
-      title: 'Open StreamNook on GitHub',
-      subtitle: 'Source, releases, discussions',
+      title: t('command-palette-sources-github-repo-title'),
+      subtitle: t('command-palette-sources-github-repo-subtitle'),
       keywords: 'github repo source code repository',
       icon: { kind: 'social', platform: 'github' },
       external: true,
@@ -1167,10 +1183,12 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
 interface SettingsEntry {
   tab: SettingsTab;
   section?: string;
-  /** Overrides the displayed title (defaults to `section`, then `tab`). Lets a
-   *  single section expose several rows in the palette — one per control — so a
-   *  specific toggle name lands on its own result. */
-  label?: string;
+  /** Stable canonical English id suffix (mirrors the old `label` field so
+   *  persisted recent-command IDs stay unchanged). */
+  id?: string;
+  /** Explicit Fluent key for the displayed title. When omitted, resolved from
+   *  `section` (`settings-section-*`) or `tab` (`settings-page-*`). */
+  titleKey?: string;
   /** DOM id of the matching <SettingsSection> (or its wrapper), when one exists.
    *  Passed to openSettings so the palette scrolls to the section, not just the
    *  tab. Mirrors `sectionId` in src/components/settings/searchIndex.ts. */
@@ -1203,28 +1221,28 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
   { tab: 'Theme', keywords: 'theme color accent skin dark light palette glassiness font' },
   { tab: 'Theme', section: 'Glassiness', keywords: 'glassiness glass transparency frosted opacity panels see-through blur solid flat opaque disable turn off no glass' },
   { tab: 'Theme', section: 'Font', sectionId: 'settings-section-font', keywords: 'font typeface interface satoshi inter geist manrope outfit space grotesk serif system family text' },
-  { tab: 'Theme', section: 'Font', sectionId: 'settings-section-font', label: 'Custom font', keywords: 'custom font own font any font google fonts poppins bebas neue rubik lato nunito playfair jetbrains mono quicksand typeface family install download add my own change font' },
+  { tab: 'Theme', section: 'Font', sectionId: 'settings-section-font', id: 'Custom font', titleKey: 'settings-row-custom-font', keywords: 'custom font own font any font google fonts poppins bebas neue rubik lato nunito playfair jetbrains mono quicksand typeface family install download add my own change font' },
 
   // Chat
   { tab: 'Chat', keywords: 'chat placement design fonts dividers timestamps mentions emotes logging channel points highlights commands reminders' },
-  { tab: 'Chat', label: 'Chat · Appearance & Layout', sectionId: sectionIdFromLabel('Chat Placement'), keywords: 'chat appearance layout design placement message layout names badges nicknames emotes links user cards' },
-  { tab: 'Chat', label: 'Chat · Events & Cards', sectionId: 'settings-section-chat-events', keywords: 'chat events cards subs resubs watch streaks raids polls predictions hype train fundraisers pinned messages channel points drops youtube' },
-  { tab: 'Chat', label: 'Chat · Highlights & Filters', sectionId: sectionIdFromLabel('Mentions & Replies'), keywords: 'chat highlights filters mentions replies chatter highlights phrases usernames badges custom sounds hidden messages bots repeated spam' },
-  { tab: 'Chat', section: 'Chat Profiles', sectionId: sectionIdFromLabel('Chat Profiles'), label: 'Chat profiles', keywords: 'chat profiles presets watching streaming modding fast chat obs auto switch' },
-  { tab: 'Chat', section: 'Chat Translation', sectionId: sectionIdFromLabel('Chat Translation'), label: 'Chat translation', icon: 'languages', keywords: 'chat translation translate auto translate language languages on this device downloaded offline remove' },
-  { tab: 'Chat', label: 'Chat · Input & Tools', sectionId: sectionIdFromLabel('Chat Input'), keywords: 'chat input tools composer tab completion image uploads behavior clip chat replay combined chat custom commands reminders spam pyramid logging' },
+  { tab: 'Chat', id: 'Chat · Appearance & Layout', titleKey: 'command-palette-sources-settings-chat-layout', sectionId: sectionIdFromLabel('Chat Placement'), keywords: 'chat appearance layout design placement message layout names badges nicknames emotes links user cards' },
+  { tab: 'Chat', id: 'Chat · Events & Cards', titleKey: 'command-palette-sources-settings-chat-events', sectionId: 'settings-section-chat-events', keywords: 'chat events cards subs resubs watch streaks raids polls predictions hype train fundraisers pinned messages channel points drops youtube' },
+  { tab: 'Chat', id: 'Chat · Highlights & Filters', titleKey: 'command-palette-sources-settings-chat-highlights', sectionId: sectionIdFromLabel('Mentions & Replies'), keywords: 'chat highlights filters mentions replies chatter highlights phrases usernames badges custom sounds hidden messages bots repeated spam' },
+  { tab: 'Chat', section: 'Chat Profiles', sectionId: sectionIdFromLabel('Chat Profiles'), id: 'Chat profiles', titleKey: 'settings-row-chat-profiles', keywords: 'chat profiles presets watching streaming modding fast chat obs auto switch' },
+  { tab: 'Chat', section: 'Chat Translation', sectionId: sectionIdFromLabel('Chat Translation'), id: 'Chat translation', titleKey: 'settings-row-chat-translation', icon: 'languages', keywords: 'chat translation translate auto translate language languages on this device downloaded offline remove' },
+  { tab: 'Chat', id: 'Chat · Input & Tools', titleKey: 'command-palette-sources-settings-chat-input', sectionId: sectionIdFromLabel('Chat Input'), keywords: 'chat input tools composer tab completion image uploads behavior clip chat replay combined chat custom commands reminders spam pyramid logging' },
   { tab: 'Chat', section: 'Chat Placement', keywords: 'chat placement position where chat sits right left bottom hidden hover reveal reveal on hover slide out' },
   { tab: 'Chat', section: 'Full Screen Chat', keywords: 'full screen chat fullscreen chat button c key bring up chat over full screen video overlay auto-hide hide with the player controls background opacity see-through width side translucent column' },
   { tab: 'Chat', section: 'Channel Points', keywords: 'channel points bonus chests auto-claim bonus chests auto claim bonus chest reward collect points' },
-  { tab: 'Chat', section: 'YouTube Chat', sectionId: 'settings-section-youtube-chat', label: 'YouTube chat feed', keywords: 'youtube chat feed which chat to read view live chat top chat filtered firehose every message flooding flood too fast too many messages slow down readable quality filter' },
-  { tab: 'Chat', section: 'YouTube Chat', sectionId: 'settings-section-youtube-chat', label: 'Super Chat currency', keywords: 'youtube super chat superchat super sticker currency amount money donation dollars euros convert local original' },
+  { tab: 'Chat', section: 'YouTube Chat', sectionId: 'settings-section-youtube-chat', id: 'YouTube chat feed', titleKey: 'command-palette-sources-settings-youtube-chat-feed', keywords: 'youtube chat feed which chat to read view live chat top chat filtered firehose every message flooding flood too fast too many messages slow down readable quality filter' },
+  { tab: 'Chat', section: 'YouTube Chat', sectionId: 'settings-section-youtube-chat', id: 'Super Chat currency', titleKey: 'settings-row-super-chat-currency', keywords: 'youtube super chat superchat super sticker currency amount money donation dollars euros convert local original' },
   { tab: 'Chat', section: 'Chat Events', sectionId: 'settings-section-chat-events', keywords: 'chat events live activity style outline color glint loop cheers wording shown events platforms watch streak watch streaks resub resubs sub subs gift raid milestone unhighlight plain row how event rows look event glint keep the glint going bits cheers event wording events by platform show hide toggle turn off in chat' },
-  { tab: 'Chat', section: 'Polls & Predictions', label: 'Polls', keywords: 'polls poll vote voting live poll collapsed polls start collapsed overlay chat event show hide toggle turn off' },
-  { tab: 'Chat', section: 'Polls & Predictions', label: 'Predictions', keywords: 'predictions prediction bet outcome channel points overlay chat event show hide toggle turn off' },
-  { tab: 'Chat', section: 'Polls & Predictions', label: 'Poll and prediction order', keywords: 'top card when both are running poll prediction both at once same time overlap stack order priority which on top first card overlay position' },
-  { tab: 'Chat', section: 'Chat Events', sectionId: 'settings-section-chat-events', label: 'Channel point redemptions', keywords: 'redemptions channel point redemptions redeem reward no input chat row show hide toggle turn off' },
-  { tab: 'Chat', section: 'Chat Events', sectionId: 'settings-section-chat-events', label: 'Gift sub batches', keywords: 'gift sub batches collapse gift-sub floods gift subs gifted collapse flood mystery bomb community batch spam one liner recipients sub gift show hide toggle turn off' },
-  { tab: 'Chat', section: 'Chat Behavior', label: 'Clip chat replay', keywords: 'clip chat replay chat replay on clips historical past chat vod comments beside clip player show hide toggle' },
+  { tab: 'Chat', section: 'Polls & Predictions', id: 'Polls', titleKey: 'settings-row-polls', keywords: 'polls poll vote voting live poll collapsed polls start collapsed overlay chat event show hide toggle turn off' },
+  { tab: 'Chat', section: 'Polls & Predictions', id: 'Predictions', titleKey: 'settings-row-predictions', keywords: 'predictions prediction bet outcome channel points overlay chat event show hide toggle turn off' },
+  { tab: 'Chat', section: 'Polls & Predictions', id: 'Poll and prediction order', titleKey: 'command-palette-sources-settings-poll-prediction-order', keywords: 'top card when both are running poll prediction both at once same time overlap stack order priority which on top first card overlay position' },
+  { tab: 'Chat', section: 'Chat Events', sectionId: 'settings-section-chat-events', id: 'Channel point redemptions', titleKey: 'command-palette-sources-settings-channel-point-redemptions', keywords: 'redemptions channel point redemptions redeem reward no input chat row show hide toggle turn off' },
+  { tab: 'Chat', section: 'Chat Events', sectionId: 'settings-section-chat-events', id: 'Gift sub batches', titleKey: 'settings-row-gift-sub-batches', keywords: 'gift sub batches collapse gift-sub floods gift subs gifted collapse flood mystery bomb community batch spam one liner recipients sub gift show hide toggle turn off' },
+  { tab: 'Chat', section: 'Chat Behavior', id: 'Clip chat replay', titleKey: 'settings-row-clip-chat-replay', keywords: 'clip chat replay chat replay on clips historical past chat vod comments beside clip player show hide toggle' },
   { tab: 'Chat', section: 'Chat Logging', keywords: 'chat logging save logs save chat logs text files folder log folder channels only log these channels per channel timestamps events events and moderation record history' },
   { tab: 'Chat', section: 'Message Layout', keywords: 'message layout chat design font text size weight spacing message spacing dividers lines between messages striped rows striped message rows timestamps show timestamps clock seconds include seconds 24 hour message animation chat animation entrance new message arrives instant fade slide rise motion older messages fade history opacity backfill' },
   { tab: 'Chat', section: 'Pinned Messages', keywords: 'pinned message pin pins collapsed pins start collapsed style collapsed pin style collapse expand bar hide banner top of chat' },
@@ -1234,21 +1252,21 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
   { tab: 'Chat', section: 'Emotes', keywords: 'emotes emote size hover size compact compact emote tooltips preview spacing inline scale 7tv personal emotes emoji style animation animate emotes gifs show gifs in chat 7tv notices update notices' },
   { tab: 'Chat', section: 'Emote Effects', keywords: 'emote effects ffz effects bttv betterttv modifiers giant emotes gigantify position where the giant emote sits wide flip rainbow shake' },
   { tab: 'Chat', section: 'Chat Input', keywords: 'chat input composer duplicate sends send the same message twice bypass duplicate message ctrl+enter quick send ctrl enter keep message repeat' },
-  { tab: 'Chat', section: 'Chat Input', label: 'Spellcheck', keywords: 'spellcheck check spelling as you type spell check spelling typo autocorrect correction misspelled underline squiggle red wavy dictionary proofread grammar' },
-  { tab: 'Chat', section: 'Chat Input', label: 'Spellcheck dictionary', keywords: 'spellcheck dictionary spell check dictionary custom words add word taught spell check spelling ignore list personal vocabulary' },
-  { tab: 'Chat', section: 'Chat Input', label: 'Hide placeholder', keywords: 'hide the placeholder text hide placeholder prompt send a message empty input box composer text grey ghost hint clean minimal' },
-  { tab: 'Chat', section: 'Chat Input', label: 'Hide emote button', keywords: 'hide the emote button hide emote emoji button smiley face icon input box composer picker clean minimal remove insert menu gifs commands command button slash button' },
-  { tab: 'Chat', section: 'Chat Input', label: 'Points balance', keywords: 'points balance hide the points balance hide channel points balance number counter button input box composer clean minimal remove' },
+  { tab: 'Chat', section: 'Chat Input', id: 'Spellcheck', titleKey: 'settings-row-spellcheck', keywords: 'spellcheck check spelling as you type spell check spelling typo autocorrect correction misspelled underline squiggle red wavy dictionary proofread grammar' },
+  { tab: 'Chat', section: 'Chat Input', id: 'Spellcheck dictionary', titleKey: 'command-palette-sources-settings-spellcheck-dictionary', keywords: 'spellcheck dictionary spell check dictionary custom words add word taught spell check spelling ignore list personal vocabulary' },
+  { tab: 'Chat', section: 'Chat Input', id: 'Hide placeholder', titleKey: 'settings-row-hide-placeholder', keywords: 'hide the placeholder text hide placeholder prompt send a message empty input box composer text grey ghost hint clean minimal' },
+  { tab: 'Chat', section: 'Chat Input', id: 'Hide emote button', titleKey: 'settings-row-hide-emote-button', keywords: 'hide the emote button hide emote emoji button smiley face icon input box composer picker clean minimal remove insert menu gifs commands command button slash button' },
+  { tab: 'Chat', section: 'Chat Input', id: 'Points balance', titleKey: 'command-palette-sources-settings-points-balance', keywords: 'points balance hide the points balance hide channel points balance number counter button input box composer clean minimal remove' },
   { tab: 'Chat', section: 'Autocomplete', sectionId: 'settings-section-emote-tab-completion', keywords: 'autocomplete tab completion emote tab completion emotes style what tab opens matching how names match colon emotes colon emote menu colon list chatter names autocomplete carousel kappa cycle shift starts contains match include chat users list search colon find browse global twitch' },
   { tab: 'Chat', section: 'Chat Behavior', keywords: 'chat behavior render style deleted messages removed timed out banned strikethrough dimmed italic reason tag keep hidden preview hide shared chat shared chat messages smooth resume smooth scroll on resume scrollback message buffer how many messages kept' },
-  { tab: 'Chat', section: 'Polls & Predictions', label: 'Start a poll or prediction', keywords: 'poll prediction create start new make run builder composer outcomes choices duration channel points vote bet broadcaster streamer tools button chart' },
+  { tab: 'Chat', section: 'Polls & Predictions', id: 'Start a poll or prediction', titleKey: 'command-palette-sources-settings-start-poll-prediction', keywords: 'poll prediction create start new make run builder composer outcomes choices duration channel points vote bet broadcaster streamer tools button chart' },
   { tab: 'Chat', section: 'Combined Chat', sectionId: 'settings-section-combined-chat', keywords: 'combined combine chat across platforms multi platform multiplatform cross platform merged unified blend blended youtube kick twitch tiktok together one feed multistream multistreamer same streamer link linked channels merged feed suggestions suggest links platform marks mark where a message came from platforms platforms to include platform badge source' },
   { tab: 'Chat', section: 'Hidden Messages', sectionId: 'settings-section-chat-filters', keywords: 'hidden messages hidden users and bots known bots everywhere per channel bot commands hide commands patterns command patterns ignored phrases hide hidden users bots filter block blocklist mute ignore streamelements nightbot moobot fossabot bot spam gamble flood chat filters per channel everywhere global unhide' },
   { tab: 'Chat', section: 'Repeated Messages', sectionId: 'settings-section-repeated-messages', keywords: 'repeated messages collapse repeats mode when a message repeats repeat counter duplicate copypasta spam wave combo collapse fold group x2 x3 x12 count same message emote flood dedupe condense' },
-  { tab: 'Chat', section: 'Repeated Messages', sectionId: 'settings-section-repeated-messages', label: 'Repeat counter color and threshold', keywords: 'repeat counter colour color minimum threshold window seconds match how closely they must match sensitivity exact nearly identical mod and vip exemption mods vips streamer exempt moderated channels moderator' },
+  { tab: 'Chat', section: 'Repeated Messages', sectionId: 'settings-section-repeated-messages', id: 'Repeat counter color and threshold', titleKey: 'command-palette-sources-settings-repeat-counter-options', keywords: 'repeat counter colour color minimum threshold window seconds match how closely they must match sensitivity exact nearly identical mod and vip exemption mods vips streamer exempt moderated channels moderator' },
   { tab: 'Chat', section: 'User Cards', sectionId: 'settings-section-user-cards', keywords: 'user card profile popup click username messages first open on their messages chat history first badges stats view default landing' },
-  { tab: 'Chat', section: 'User Cards', sectionId: 'settings-section-user-cards', label: 'User card details', keywords: 'user card fields rows details show hide join date joined twitch account age followage following since follow count follows channels chatters chatter count past subscriber last live relative dates relative time how long ago 7tv profile link banned suspended' },
-  { tab: 'Chat', section: 'Names & Badges', label: '7TV paint shadows', keywords: '7tv cosmetics paint shadows paint drop shadows username paints shadow readability' },
+  { tab: 'Chat', section: 'User Cards', sectionId: 'settings-section-user-cards', id: 'User card details', titleKey: 'command-palette-sources-settings-user-card-details', keywords: 'user card fields rows details show hide join date joined twitch account age followage following since follow count follows channels chatters chatter count past subscriber last live relative dates relative time how long ago 7tv profile link banned suspended' },
+  { tab: 'Chat', section: 'Names & Badges', id: '7TV paint shadows', titleKey: 'command-palette-sources-settings-7tv-paint-shadows', keywords: '7tv cosmetics paint shadows paint drop shadows username paints shadow readability' },
   { tab: 'Chat', section: 'Highlight Appearance', keywords: 'highlight appearance style display style opacity tint opacity title flash flash window title unfocused look' },
   { tab: 'Chat', section: 'Highlight Phrases', keywords: 'highlights phrases keywords alerts words names patterns flash match' },
   { tab: 'Chat', section: 'Chatter Highlights', keywords: 'chatter highlights event highlights built-in event highlights first-time chatters style first-time look ring fill glint loop returning your own messages raid announcements auto highlight' },
@@ -1260,7 +1278,7 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
 
   // Moderation
   { tab: 'Moderation', keywords: 'moderation mod ban timeout delete chat actions logs nuke purge mass visibility highlights' },
-  { tab: 'Moderation', section: 'Mod Reasons', sectionId: 'settings-section-mod-reasons', label: 'Ban and nuke reasons', keywords: 'mod reasons reason reasons ban timeout nuke saved preset prefill default text why mod view record note' },
+  { tab: 'Moderation', section: 'Mod Reasons', sectionId: 'settings-section-mod-reasons', id: 'Ban and nuke reasons', titleKey: 'command-palette-sources-settings-ban-nuke-reasons', keywords: 'mod reasons reason reasons ban timeout nuke saved preset prefill default text why mod view record note' },
   { tab: 'Moderation', section: 'Moderation Actions', keywords: 'moderation actions method how you act on a message action style mod drag moderate grab hover buttons ban timeout delete whisper profile pin pinned message slider mod slider swipe slide to timeout steps length slider style preview rail capsule message edge line buttons inline mod buttons one click moderation' },
   { tab: 'Moderation', section: 'Mod Rooms', keywords: 'mod rooms room private encrypted team chat consent connect disconnect connected account moderator backchannel' },
   { tab: 'Moderation', section: 'Mod Logs', keywords: 'mod logs log panel show the mod log beside chat panel recent moderation actions timeouts bans deletions sidebar' },
@@ -1272,58 +1290,58 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
   { tab: 'Overlay', keywords: 'stream overlay chat overlay obs streamelements streamlabs browser source on-stream chat box widget multi-platform merged chat emotes 7tv paints badges cosmetics stream chat on screen' },
   { tab: 'Overlay', section: 'Sources', keywords: 'overlay sources platforms twitch kick youtube tiktok merge source tag which platform label dot platforms platform filter' },
   { tab: 'Overlay', section: 'Text', keywords: 'overlay font family size line height message spacing typography text justify align alignment left center centre right bold italic strikethrough weight light slant crossed out text size spacing alignment weight italic strikethrough color shadow emoji style font size message spacing text alignment text weight' },
-  { tab: 'Overlay', section: 'Text', label: 'Alignment', keywords: 'overlay justify align alignment text left center centre right middle position messages alignment text alignment' },
-  { tab: 'Overlay', section: 'Text', label: 'Text style', keywords: 'overlay bold italic strikethrough font weight light regular medium semibold slant crossed out line through message text style weight text weight' },
+  { tab: 'Overlay', section: 'Text', id: 'Alignment', titleKey: 'settings-row-alignment', keywords: 'overlay justify align alignment text left center centre right middle position messages alignment text alignment' },
+  { tab: 'Overlay', section: 'Text', id: 'Text style', titleKey: 'command-palette-sources-settings-text-style', keywords: 'overlay bold italic strikethrough font weight light regular medium semibold slant crossed out line through message text style weight text weight' },
   { tab: 'Overlay', section: 'Emotes & Badges', keywords: 'overlay emote size badges show hide scale collapse badges badges before +n fold badges badge overflow third-party 7tv ffz chatterino paints streamnook member badge atmosphere cosmetics disable gifs chat gifs personal emotes add-on badges third-party badges services badge providers' },
-  { tab: 'Overlay', section: 'Emotes & Badges', label: 'Giant emote placement', keywords: 'overlay giant emote placement gigantify power up align left center right inline below next to username colon position big emote placement' },
+  { tab: 'Overlay', section: 'Emotes & Badges', id: 'Giant emote placement', titleKey: 'command-palette-sources-settings-giant-emote-placement', keywords: 'overlay giant emote placement gigantify power up align left center right inline below next to username colon position big emote placement' },
   { tab: 'Overlay', section: 'Text', keywords: 'overlay appearance text color shadow legibility timestamps transparent solid background opacity scene size blur spread strength outline stroke drop shadow contrast readable text color shadow text shadow shadow color shadow size shadow strength' },
-  { tab: 'Overlay', section: 'Chatters', label: 'Profile pictures', keywords: 'overlay profile pictures avatars pfp youtube tiktok chatter photo show hide toggle' },
-  { tab: 'Overlay', section: 'Chatters', label: '@ prefix', keywords: 'overlay at sign @ username handle youtube strip remove show hide toggle @ prefix @ before usernames' },
-  { tab: 'Overlay', section: 'Chatters', label: 'Readable colors', keywords: 'overlay name color readable dark names brighten lighten contrast legibility navy maroon username color adjust readable colors readable name colors' },
-  { tab: 'Overlay', section: 'Messages', label: 'Replies', keywords: 'overlay replying to reply context line thread mention at username old twitch style show hide toggle remove off' },
-  { tab: 'Overlay', section: 'Messages', label: 'Links', keywords: 'overlay link url hyperlink blue accent color underline plain body text no underline style link color underline links' },
-  { tab: 'Overlay', section: 'Emotes & Badges', label: '7TV personal emotes', keywords: 'overlay 7tv personal emotes subscriber own set every channel unknown random emote not added show hide toggle' },
-  { tab: 'Overlay', section: 'Events', label: 'Event wording', keywords: 'overlay custom event text message template wording tokens variables legend reference username months years streak tier recipient count bits viewers charity amount goal points channel platform time action resub sub gift raid milestone follow announcement rewrite greeting welcome wording custom event text' },
-  { tab: 'Overlay', section: 'Chatters', label: 'First-time chatters', keywords: 'overlay first time chatter first message highlight outline border new chatter twitch streamnook style purple pink show hide toggle off' },
-  { tab: 'Overlay', section: 'Chatters', label: 'First-time fill', keywords: 'overlay first time chatter fill tint background highlight transparent color matched fill the highlight' },
-  { tab: 'Overlay', section: 'Chatters', label: 'First-time highlight animation', keywords: 'overlay first time chatter animate animation sheen pulse chase sweep shimmer border flash spark highlight one shot repeat loop every 5 seconds loop repeat the animation' },
-  { tab: 'Overlay', section: 'Events', label: 'Event style', keywords: 'overlay event style plain outline streamnook ring tint gradient wash subs gifts raids design look' },
-  { tab: 'Overlay', section: 'Events', label: 'Cheers', keywords: 'overlay bits cheer message event card display inline promote subs style gem tier cheers bits messages' },
-  { tab: 'Overlay', section: 'Events', label: 'Shown events', keywords: 'overlay shown events show hide events per source per platform twitch youtube tiktok kick filter subs resubs watch streaks gifts raids bits cheer follows milestones announcements event type toggle platforms show events' },
-  { tab: 'Overlay', section: 'Events', label: 'Outline fill', keywords: 'overlay event outline fill tint background transparent color matched ring fill the outline' },
-  { tab: 'Overlay', section: 'Chatters', label: 'First-time color', keywords: 'overlay first time chatter highlight color custom accent pink purple recolor tint highlight color' },
-  { tab: 'Overlay', section: 'Messages', label: 'Bubbles', keywords: 'overlay message bubbles bubble pill speech messenger shape corner radius background rounded color opacity chat box bubbles message bubbles shape bubble shape bubble color bubble opacity' },
-  { tab: 'Overlay', section: 'Messages', label: 'Max lines', keywords: 'overlay max lines truncate clamp long message copypasta ellipsis wall of text limit max lines per message' },
-  { tab: 'Overlay', section: 'Behavior', label: 'Lifetime', keywords: 'overlay remove expire auto clear stale old messages seconds lifetime hide after inactivity lifetime remove messages after' },
-  { tab: 'Overlay', section: 'Behavior', label: 'Restore on reload', keywords: 'overlay restore keep clear chat on reload obs refresh restart stream start buffer persist blank empty last messages restore on reload restore chat on reload scene switch mid-stream' },
-  { tab: 'Overlay', section: 'Behavior', label: 'Recent chat', keywords: 'overlay recent chat history backlog previous messages load history start fill empty twitch recent chat on start' },
-  { tab: 'Overlay', section: 'Behavior', label: 'Mod commands', keywords: 'overlay mod commands chat command refreshoverlay clearoverlay reload refresh clear moderator broadcaster obs' },
-  { tab: 'Overlay', section: 'Filters', label: 'Hidden phrases', keywords: 'overlay hide messages containing words phrases profanity filter banned blocklist spoiler swear phrases hide messages containing' },
-  { tab: 'Overlay', section: 'Events', label: 'Outline color', keywords: 'overlay event outline color fixed ring custom platform default recolor' },
-  { tab: 'Overlay', section: 'Events', label: 'Event outline animation', keywords: 'overlay event outline animate animation sheen pulse chase sweep shimmer border flash spark ring one shot repeat loop every 5 seconds loop repeat the animation' },
+  { tab: 'Overlay', section: 'Chatters', id: 'Profile pictures', titleKey: 'settings-row-profile-pictures', keywords: 'overlay profile pictures avatars pfp youtube tiktok chatter photo show hide toggle' },
+  { tab: 'Overlay', section: 'Chatters', id: '@ prefix', titleKey: 'settings-row-prefix', keywords: 'overlay at sign @ username handle youtube strip remove show hide toggle @ prefix @ before usernames' },
+  { tab: 'Overlay', section: 'Chatters', id: 'Readable colors', titleKey: 'settings-row-readable-colors', keywords: 'overlay name color readable dark names brighten lighten contrast legibility navy maroon username color adjust readable colors readable name colors' },
+  { tab: 'Overlay', section: 'Messages', id: 'Replies', titleKey: 'settings-row-replies', keywords: 'overlay replying to reply context line thread mention at username old twitch style show hide toggle remove off' },
+  { tab: 'Overlay', section: 'Messages', id: 'Links', titleKey: 'settings-row-links', keywords: 'overlay link url hyperlink blue accent color underline plain body text no underline style link color underline links' },
+  { tab: 'Overlay', section: 'Emotes & Badges', id: '7TV personal emotes', titleKey: 'command-palette-sources-settings-7tv-personal-emotes', keywords: 'overlay 7tv personal emotes subscriber own set every channel unknown random emote not added show hide toggle' },
+  { tab: 'Overlay', section: 'Events', id: 'Event wording', titleKey: 'command-palette-sources-settings-event-wording', keywords: 'overlay custom event text message template wording tokens variables legend reference username months years streak tier recipient count bits viewers charity amount goal points channel platform time action resub sub gift raid milestone follow announcement rewrite greeting welcome wording custom event text' },
+  { tab: 'Overlay', section: 'Chatters', id: 'First-time chatters', titleKey: 'settings-row-first-time-chatters', keywords: 'overlay first time chatter first message highlight outline border new chatter twitch streamnook style purple pink show hide toggle off' },
+  { tab: 'Overlay', section: 'Chatters', id: 'First-time fill', titleKey: 'command-palette-sources-settings-first-time-fill', keywords: 'overlay first time chatter fill tint background highlight transparent color matched fill the highlight' },
+  { tab: 'Overlay', section: 'Chatters', id: 'First-time highlight animation', titleKey: 'command-palette-sources-settings-first-time-highlight-animation', keywords: 'overlay first time chatter animate animation sheen pulse chase sweep shimmer border flash spark highlight one shot repeat loop every 5 seconds loop repeat the animation' },
+  { tab: 'Overlay', section: 'Events', id: 'Event style', titleKey: 'settings-row-event-style', keywords: 'overlay event style plain outline streamnook ring tint gradient wash subs gifts raids design look' },
+  { tab: 'Overlay', section: 'Events', id: 'Cheers', titleKey: 'settings-row-cheers', keywords: 'overlay bits cheer message event card display inline promote subs style gem tier cheers bits messages' },
+  { tab: 'Overlay', section: 'Events', id: 'Shown events', titleKey: 'settings-row-shown-events', keywords: 'overlay shown events show hide events per source per platform twitch youtube tiktok kick filter subs resubs watch streaks gifts raids bits cheer follows milestones announcements event type toggle platforms show events' },
+  { tab: 'Overlay', section: 'Events', id: 'Outline fill', titleKey: 'command-palette-sources-settings-outline-fill', keywords: 'overlay event outline fill tint background transparent color matched ring fill the outline' },
+  { tab: 'Overlay', section: 'Chatters', id: 'First-time color', titleKey: 'command-palette-sources-settings-first-time-color', keywords: 'overlay first time chatter highlight color custom accent pink purple recolor tint highlight color' },
+  { tab: 'Overlay', section: 'Messages', id: 'Bubbles', titleKey: 'settings-row-bubbles', keywords: 'overlay message bubbles bubble pill speech messenger shape corner radius background rounded color opacity chat box bubbles message bubbles shape bubble shape bubble color bubble opacity' },
+  { tab: 'Overlay', section: 'Messages', id: 'Max lines', titleKey: 'settings-row-max-lines', keywords: 'overlay max lines truncate clamp long message copypasta ellipsis wall of text limit max lines per message' },
+  { tab: 'Overlay', section: 'Behavior', id: 'Lifetime', titleKey: 'command-palette-sources-settings-message-lifetime', keywords: 'overlay remove expire auto clear stale old messages seconds lifetime hide after inactivity lifetime remove messages after' },
+  { tab: 'Overlay', section: 'Behavior', id: 'Restore on reload', titleKey: 'settings-row-restore-on-reload', keywords: 'overlay restore keep clear chat on reload obs refresh restart stream start buffer persist blank empty last messages restore on reload restore chat on reload scene switch mid-stream' },
+  { tab: 'Overlay', section: 'Behavior', id: 'Recent chat', titleKey: 'settings-row-recent-chat', keywords: 'overlay recent chat history backlog previous messages load history start fill empty twitch recent chat on start' },
+  { tab: 'Overlay', section: 'Behavior', id: 'Mod commands', titleKey: 'settings-row-mod-commands', keywords: 'overlay mod commands chat command refreshoverlay clearoverlay reload refresh clear moderator broadcaster obs' },
+  { tab: 'Overlay', section: 'Filters', id: 'Hidden phrases', titleKey: 'command-palette-sources-settings-hidden-phrases', keywords: 'overlay hide messages containing words phrases profanity filter banned blocklist spoiler swear phrases hide messages containing' },
+  { tab: 'Overlay', section: 'Events', id: 'Outline color', titleKey: 'settings-row-outline-color', keywords: 'overlay event outline color fixed ring custom platform default recolor' },
+  { tab: 'Overlay', section: 'Events', id: 'Event outline animation', titleKey: 'command-palette-sources-settings-event-outline-animation', keywords: 'overlay event outline animate animation sheen pulse chase sweep shimmer border flash spark ring one shot repeat loop every 5 seconds loop repeat the animation' },
   { tab: 'Overlay', section: 'Behavior', keywords: 'overlay behavior direction bottom top entrance animation fade slide drift rise pop stamp max messages cap direction new messages lifetime restore on reload recent chat mod commands' },
 
   // Interface
   { tab: 'Interface', keywords: 'interface sidebar motion animations settings window compact view chrome layout language locale' },
-  { tab: 'Interface', section: 'Language', sectionId: 'settings-section-language', label: 'App language', keywords: 'language langue idioma sprache português 言語 locale interface' },
+  { tab: 'Interface', section: 'Language', sectionId: 'settings-section-language', id: 'App language', titleKey: 'settings-row-app-language', keywords: 'language langue idioma sprache português 言語 locale interface' },
   { tab: 'Interface', section: 'Sidebar', sectionId: 'settings-section-sidebar', keywords: 'sidebar nav navigation rail style how the sidebar appears display mode expanded compact hidden disabled hover expand expand on hover recommended show recommended streams' },
-  { tab: 'Interface', section: 'Discover', sectionId: 'settings-section-discover', label: 'Languages', keywords: 'discover feed recommended streams languages language filter broadcast english french german spanish region locale' },
-  { tab: 'Interface', section: 'Discover', sectionId: 'settings-section-discover', label: 'Personalized recommendations', keywords: 'discover feed personalized recommendations anonymous privacy tracking account tailored opt in' },
+  { tab: 'Interface', section: 'Discover', sectionId: 'settings-section-discover', id: 'Languages', titleKey: 'settings-row-languages', keywords: 'discover feed recommended streams languages language filter broadcast english french german spanish region locale' },
+  { tab: 'Interface', section: 'Discover', sectionId: 'settings-section-discover', id: 'Personalized recommendations', titleKey: 'command-palette-sources-settings-personalized-recommendations', keywords: 'discover feed personalized recommendations anonymous privacy tracking account tailored opt in' },
   { tab: 'Interface', section: 'Performance mode', sectionId: 'settings-section-performance-mode', keywords: 'performance mode lighter look game mode gaming low end pc fps frame drops cpu gpu lag stutter in the background always off freeze emotes still emotes blur glow battery' },
   { tab: 'Interface', section: 'Animations', sectionId: 'settings-section-motion', keywords: 'animations animation level motion amount how much the interface animates reduce motion accessibility performance disable transitions full reduced off snappy' },
-  { tab: 'Interface', section: 'Window', sectionId: 'settings-section-window', label: 'Close button', keywords: 'close button closing the window what the close button does minimize to tray system tray close to tray quit exit x button background keep running notification area popouts' },
-  { tab: 'Interface', section: 'Window', sectionId: 'settings-section-window', label: 'Theater mode', keywords: 'theater mode theatre full screen show only the stream and chat fullscreen f11 hide title bar top bar sidebar only stream and chat immersive borderless chromeless' },
-  { tab: 'Interface', section: 'Compact View', sectionId: 'settings-section-compact', label: 'Keep on top', keywords: 'keep on top in compact view always on top pin keep window above float stay in front overlay floating player behind browser buried sinks disappears compact view mini player picture in picture alternative' },
-  { tab: 'Interface', section: 'Window', sectionId: 'settings-section-window', label: 'Centered settings', keywords: 'settings window keep settings in a centered window compact centered full page layout fills app' },
+  { tab: 'Interface', section: 'Window', sectionId: 'settings-section-window', id: 'Close button', titleKey: 'settings-row-close-button', keywords: 'close button closing the window what the close button does minimize to tray system tray close to tray quit exit x button background keep running notification area popouts' },
+  { tab: 'Interface', section: 'Window', sectionId: 'settings-section-window', id: 'Theater mode', titleKey: 'settings-row-theater-mode', keywords: 'theater mode theatre full screen show only the stream and chat fullscreen f11 hide title bar top bar sidebar only stream and chat immersive borderless chromeless' },
+  { tab: 'Interface', section: 'Compact View', sectionId: 'settings-section-compact', id: 'Keep on top', titleKey: 'settings-row-keep-on-top', keywords: 'keep on top in compact view always on top pin keep window above float stay in front overlay floating player behind browser buried sinks disappears compact view mini player picture in picture alternative' },
+  { tab: 'Interface', section: 'Window', sectionId: 'settings-section-window', id: 'Centered settings', titleKey: 'settings-row-centered-settings', keywords: 'settings window keep settings in a centered window compact centered full page layout fills app' },
   { tab: 'Interface', section: 'Compact View', sectionId: 'settings-section-compact', keywords: 'compact view mini small window size second monitor preset' },
 
   // Profile — platform accounts live with the Twitch ones, not under Integrations.
-  { tab: 'Profile', section: 'Accounts', label: 'Platform accounts', keywords: 'accounts kick youtube twitch connect disconnect sign in link platform add account multi-platform followed channels subscriptions' },
+  { tab: 'Profile', section: 'Accounts', id: 'Platform accounts', titleKey: 'command-palette-sources-settings-platform-accounts', keywords: 'accounts kick youtube twitch connect disconnect sign in link platform add account multi-platform followed channels subscriptions' },
 
   // Integrations
   { tab: 'Integrations', keywords: 'integrations discord rpc rich presence connected apps services' },
-  { tab: 'Integrations', section: 'Discord Rich Presence', keywords: 'discord rpc rich presence activity status what watching' },
-  { tab: 'Integrations', section: 'Discord Rich Presence', label: 'Discord Status', sectionId: 'discord-status-editor', keywords: 'discord status customize rich presence profile picture pfp avatar streamer picture big picture badge watch button timer uptime member list text hide in tray background' },
+  { tab: 'Integrations', section: 'Discord Rich Presence', titleKey: 'command-palette-sources-settings-discord-rich-presence', keywords: 'discord rpc rich presence activity status what watching' },
+  { tab: 'Integrations', section: 'Discord Rich Presence', id: 'Discord Status', titleKey: 'command-palette-sources-settings-discord-status', sectionId: 'discord-status-editor', keywords: 'discord status customize rich presence profile picture pfp avatar streamer picture big picture badge watch button timer uptime member list text hide in tray background' },
 
   // Notifications
   { tab: 'Notifications', keywords: 'notifications toast dynamic island sound alerts live whisper drops update channel points badge' },
@@ -1345,19 +1363,19 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
   { tab: 'Cache', section: 'Preload Emotes', keywords: 'storage backup preload emotes emote prefetch warm cache download all follows scan instant menu' },
 
   // Command Palette (under Shortcuts)
-  { tab: 'Command Palette', keywords: 'shortcuts command palette ctrl k guide wiki snippets favorites alias manager docs' },
-  { tab: 'Command Palette', section: 'Snippet Manager', sectionId: 'settings-section-snippets', keywords: 'shortcuts snippets manager copypasta favorites aliases custom add star' },
+  { tab: 'Command Palette', titleKey: 'command-palette-sources-settings-command-palette', keywords: 'shortcuts command palette ctrl k guide wiki snippets favorites alias manager docs' },
+  { tab: 'Command Palette', section: 'Snippet Manager', sectionId: 'settings-section-snippets', titleKey: 'command-palette-sources-settings-snippet-manager', keywords: 'shortcuts snippets manager copypasta favorites aliases custom add star' },
   { tab: 'Command Palette', section: 'Keyboard Shortcuts', sectionId: 'settings-section-keyboard', keywords: 'shortcuts palette shortcuts keyboard shortcuts hotkeys ctrl k arrow keys enter esc home end' },
   { tab: 'Command Palette', section: 'Palette Sections', keywords: 'shortcuts palette sections what lives in the palette guide overview sections quick actions current stream share categories snippets' },
 
   // Keybindings (under Shortcuts)
-  { tab: 'Keybindings', keywords: 'shortcuts keybindings keyboard shortcuts hotkeys binds combos rebind customize reset chord' },
-  { tab: 'Keybindings', section: 'Application', keywords: 'shortcuts application app-wide shortcuts everywhere global hotkeys' },
-  { tab: 'Keybindings', section: 'Navigation', keywords: 'shortcuts navigation jump surfaces shortcuts hotkeys' },
+  { tab: 'Keybindings', titleKey: 'command-palette-sources-settings-keybindings', keywords: 'shortcuts keybindings keyboard shortcuts hotkeys binds combos rebind customize reset chord' },
+  { tab: 'Keybindings', section: 'Application', titleKey: 'command-palette-sources-settings-keybindings-application', keywords: 'shortcuts application app-wide shortcuts everywhere global hotkeys' },
+  { tab: 'Keybindings', section: 'Navigation', titleKey: 'command-palette-sources-settings-keybindings-navigation', keywords: 'shortcuts navigation jump surfaces shortcuts hotkeys' },
   { tab: 'Keybindings', section: 'Player', keywords: 'shortcuts player shortcuts play pause mute fullscreen volume hotkeys while playing' },
   { tab: 'Keybindings', section: 'Moderation', keywords: 'shortcuts moderation shortcuts focus message j k act ban timeout hotkeys' },
   { tab: 'Keybindings', section: 'Chat', keywords: 'shortcuts chat shortcuts compose field hotkeys' },
-  { tab: 'Keybindings', section: 'Multi-view', keywords: 'shortcuts multi-view multichat windows shortcuts hotkeys' },
+  { tab: 'Keybindings', section: 'Multi-view', titleKey: 'command-palette-sources-settings-keybindings-multi-view', keywords: 'shortcuts multi-view multichat windows shortcuts hotkeys' },
 
   // Backup (under Storage & Backup)
   { tab: 'Backup', keywords: 'storage backup restore export import settings file save preferences move new pc reinstall' },
@@ -1366,12 +1384,12 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
 
   // Support
   { tab: 'Support', keywords: 'support help community discord join invite feature request updates' },
-  { tab: 'Support', section: 'Community Discord', keywords: 'community discord join invite server help feature request' },
+  { tab: 'Support', section: 'Community Discord', titleKey: 'command-palette-sources-settings-community-discord', keywords: 'community discord join invite server help feature request' },
   { tab: 'Support', section: 'Diagnostics', keywords: 'diagnostics detailed log keep a detailed log for bug reports log folder find the log file log export diagnostic log logs logging verbose debug error reporting bug report troubleshoot' },
   { tab: 'Support', section: 'Account Data', keywords: 'account data privacy policy delete my data gdpr what your account records privacy data tracking telemetry analytics collect collected what do you collect records recorded stats watch time channels emotes version platform linked accounts profile accolades vod positions continue watching device sync' },
 
   // Analytics (admin)
-  { tab: 'Analytics', keywords: 'analytics dashboard users online stats supabase' },
+  { tab: 'Analytics', titleKey: 'command-palette-sources-settings-analytics', keywords: 'analytics dashboard users online stats supabase' },
 ];
 
 const SETTINGS_PAGE_ICONS: Record<SettingsPageId, PaletteLucideName> = {
@@ -1393,16 +1411,20 @@ const SETTINGS_PAGE_ICONS: Record<SettingsPageId, PaletteLucideName> = {
   Support: 'help-circle',
 };
 
-function buildSettingsItems(): PaletteItem[] {
+function buildSettingsItems(t: TranslateFn): PaletteItem[] {
   return SETTINGS_CATALOG.map((entry) => {
-    const title = entry.label ?? (entry.section ? entry.section : entry.tab);
-    const subtitle = settingsPaletteSubtitle(entry.tab, entry.section, entry.sectionId);
+    const title = entry.titleKey
+      ? t(entry.titleKey)
+      : entry.section
+        ? t.or(`settings-section-${slugifyKey(entry.section)}`, t.or(`settings-page-${slugifyKey(entry.section)}`, entry.section))
+        : t.or(`settings-page-${slugifyKey(entry.tab)}`, entry.tab);
+    const subtitle = settingsPaletteSubtitle(t, entry.tab, entry.section, entry.sectionId);
     const target = resolveSettingsTarget(entry.tab, entry.section, entry.sectionId);
     const meta = pageMeta(target.page);
     const iconName: PaletteLucideName =
       entry.icon ?? (entry.tab === 'Analytics' ? 'activity' : SETTINGS_PAGE_ICONS[meta.id]);
     return {
-      id: `settings.${entry.tab}.${entry.section ?? '_overview'}${entry.label ? `.${entry.label}` : ''}`,
+      id: `settings.${entry.tab}.${entry.section ?? '_overview'}${entry.id ? `.${entry.id}` : ''}`,
       section: 'Settings',
       title,
       subtitle,
@@ -1418,25 +1440,38 @@ function buildSettingsItems(): PaletteItem[] {
 
 // ---------- Snippets --------------------------------------------------------
 
+const SNIPPET_CATEGORY_KEYS: Record<Snippet['category'], string> = {
+  Classic: 'command-palette-sources-snippet-category-classic',
+  Hype: 'command-palette-sources-snippet-category-hype',
+  Reaction: 'command-palette-sources-snippet-category-reaction',
+  'F / RIP': 'command-palette-sources-snippet-category-f-rip',
+  'Forsen Lore': 'command-palette-sources-snippet-category-forsen-lore',
+  'Long Classic': 'command-palette-sources-snippet-category-long-classic',
+  Meme: 'command-palette-sources-snippet-category-meme',
+  'Chat Commands': 'command-palette-sources-snippet-category-chat-commands',
+};
+
 /** Convert a Snippet record into a PaletteItem. Pulls per-snippet favorite +
  *  alias state from the snippet store at call time so changes in the settings
  *  manager reflect on the next render without any explicit invalidation. */
-function snippetToItem(s: Snippet, opts: { favorite: boolean; alias?: string }): PaletteItem {
+function snippetToItem(s: Snippet, opts: { favorite: boolean; alias?: string }, t: TranslateFn): PaletteItem {
   const preview = s.content.replace(/\s+/g, ' ').slice(0, 70);
   const aliasHint = opts.alias ? ` · ⌨ ${opts.alias}` : '';
+  const categoryKey = SNIPPET_CATEGORY_KEYS[s.category];
+  const categoryLabel = categoryKey ? t(categoryKey) : s.category;
   return {
     id: `snippet.${s.id}`,
     section: 'Snippets',
     title: s.title,
-    subtitle: `${s.category}${aliasHint} · ${preview}${s.content.length > 70 ? '…' : ''}`,
+    subtitle: `${categoryLabel}${aliasHint} · ${preview}${s.content.length > 70 ? '…' : ''}`,
     details: s.content,
-    keywords: `${s.category} ${s.title} ${s.keywords ?? ''} ${s.content}`.toLowerCase(),
+    keywords: `${s.category} ${categoryLabel} ${s.title} ${s.keywords ?? ''} ${s.content}`.toLowerCase(),
     icon: opts.favorite
       ? { kind: 'lucide', name: 'star', tint: 'rgba(245, 190, 90, 0.22)' }
       : { kind: 'lucide', name: 'clipboard' },
     alias: opts.alias,
     favorite: opts.favorite,
-    run: () => copyToClipboard(s.content, `Copied "${s.title}"`),
+    run: () => copyToClipboard(s.content, translate('command-palette-sources-copied-snippet', { title: s.title })),
   };
 }
 
@@ -1445,15 +1480,20 @@ function snippetToItem(s: Snippet, opts: { favorite: boolean; alias?: string }):
  *  picks up snippet-store changes on every render (which is when its memo
  *  reruns, since the palette subscribes to the store). */
 export function getSnippetItems(
+  t: TranslateFn,
   snapshot: Pick<ReturnType<typeof useSnippetStore.getState>, 'customSnippets' | 'favoriteIds' | 'aliases'> = useSnippetStore.getState(),
 ): PaletteItem[] {
   const { customSnippets, favoriteIds, aliases } = snapshot;
-  const all: Snippet[] = [...getBuiltInSnippets(), ...customSnippets];
+  const all: Snippet[] = [...getBuiltInSnippets(t), ...customSnippets];
   return all.map((s) =>
-    snippetToItem(s, {
-      favorite: favoriteIds.has(s.id),
-      alias: aliases.get(s.id),
-    }),
+    snippetToItem(
+      s,
+      {
+        favorite: favoriteIds.has(s.id),
+        alias: aliases.get(s.id),
+      },
+      t,
+    ),
   );
 }
 
@@ -1484,22 +1524,22 @@ export function getPluginPaletteItems(): PaletteItem[] {
   return items;
 }
 
-function buildPlayerControlItems(): PaletteItem[] {
+function buildPlayerControlItems(t: TranslateFn): PaletteItem[] {
   const pc = () => getPlayerControls();
   const runCmd = (id: string) => () => getBindableCommand(id)?.run?.();
   return [
-    { id: 'player.playPause', section: 'Current Stream', title: 'Play / pause', keywords: 'play pause resume video player', icon: { kind: 'lucide', name: 'play' }, run: () => pc()?.togglePlay() },
-    { id: 'player.mute', section: 'Current Stream', title: 'Mute / unmute', keywords: 'mute unmute audio sound volume', icon: { kind: 'lucide', name: 'volume-x' }, run: () => pc()?.toggleMute() },
-    { id: 'player.fullscreen', section: 'Current Stream', title: 'Full screen', keywords: 'fullscreen full screen video player', icon: { kind: 'lucide', name: 'maximize' }, run: () => pc()?.toggleFullscreen() },
-    { id: 'player.pip', section: 'Current Stream', title: 'Picture-in-picture', keywords: 'pip picture in picture mini player', icon: { kind: 'lucide', name: 'picture-in-picture-2' }, run: () => pc()?.togglePip() },
-    { id: 'player.volumeUp', section: 'Current Stream', title: 'Volume up', keywords: 'volume up louder increase', icon: { kind: 'lucide', name: 'volume-2' }, run: () => pc()?.volumeUp() },
-    { id: 'player.volumeDown', section: 'Current Stream', title: 'Volume down', keywords: 'volume down quieter decrease', icon: { kind: 'lucide', name: 'volume-1' }, run: () => pc()?.volumeDown() },
-    { id: 'nav.nextStream', section: 'Quick Actions', title: 'Next followed stream', subtitle: 'Switch to the next live channel you follow', keywords: 'next followed channel switch surf cycle', icon: { kind: 'lucide', name: 'skip-forward' }, run: runCmd('nav.nextStream') },
-    { id: 'nav.prevStream', section: 'Quick Actions', title: 'Previous followed stream', subtitle: 'Switch to the previous live channel you follow', keywords: 'previous prev followed channel switch surf cycle', icon: { kind: 'lucide', name: 'skip-back' }, run: runCmd('nav.prevStream') },
+    { id: 'player.playPause', section: 'Current Stream', title: t('command-palette-sources-play-pause'), keywords: 'play pause resume video player', icon: { kind: 'lucide', name: 'play' }, run: () => pc()?.togglePlay() },
+    { id: 'player.mute', section: 'Current Stream', title: t('command-palette-sources-mute-unmute'), keywords: 'mute unmute audio sound volume', icon: { kind: 'lucide', name: 'volume-x' }, run: () => pc()?.toggleMute() },
+    { id: 'player.fullscreen', section: 'Current Stream', title: t('command-palette-sources-full-screen'), keywords: 'fullscreen full screen video player', icon: { kind: 'lucide', name: 'maximize' }, run: () => pc()?.toggleFullscreen() },
+    { id: 'player.pip', section: 'Current Stream', title: t('settings-row-picture-in-picture'), keywords: 'pip picture in picture mini player', icon: { kind: 'lucide', name: 'picture-in-picture-2' }, run: () => pc()?.togglePip() },
+    { id: 'player.volumeUp', section: 'Current Stream', title: t('command-palette-sources-volume-up'), keywords: 'volume up louder increase', icon: { kind: 'lucide', name: 'volume-2' }, run: () => pc()?.volumeUp() },
+    { id: 'player.volumeDown', section: 'Current Stream', title: t('command-palette-sources-volume-down'), keywords: 'volume down quieter decrease', icon: { kind: 'lucide', name: 'volume-1' }, run: () => pc()?.volumeDown() },
+    { id: 'nav.nextStream', section: 'Quick Actions', title: t('command-palette-sources-next-followed-title'), subtitle: t('command-palette-sources-next-followed-subtitle'), keywords: 'next followed channel switch surf cycle', icon: { kind: 'lucide', name: 'skip-forward' }, run: runCmd('nav.nextStream') },
+    { id: 'nav.prevStream', section: 'Quick Actions', title: t('command-palette-sources-prev-followed-title'), subtitle: t('command-palette-sources-prev-followed-subtitle'), keywords: 'previous prev followed channel switch surf cycle', icon: { kind: 'lucide', name: 'skip-back' }, run: runCmd('nav.prevStream') },
   ];
 }
 
-function buildOwnChannelItems(): PaletteItem[] {
+function buildOwnChannelItems(t: TranslateFn): PaletteItem[] {
   const { isAuthenticated, currentUser } = useAppStore.getState();
   const login = currentUser?.login || currentUser?.username;
   if (!isAuthenticated || !login) return [];
@@ -1508,8 +1548,8 @@ function buildOwnChannelItems(): PaletteItem[] {
     {
       id: 'nav.ownChannel',
       section: 'Quick Actions',
-      title: 'Your channel',
-      subtitle: 'Open your own chat, live or offline',
+      title: t('command-palette-sources-your-channel-title'),
+      subtitle: t('command-palette-sources-your-channel-subtitle'),
       keywords: 'my channel own chat offline room me mine self stream',
       icon: {
         kind: 'person',
@@ -1523,15 +1563,15 @@ function buildOwnChannelItems(): PaletteItem[] {
   ];
 }
 
-function buildPluginItems(): PaletteItem[] {
+function buildPluginItems(t: TranslateFn): PaletteItem[] {
   const app = () => useAppStore.getState();
   const updates = pluginUpdateCount();
   const actions: PaletteItem[] = [
     {
       id: 'qa.openMarketplace',
       section: 'Quick Actions',
-      title: 'Open Marketplace',
-      subtitle: 'Find, install and update plugins',
+      title: t('command-palette-sources-open-marketplace-title'),
+      subtitle: t('command-palette-sources-open-marketplace-subtitle'),
       keywords: 'marketplace plugins extensions install discover',
       icon: { kind: 'lucide', name: 'puzzle' },
       run: () => app().openMarketplace({ tab: 'discover' }),
@@ -1541,8 +1581,8 @@ function buildPluginItems(): PaletteItem[] {
           {
             id: 'qa.pluginUpdates',
             section: 'Quick Actions' as const,
-            title: `Plugin updates (${updates})`,
-            subtitle: 'Update installed plugins',
+            title: t('command-palette-sources-plugin-updates-title', { count: updates }),
+            subtitle: t('command-palette-sources-plugin-updates-subtitle'),
             keywords: 'plugin plugins updates update marketplace',
             icon: { kind: 'lucide' as const, name: 'puzzle' as const },
             run: () => app().openMarketplace({ tab: 'installed' }),
@@ -1550,7 +1590,7 @@ function buildPluginItems(): PaletteItem[] {
         ]
       : []),
   ];
-  const rows = currentPluginHits().map(
+  const rows = currentPluginHits(t).map(
     (hit): PaletteItem => ({
       id: hit.installed ? `plugin.${hit.id}` : `plugin.catalog.${hit.id}`,
       section: 'Quick Actions',
@@ -1566,25 +1606,25 @@ function buildPluginItems(): PaletteItem[] {
 }
 
 export function getStaticItems(
-  _localeRevision?: number,
+  t: TranslateFn,
   snippetSnapshot?: Pick<ReturnType<typeof useSnippetStore.getState>, 'customSnippets' | 'favoriteIds' | 'aliases'>,
   queueCount: number = useStreamQueueStore.getState().items.length,
 ): PaletteItem[] {
-  const quick = buildQuickActions(queueCount);
-  const settings = buildSettingsItems();
-  const snippets = getSnippetItems(snippetSnapshot);
-  const pluginItems = [...buildPluginItems(), ...getPluginPaletteItems()];
-  const socials = getCurrentStreamSocialItems();
-  const playerControls = buildPlayerControlItems();
-  const platforms = buildPlatformItems();
+  const quick = buildQuickActions(queueCount, t);
+  const settings = buildSettingsItems(t);
+  const snippets = getSnippetItems(t, snippetSnapshot);
+  const pluginItems = [...buildPluginItems(t), ...getPluginPaletteItems()];
+  const socials = getCurrentStreamSocialItems(t);
+  const playerControls = buildPlayerControlItems(t);
+  const platforms = buildPlatformItems(t);
   const items: PaletteItem[] = [
     ...platforms,
-    ...buildOwnChannelItems(),
+    ...buildOwnChannelItems(t),
     ...quick.map((it) => {
-      if (it.id === 'qa.sleep15') return { ...it, subtitle: sleepTimerSubtitle(15) };
-      if (it.id === 'qa.sleep30') return { ...it, subtitle: sleepTimerSubtitle(30) };
-      if (it.id === 'qa.sleep60') return { ...it, subtitle: sleepTimerSubtitle(60) };
-      if (it.id === 'qa.sleep120') return { ...it, subtitle: sleepTimerSubtitle(120) };
+      if (it.id === 'qa.sleep15') return { ...it, subtitle: sleepTimerSubtitle(15, t) };
+      if (it.id === 'qa.sleep30') return { ...it, subtitle: sleepTimerSubtitle(30, t) };
+      if (it.id === 'qa.sleep60') return { ...it, subtitle: sleepTimerSubtitle(60, t) };
+      if (it.id === 'qa.sleep120') return { ...it, subtitle: sleepTimerSubtitle(120, t) };
       return it;
     }),
     ...settings,
@@ -1601,12 +1641,12 @@ export function getStaticItems(
 
 // ---------- Followed channels (from AppStore) -------------------------------
 
-function streamToItem(stream: TwitchStream): PaletteItem {
+function streamToItem(stream: TwitchStream, t: TranslateFn): PaletteItem {
   const provider = streamProvider(stream);
   const subtitleParts: string[] = [];
   if (stream.game_name) subtitleParts.push(stream.game_name);
   if (typeof stream.viewer_count === 'number' && stream.viewer_count > 0) {
-    subtitleParts.push(`${stream.viewer_count.toLocaleString()} viewers`);
+    subtitleParts.push(t('viewers-count', { count: stream.viewer_count }));
   }
   const id =
     provider === 'twitch'
@@ -1616,7 +1656,7 @@ function streamToItem(stream: TwitchStream): PaletteItem {
     id,
     section: 'Followed Channels',
     title: stream.user_name || stream.user_login,
-    subtitle: subtitleParts.join(' · ') || 'Live',
+    subtitle: subtitleParts.join(' · ') || t('command-palette-sources-live'),
     avatarUrl: stream.profile_image_url || undefined,
     sevenTvId: sevenTvIdForStream(stream),
     initial: (stream.user_login || stream.user_name || '?').slice(0, 1).toUpperCase(),
@@ -1629,14 +1669,15 @@ function streamToItem(stream: TwitchStream): PaletteItem {
 }
 
 export function getFollowedItems(
+  t: TranslateFn,
   followed: readonly TwitchStream[] = useAppStore.getState().followedStreams,
   liveByKey: ReturnType<typeof useFollowsStore.getState>['liveByKey'] = useFollowsStore.getState().liveByKey,
 ): PaletteItem[] {
   const providerLive = Object.values(liveByKey).filter((r) => r.is_live);
-  return [...followed, ...providerLive].map(streamToItem);
+  return [...followed, ...providerLive].map((stream) => streamToItem(stream, t));
 }
 
-export function getCurrentStreamSocialItems(): PaletteItem[] {
+export function getCurrentStreamSocialItems(t: TranslateFn): PaletteItem[] {
   const stream = useAppStore.getState().currentStream;
   if (!isTwitchStream(stream) || !stream?.user_id) return [];
   const about = getCachedAbout(stream.user_id);
@@ -1644,7 +1685,7 @@ export function getCurrentStreamSocialItems(): PaletteItem[] {
   return about.social_links.map((link) => ({
     id: `cs.social.${link.name}.${link.url}`,
     section: 'Current Stream' as const,
-    title: `Open ${stream.user_name} on ${link.title || link.name}`,
+    title: t('command-palette-sources-open-social', { name: stream.user_name, platform: link.title || link.name }),
     subtitle: link.url.replace(/^https?:\/\/(www\.)?/, ''),
     keywords: `social ${link.name} ${link.title} ${stream.user_name} ${link.url}`.toLowerCase(),
     icon: { kind: 'social', platform: link.platform },
@@ -1654,6 +1695,7 @@ export function getCurrentStreamSocialItems(): PaletteItem[] {
 }
 
 export function getRecentChatterItems(
+  t: TranslateFn,
   usersMap: ReturnType<typeof useChatUserStore.getState>['users'] = useChatUserStore.getState().users,
 ): PaletteItem[] {
   const users = Array.from(usersMap.values());
@@ -1664,7 +1706,7 @@ export function getRecentChatterItems(
       id: `chatter.${u.userId}`,
       section: 'Recent Chatters' as const,
       title: u.displayName || u.username,
-      subtitle: `@${u.username} · seen in current chat`,
+      subtitle: t('palette-chatter-seen', { user: u.username.replace(/^@+/, '') }),
       keywords: `${u.username} ${u.displayName}`.toLowerCase(),
       twitchUserId: isTwitch ? u.userId : undefined,
       icon: {
@@ -1685,16 +1727,16 @@ export function getRecentChatterItems(
   });
 }
 
-function searchedStreamToItem(stream: TwitchStream): PaletteItem {
+function searchedStreamToItem(stream: TwitchStream, t: TranslateFn): PaletteItem {
   const provider = streamProvider(stream);
   const parts: string[] = [];
   if (stream.game_name) parts.push(stream.game_name);
   const hasViewers = typeof stream.viewer_count === 'number' && stream.viewer_count > 0;
   const live = hasViewers || stream.is_live === true;
   if (hasViewers) {
-    parts.push(`${stream.viewer_count.toLocaleString()} viewers · LIVE`);
+    parts.push(t('command-palette-sources-viewers-live', { count: stream.viewer_count }));
   } else {
-    parts.push(live ? 'LIVE' : 'Offline');
+    parts.push(live ? t('command-palette-sources-live-badge') : t('command-palette-sources-offline'));
   }
   const id =
     provider === 'twitch'
@@ -1723,12 +1765,12 @@ function searchedStreamToItem(stream: TwitchStream): PaletteItem {
   };
 }
 
-export async function searchTwitchChannels(query: string): Promise<PaletteItem[]> {
+export async function searchTwitchChannels(query: string, t: TranslateFn): Promise<PaletteItem[]> {
   const q = query.trim();
   if (!q) return [];
   try {
     const results = (await invoke('search_channels', { query: q })) as TwitchStream[];
-    return results.slice(0, 10).map(searchedStreamToItem);
+    return results.slice(0, 10).map((stream) => searchedStreamToItem(stream, t));
   } catch (err) {
     Logger.warn('[CommandPalette] Twitch search failed:', err);
     return [];
@@ -1737,6 +1779,7 @@ export async function searchTwitchChannels(query: string): Promise<PaletteItem[]
 
 export async function searchAllChannels(
   query: string,
+  t: TranslateFn,
   onProgress?: (items: PaletteItem[]) => void,
 ): Promise<PaletteItem[]> {
   const q = query.trim();
@@ -1747,11 +1790,11 @@ export async function searchAllChannels(
   try {
     await searchPlatforms(q, providers, (batch) => {
       batches.set(batch.provider, batch);
-      onProgress?.(mergeSearchBatches(providers, batches).slice(0, 12).map(searchedStreamToItem));
+      onProgress?.(mergeSearchBatches(providers, batches).slice(0, 12).map((stream) => searchedStreamToItem(stream, t)));
     });
-    return mergeSearchBatches(providers, batches).slice(0, 12).map(searchedStreamToItem);
+    return mergeSearchBatches(providers, batches).slice(0, 12).map((stream) => searchedStreamToItem(stream, t));
   } catch {
-    return searchTwitchChannels(q);
+    return searchTwitchChannels(q, t);
   }
 }
 
@@ -1767,7 +1810,7 @@ interface CategoryHit {
  *  browse the Home category page for that game, and one to open Drops with
  *  the game name pre-filled. Cap at 3 categories (so 6 rows max) to keep
  *  the section scannable when both streamers and categories return results. */
-export async function searchTwitchCategories(query: string): Promise<PaletteItem[]> {
+export async function searchTwitchCategories(query: string, t: TranslateFn): Promise<PaletteItem[]> {
   const q = query.trim();
   if (!q) return [];
   try {
@@ -1787,8 +1830,8 @@ export async function searchTwitchCategories(query: string): Promise<PaletteItem
         {
           id: `category.browse.${name}`,
           section: 'Categories',
-          title: `Browse ${name}`,
-          subtitle: 'Open the Home category page',
+          title: t('command-palette-sources-browse-category-title', { category: name }),
+          subtitle: t('command-palette-sources-browse-category-subtitle'),
           icon: { kind: 'category', boxArtUrl: box },
           keywords: `category browse ${name.toLowerCase()}`,
           exactNames: [name],
@@ -1797,8 +1840,8 @@ export async function searchTwitchCategories(query: string): Promise<PaletteItem
         {
           id: `category.drops.${name}`,
           section: 'Categories',
-          title: `View drops for ${name}`,
-          subtitle: 'Open Drops, filtered to this game',
+          title: t('command-palette-sources-view-drops-title', { category: name }),
+          subtitle: t('command-palette-sources-view-drops-subtitle'),
           icon: { kind: 'category', boxArtUrl: box, badge: 'drops' },
           keywords: `category drops ${name.toLowerCase()} campaigns`,
           run: () => useAppStore.getState().openDropsWithSearch(name),
@@ -1834,12 +1877,12 @@ function parseCategoryHits(raw: unknown): CategoryHit[] {
 /** One Tags row: opens the Tag page for `label`. `asked` is the text it
  *  answered, kept in its keywords so a tag Twitch matched with another
  *  spelling (an accent, a joined word) still scores for that text. */
-function tagItem(label: string, asked: string): PaletteItem {
+function tagItem(label: string, asked: string, t: TranslateFn): PaletteItem {
   return {
     id: `tag.open.${label}`,
     section: 'Tags',
-    title: `Streams tagged ${label}`,
-    subtitle: 'Open the Tag page',
+    title: t('command-palette-sources-streams-tagged-title', { tag: label }),
+    subtitle: t('command-palette-sources-streams-tagged-subtitle'),
     icon: { kind: 'lucide', name: 'hash' },
     keywords: `tag tags ${label.toLowerCase()} ${asked.toLowerCase()}`,
     run: () => useAppStore.getState().openTagPage([label]),
@@ -1850,14 +1893,14 @@ function tagItem(label: string, asked: string): PaletteItem {
  *  per tag Twitch names, or Rust's typed offer when it names none. Rust never
  *  answers an error (a failed read is no labels with the offer kept); a broken
  *  call is no rows. */
-export async function searchStreamTags(query: string): Promise<PaletteItem[]> {
+export async function searchStreamTags(query: string, t: TranslateFn): Promise<PaletteItem[]> {
   const q = query.trim();
   if (q.length < 2) return [];
   try {
     const answer = await invoke<TagSuggestions>('search_stream_tags', { query: q, limit: 3 });
     const labels = answer.labels.slice(0, 3);
     const shown = labels.length > 0 ? labels : answer.offer_typed ? [answer.offer_typed] : [];
-    return shown.map((label) => tagItem(label, q));
+    return shown.map((label) => tagItem(label, q, t));
   } catch (err) {
     Logger.warn('[CommandPalette] Twitch tag search failed:', err);
     return [];
@@ -1992,6 +2035,12 @@ export function loadRecentChannels(): StoredRecentChannel[] {
   }
 }
 
+function storedRecentDedupeKey(c: StoredRecentChannel): string {
+  return c.provider === 'twitch' && c.twitchUserId
+    ? `channel:twitch:${c.twitchUserId}`
+    : `channel:${makeKey(c.provider, c.login)}`;
+}
+
 export function pushRecentChannel(item: PaletteItem): void {
   if (!item.channel) return;
   try {
@@ -2008,7 +2057,7 @@ export function pushRecentChannel(item: PaletteItem): void {
     };
     const nextKey = channelDedupeKey(item);
     const next = loadRecentChannels().filter(
-      (c) => c.id !== snap.id && channelDedupeKey(recentChannelToItem(c)) !== nextKey,
+      (c) => c.id !== snap.id && storedRecentDedupeKey(c) !== nextKey,
     );
     next.unshift(snap);
     localStorage.setItem(RECENT_CHANNELS_KEY, JSON.stringify(next.slice(0, RECENT_MAX)));
@@ -2017,7 +2066,7 @@ export function pushRecentChannel(item: PaletteItem): void {
   }
 }
 
-export function recentChannelToItem(snap: StoredRecentChannel): PaletteItem {
+export function recentChannelToItem(snap: StoredRecentChannel, t: TranslateFn): PaletteItem {
   const ytChannelId = snap.provider === 'youtube' ? snap.channelId : undefined;
   const minimalStream: TwitchStream = {
     id: snap.twitchUserId || ytChannelId || snap.login,
@@ -2050,7 +2099,7 @@ export function recentChannelToItem(snap: StoredRecentChannel): PaletteItem {
     id: snap.id,
     section: 'Streamers',
     title: snap.title,
-    subtitle: 'Offline',
+    subtitle: t('command-palette-sources-offline'),
     avatarUrl: snap.avatarUrl,
     sevenTvId: snap.sevenTvId,
     initial: (snap.login || snap.title || '?').slice(0, 1).toUpperCase(),
@@ -2085,7 +2134,7 @@ const RESERVED_CHANNEL_SEGMENTS = new Set([
   'search',
 ]);
 
-export function directChannelUrlItem(rawQuery: string): PaletteItem | null {
+export function directChannelUrlItem(rawQuery: string, t: TranslateFn): PaletteItem | null {
   const q = rawQuery.trim();
   if (!q) return null;
   const fromChannel = parseChannelInput(q);
@@ -2103,7 +2152,7 @@ export function directChannelUrlItem(rawQuery: string): PaletteItem | null {
   return {
     id: `direct.${makeKey(provider, channel)}`,
     section: 'Streamers',
-    title: `Open ${channel} on ${label}`,
+    title: t('command-palette-sources-open-direct', { channel, platform: label }),
     subtitle: q,
     keywords: `${provider} ${channel} ${q}`.toLowerCase(),
     exactNames: [q],
@@ -2117,7 +2166,7 @@ export function directChannelUrlItem(rawQuery: string): PaletteItem | null {
           resolved = await resolveKickSlug(channel);
         }
       } catch (err) {
-        useAppStore.getState().addToast(lookupError(err, label), 'error');
+        useAppStore.getState().addToast(lookupError(err, label, translate), 'error');
         return;
       }
       const minimalStream: TwitchStream = {

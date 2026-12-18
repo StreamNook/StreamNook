@@ -217,7 +217,7 @@ describe('BadgeOrderPreview', () => {
   it('the caption names exactly the drawn tiers, in drawn order', () => {
     draw(D, (tier) => tier !== 'ffz' && tier !== 'dankchat');
     const text = host.textContent ?? '';
-    expect(text).toContain('Sample badges from Twitch, Chatterino, Limerino and StreamNook');
+    expect(text).toContain('Sample badges from Twitch, Chatterino, Limerino, and StreamNook');
     expect(text).not.toContain('FFZ');
     expect(text).not.toContain('DankChat');
   });

@@ -29,12 +29,14 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 
 use crate::models::chat_layout::ChatMessage;
 use crate::rt::AppHandle;
 use crate::services::chat_rules::F_SYSTEM;
 use crate::services::count_text::compact;
 use crate::services::emote_moment;
+use crate::services::i18n::{t, t_args};
 use crate::services::providers::key::{is_provider_id, strip_own_prefix};
 
 /// Tauri event carrying a [`PulseView`] whenever a watched room's pulse changes.
@@ -275,24 +277,30 @@ pub fn trend_of(line: &[Option<u64>]) -> &'static str {
 /// "Last 40 min", "Last 1 hr 20 min", or what a line with under two points is waiting for.
 pub fn span_words(line: &[Option<u64>]) -> String {
     let Some(first) = line.iter().position(Option::is_some) else {
-        return "The line starts once viewers come in".to_string();
+        return t("rs-stream-pulse-span-waiting-viewers");
     };
     let minutes = line.len() - first;
     if line.iter().filter(|s| s.is_some()).count() < 2 || minutes < 2 {
-        return "The line starts in a minute".to_string();
+        return t("rs-stream-pulse-span-starts-soon");
     }
     match (minutes / 60, minutes % 60) {
-        (0, m) => format!("Last {m} min"),
-        (h, 0) => format!("Last {h} hr"),
-        (h, m) => format!("Last {h} hr {m} min"),
+        (0, m) => t_args("rs-stream-pulse-span-min", &[("minutes", FluentValue::from(m as i64))]),
+        (h, 0) => t_args("rs-stream-pulse-span-hr", &[("hours", FluentValue::from(h as i64))]),
+        (h, m) => t_args(
+            "rs-stream-pulse-span-hr-min",
+            &[("hours", FluentValue::from(h as i64)), ("minutes", FluentValue::from(m as i64))],
+        ),
     }
 }
 
 /// "Chat 96 a minute", or a quiet chat's line.
 pub fn chat_words(per_min: u32) -> String {
     match per_min {
-        0 => "Chat is quiet".to_string(),
-        n => format!("Chat {} a minute", compact(u64::from(n))),
+        0 => t("rs-stream-pulse-chat-quiet"),
+        n => {
+            let rate = compact(u64::from(n));
+            t_args("rs-stream-pulse-chat-rate", &[("rate", FluentValue::from(rate.as_str()))])
+        }
     }
 }
 
@@ -315,30 +323,54 @@ fn view_of(room: &mut Room, now: i64) -> PulseView {
         .collect();
     room.had_emotes |= !emotes.is_empty();
     let trend = trend_of(&line);
-    let viewers_words = viewers.map(|v| format!("{} watching", compact(v)));
-    let peak_words = (room.peak > 0).then(|| format!("Peak {}", compact(room.peak)));
+    let viewers_words = viewers.map(|v| {
+        let count = compact(v);
+        t_args("rs-stream-pulse-watching", &[("count", FluentValue::from(count.as_str()))])
+    });
+    let peak_words = (room.peak > 0).then(|| {
+        let count = compact(room.peak);
+        t_args("rs-stream-pulse-peak", &[("count", FluentValue::from(count.as_str()))])
+    });
     let chat = chat_words(chat_per_min);
-    let pulse_spoken = match &viewers_words {
-        Some(v) => {
-            let trend_words = match trend {
-                "up" => ", rising",
-                "down" => ", falling",
-                _ => "",
-            };
-            let peak = peak_words.as_deref().map(|p| format!(", {p}")).unwrap_or_default();
-            format!("{v}{trend_words}{peak}. {chat}.")
-        }
-        None => format!("{chat}."),
+    let pulse_spoken = match (&viewers_words, &peak_words) {
+        (Some(v), Some(p)) => t_args(
+            "rs-stream-pulse-spoken-with-peak",
+            &[
+                ("trend", FluentValue::from(trend)),
+                ("viewers", FluentValue::from(v.as_str())),
+                ("peak", FluentValue::from(p.as_str())),
+                ("chat", FluentValue::from(chat.as_str())),
+            ],
+        ),
+        (Some(v), None) => t_args(
+            "rs-stream-pulse-spoken-no-peak",
+            &[
+                ("trend", FluentValue::from(trend)),
+                ("viewers", FluentValue::from(v.as_str())),
+                ("chat", FluentValue::from(chat.as_str())),
+            ],
+        ),
+        (None, _) => t_args("rs-stream-pulse-spoken-chat-only", &[("chat", FluentValue::from(chat.as_str()))]),
     };
-    let board_words = (room.had_emotes && emotes.is_empty()).then(|| "Chat's catching its breath".to_string());
+    let board_words = (room.had_emotes && emotes.is_empty()).then(|| t("rs-stream-pulse-board-quiet"));
     let board_spoken = if emotes.is_empty() {
-        board_words.clone().unwrap_or_else(|| "No emotes yet".to_string())
+        board_words.clone().unwrap_or_else(|| t("rs-stream-pulse-board-empty"))
     } else {
         let parts: Vec<String> = emotes
             .iter()
-            .map(|e| format!("{}, {} {}", e.name, e.count_words, if e.chatters == 1 { "chatter" } else { "chatters" }))
+            .map(|e| {
+                t_args(
+                    "rs-stream-pulse-board-emote-item",
+                    &[
+                        ("name", FluentValue::from(e.name.as_str())),
+                        ("shown", FluentValue::from(e.count_words.as_str())),
+                        ("count", FluentValue::from(i64::from(e.chatters))),
+                    ],
+                )
+            })
             .collect();
-        format!("Top emotes this minute: {}", parts.join("; "))
+        let items = parts.join("; ");
+        t_args("rs-stream-pulse-board-spoken", &[("items", FluentValue::from(items.as_str()))])
     };
     PulseView {
         provider: room.provider.clone(),

@@ -74,10 +74,13 @@ import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { CheerBar } from '../chat/CheerBar';
 import { TimeoutDetails } from '../chat/TimeoutDetails';
 import { ReplyContextCard } from '../chat/ReplyContextCard';
-import { CaretDown, MagnifyingGlass, PaperPlaneTilt, WarningCircle } from 'phosphor-react';
+import { CaretDown, MagnifyingGlass, WarningCircle } from 'phosphor-react';
+import { ComposerSendButton } from '../chat/ComposerSendButton';
 import { useCheerPromptStore } from '../../stores/cheerPromptStore';
 import { openBadgeInfo } from '../../stores/badgeSpotlightStore';
 import { twitchRowBadgeRef, type TwitchRowBadgeInfo } from '../../utils/badgeSpotlight';
+import { t as translate, useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 interface BlendedChannel {
   channel: string;
@@ -149,6 +152,8 @@ function BlendedChatPaneInner({
   /** No own background: the host paints the (glass) ground. */
   transparent?: boolean;
 }) {
+  const t = useT();
+  const fmt = useFormat();
   // The merge itself is shared with the main chat panel (hooks/useBlendedChatSource),
   // so both surfaces order, dedupe and reconcile a multi-source feed identically.
   const [paused, setPaused] = useState(false);
@@ -542,16 +547,16 @@ function BlendedChatPaneInner({
         const expectedRoomsKey = blendedRoomsKey;
         const message =
           adHocRejected && profileRejected
-            ? 'Your filters and chat profile hide this message'
+            ? translate('blended-chat-pane-hidden-filters-profile')
             : profileRejected
-              ? 'Your chat profile hides this message'
-              : 'Your filters hide this message';
+              ? translate('blended-chat-pane-hidden-profile')
+              : translate('blended-chat-pane-hidden-filters');
         const label =
           adHocRejected && profileRejected
-            ? 'Clear filters and profile'
+            ? translate('blended-chat-pane-clear-filters-profile')
             : profileRejected
-              ? 'Switch to Default'
-              : 'Clear filters';
+              ? translate('blended-chat-pane-switch-default')
+              : translate('blended-chat-pane-clear-filters');
         useAppStore.getState().addToast(message, 'info', {
           label,
           onClick: () => {
@@ -596,10 +601,10 @@ function BlendedChatPaneInner({
       if (outcome === 'collapsed_or_hidden') {
         useAppStore
           .getState()
-          .addToast('Your chat settings hide this message', 'info');
+          .addToast(translate('blended-chat-pane-hidden-settings'), 'info');
         return 'collapsed_or_hidden';
       }
-      useAppStore.getState().addToast('This message is too old to still be in chat', 'info');
+      useAppStore.getState().addToast(translate('blended-chat-pane-too-old'), 'info');
       return 'missing';
     },
     [
@@ -815,10 +820,20 @@ function BlendedChatPaneInner({
   const selected = useMemo(() => channels.filter(isOn), [channels, isOn]);
   const accountId = useAppStore((s) => s.currentUser?.user_id);
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
-  const twitchRooms = useMemo(
-    () => readOnly ? [] : channels.filter((c) => provOf(c) === 'twitch').map((c) => c.channel),
+  const twitchChannels = useMemo(
+    () => (readOnly ? [] : channels.filter((c) => provOf(c) === 'twitch')),
     [channels, readOnly],
   );
+  const twitchRooms = useMemo(
+    () => twitchChannels.map((c) => c.channel),
+    [twitchChannels],
+  );
+  const activeIdentityTwitchChannel = useMemo(() => {
+    const selectedTwitch = selected.filter((c) => provOf(c) === 'twitch');
+    if (selectedTwitch.length === 1) return selectedTwitch[0];
+    if (twitchChannels.length === 1) return twitchChannels[0];
+    return null;
+  }, [selected, twitchChannels]);
   const restrictions = useChatRestrictions(twitchRooms, accountId);
   const restrictionFor = useCallback(
     (c: BlendedChannel) => provOf(c) === 'twitch' ? restrictions.get(twitchRoomLogin(c.channel)) : undefined,
@@ -831,26 +846,26 @@ function BlendedChatPaneInner({
   const canSendTo = useCallback(
     (c: BlendedChannel) => {
       const p = provOf(c);
-      if (p === 'twitch') return !restrictionFor(c);
+      if (p === 'twitch') return isAuthenticated && !restrictionFor(c);
       if (p === 'kick') return kickConnected;
       if (p === 'youtube') return youtubeConnected;
       if (p === 'tiktok') return tiktokConnected;
       return false;
     },
-    [kickConnected, youtubeConnected, tiktokConnected, restrictionFor],
+    [isAuthenticated, kickConnected, youtubeConnected, tiktokConnected, restrictionFor],
   );
   // The per-source picker badge: 'login' (connect to send), 'readonly' (no send
   // path at all), or null (good to go).
   const sendStatus = useCallback(
     (c: BlendedChannel): 'login' | 'readonly' | null => {
       const p = provOf(c);
-      if (p === 'twitch') return null;
+      if (p === 'twitch') return isAuthenticated ? null : 'login';
       if (p === 'kick') return kickConnected ? null : 'login';
       if (p === 'youtube') return youtubeConnected ? null : 'login';
       if (p === 'tiktok') return tiktokConnected ? null : 'login';
       return 'readonly';
     },
-    [kickConnected, youtubeConnected, tiktokConnected],
+    [isAuthenticated, kickConnected, youtubeConnected, tiktokConnected],
   );
   const sendableSelected = useMemo(() => selected.filter(canSendTo), [selected, canSendTo]);
   const restrictedTargets = (replyingTo ? [replyingTo.channel] : selected).filter((c) => restrictionFor(c));
@@ -1136,12 +1151,12 @@ function BlendedChatPaneInner({
   // Summary label for the picker button.
   const summary =
     selected.length === 0
-      ? 'No chats selected'
+      ? t('blended-chat-pane-no-chats-selected')
       : selected.length === channels.length
-      ? `All ${channels.length} chat${channels.length > 1 ? 's' : ''}`
+      ? t('blended-chat-pane-all-chats', { count: channels.length })
       : selected.length === 1
       ? `${selected[0].channelName} · ${PROVIDERS[provOf(selected[0])]?.label ?? provOf(selected[0])}`
-      : `${selected.length} of ${channels.length} chats`;
+      : t('blended-chat-pane-some-chats', { selected: selected.length, total: channels.length });
 
   return (
     <div
@@ -1153,10 +1168,20 @@ function BlendedChatPaneInner({
         <>
           <div className="flex items-center justify-between gap-2 border-b border-borderSubtle bg-glass/40 px-2.5 py-1.5 backdrop-blur-md">
             <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-textSecondary">
-              Blended chat · {channels.length} {channels.length === 1 ? 'room' : 'rooms'}
+              {t('blended-chat-pane-title', { count: channels.length })}
             </span>
             <div className="flex shrink-0 items-center gap-1.5">
-              {twitchRooms.length > 0 && isAuthenticated && Boolean(accountId) && <ChatIdentityPopover variant="bar" />}
+              {twitchRooms.length > 0 && isAuthenticated && Boolean(accountId) && (
+                <ChatIdentityPopover
+                  variant="bar"
+                  channelLogin={
+                    activeIdentityTwitchChannel
+                      ? twitchRoomLogin(activeIdentityTwitchChannel.channel)
+                      : undefined
+                  }
+                  channelDisplayName={activeIdentityTwitchChannel?.channelName}
+                />
+              )}
               <ChatProfilePopover variant="bar" />
               <ChatFilterPopover
                 channelKey="blended"
@@ -1165,11 +1190,11 @@ function BlendedChatPaneInner({
                 variant="bar"
               />
               <ChatTranslateButton chat={BLENDED_AUTO_TRANSLATE_KEY} rooms={blendedSliceKeys} variant="bar" />
-              <Tooltip content="Search blended chat (Ctrl+F)" side="bottom">
+              <Tooltip content={t('blended-chat-pane-search-tooltip')} side="bottom">
                 <button
                   type="button"
                   onClick={() => setSearchOpen((o) => !o)}
-                  aria-label="Search blended chat"
+                  aria-label={t('blended-chat-pane-search')}
                   aria-pressed={searchOpen}
                   className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors ${
                     searchOpen
@@ -1205,12 +1230,12 @@ function BlendedChatPaneInner({
           isPaused={paused}
           onScroll={onScroll}
           onPauseIntent={onPauseIntent}
-          onUsernameClick={handleUsernameClick}
-          onReplyClick={handleReplyClick}
-          onMessageCopy={handleMessageCopy}
+          onUsernameClick={readOnly ? undefined : handleUsernameClick}
+          onReplyClick={readOnly ? undefined : handleReplyClick}
+          onMessageCopy={readOnly ? undefined : handleMessageCopy}
           onEmoteRightClick={noop}
-          onUsernameRightClick={handleUsernameRightClick}
-          onBadgeClick={handleBadgeClick}
+          onUsernameRightClick={readOnly ? undefined : handleUsernameRightClick}
+          onBadgeClick={readOnly ? undefined : handleBadgeClick}
           highlightedMessageId={highlightedMessageId}
           deletedMessageIds={deletedMessageIds}
           clearedUserContexts={clearedUserContexts}
@@ -1226,7 +1251,7 @@ function BlendedChatPaneInner({
             (Boolean(blendedFilterId) || blendedFilterIds.length > 0) &&
             messages.length > 0 &&
             repeatProjection.visible.length === 0
-              ? 'No messages match active filters'
+              ? t('blended-chat-pane-no-match')
               : null
           }
         />
@@ -1279,7 +1304,7 @@ function BlendedChatPaneInner({
               className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white shadow-lg chrome-glaze chrome-glaze--control chrome-glaze--frosted"
             >
               <CaretDown size={16} weight="bold" aria-hidden />
-              <span>Chat Paused{newSincePause > 0 ? ` (${newSincePause} new)` : ''}</span>
+              <span>{newSincePause > 0 ? t('blended-chat-pane-paused-new', { count: newSincePause }) : t('blended-chat-pane-paused')}</span>
               <CaretDown size={16} weight="bold" aria-hidden />
             </button>
           </div>
@@ -1316,7 +1341,7 @@ function BlendedChatPaneInner({
         {refusedNote && body && body === refusedNote.text.trim() && (
           <div className="mb-1.5 flex items-center gap-1.5 text-xs" role="alert">
             <WarningCircle size={13} weight="fill" className="shrink-0 text-warning" aria-hidden />
-            <span className="min-w-0 flex-1 text-textSecondary">Not sent: {refusedNote.reason}</span>
+            <span className="min-w-0 flex-1 text-textSecondary">{t('blended-chat-pane-not-sent', { reason: refusedNote.reason })}</span>
             <span className="text-textMuted" aria-hidden>·</span>
             <button
               type="button"
@@ -1324,26 +1349,26 @@ function BlendedChatPaneInner({
               disabled={slowWait > 0 || waitingForSend || !targets.length}
               className="shrink-0 px-1 font-semibold text-accent hover:opacity-80 disabled:opacity-50"
             >
-              Send again
+              {t('blended-chat-pane-send-again')}
             </button>
           </div>
         )}
         {retryRooms && (
           <p id={retryNoticeId} className="mb-1.5 text-xs text-textSecondary">
             {targets.length
-              ? `Retry in ${targets.map((c) => c.channelName).join(', ')}`
-              : 'Select a remaining chat to retry this message.'}
+              ? t('blended-chat-pane-retry-in', { rooms: fmt.list(targets.map((c) => c.channelName)) })
+              : t('blended-chat-pane-retry-select')}
           </p>
         )}
         {slowWait > 0 && (
           <p id={slowNoticeId} className="mb-1.5 text-xs tabular-nums text-warning">
-            Slow mode · Send again in {slowWait}s
+            {t('blended-chat-pane-slow-mode', { seconds: slowWait })}
           </p>
         )}
         <div className="relative flex items-center gap-2">
           {/* Target picker: themed, grouped-by-provider, multi-select. */}
           <div ref={pickerRef} onPointerDownCapture={markInsidePicker} className="relative shrink-0">
-            <Tooltip content="Choose which chats to send to">
+            <Tooltip content={t('blended-chat-pane-choose-targets')}>
               <button
                 type="button"
                 onClick={() => setPickerOpen((o) => !o)}
@@ -1402,19 +1427,19 @@ function BlendedChatPaneInner({
                                 <span className="min-w-0 flex-1 truncate">{c.channelName}</span>
                               </button>
                               {status === 'login' && (
-                                <Tooltip content="Sign in from Account Connections">
+                                <Tooltip content={t('blended-chat-pane-sign-in-tooltip')}>
                                   <button
                                     type="button"
                                     onClick={openConnections}
                                     className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-400 transition-colors hover:bg-amber-500/30"
                                   >
-                                    Log in
+                                    {t('blended-chat-pane-log-in')}
                                   </button>
                                 </Tooltip>
                               )}
                               {status === 'readonly' && (
                                 <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-textMuted">
-                                  Read-only
+                                  {t('blended-chat-pane-read-only')}
                                 </span>
                               )}
                             </div>
@@ -1447,29 +1472,28 @@ function BlendedChatPaneInner({
             placeholder={
               inputRestricted ? '' : replyingTo
                 ? canSendTo(replyingTo.channel)
-                  ? `Reply to ${replyingTo.username}…`
-                  : `Log in to reply on ${PROVIDERS[provOf(replyingTo.channel)]?.label ?? provOf(replyingTo.channel)}…`
+                  ? t('blended-chat-pane-reply-to', { name: replyingTo.username })
+                  : t('blended-chat-pane-log-in-to-reply', { provider: PROVIDERS[provOf(replyingTo.channel)]?.label ?? provOf(replyingTo.channel) })
                 : sendableSelected.length === 0
-                ? 'Log in to send to these chats…'
+                ? t('blended-chat-pane-log-in-to-send')
                 : sendableSelected.length < selected.length
-                ? `Send to ${sendableSelected.length} connected chat${sendableSelected.length > 1 ? 's' : ''}…`
+                ? t('blended-chat-pane-send-connected', { count: sendableSelected.length })
                 : selected.length > 1
-                ? 'Send to selected chats…'
-                : 'Send a message…'
+                ? t('blended-chat-pane-send-selected')
+                : t('blended-chat-pane-send-message')
             }
-            className="glass-input min-w-0 flex-1 rounded-md px-3 py-2 text-sm text-textPrimary placeholder-textSecondary focus:outline-none"
+            className="glass-input sn-composer-input min-w-0 flex-1 rounded-md px-3 pb-[7px] pt-[9px] text-sm leading-[1.4] text-textPrimary focus:outline-none"
           />
-          <Tooltip content="Send">
-            <button
-              type="button"
+          <Tooltip content={t('blended-chat-pane-send')}>
+            <ComposerSendButton
               onClick={handleSend}
-              data-chat-restricted={inputRestricted ? '' : undefined}
+              restricted={inputRestricted}
               aria-describedby={describedBy(inputRestricted)}
               disabled={!body || slowWait > 0 || targets.length === 0 || waitingForSend}
-              className="glass-button flex h-9 w-9 shrink-0 items-center justify-center self-center rounded text-white transition-all disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <PaperPlaneTilt size={20} weight="bold" aria-hidden />
-            </button>
+              ready={!!body && targets.length > 0 && !waitingForSend}
+              slowRemaining={slowWait}
+              slowTotal={slowWait}
+            />
           </Tooltip>
         </div>
       </div>

@@ -7,49 +7,37 @@ vi.mock('@tauri-apps/api/core', () => ({
 }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: () => Promise.resolve(() => {}) }));
 
-import { canCredit, creditLines, emoteLargeUrl, emoteProviderLabel, fetchEmoteCredit } from './emoteCredit';
+import { canCredit, creditLines, emoteLargeUrl, emoteProviderLabel, fetchEmoteCredit, type EmoteCredit } from './emoteCredit';
 import { matchEmotes } from './emoteMatch';
 import wire from './emoteCardWire.json';
+import { t } from '../i18n';
 
 describe('creditLines', () => {
-  it('credits the Twitch artist and names the owning channel', () => {
+  it("prints Rust's hover lines as they come, in whatever language they are in", () => {
     expect(
-      creditLines('twitch', { provider: 'twitch', ownerName: 'pokimane', artistName: 'Seabii', kindLabel: 'Sub emote' }),
-    ).toEqual(['Art by Seabii', 'pokimane · Sub emote']);
+      creditLines('twitch', {
+        provider: 'twitch',
+        ownerName: 'pokimane',
+        artistName: 'Seabii',
+        kindLabel: 'Sub-Emote',
+        hoverLine: 'Gezeichnet von Seabii',
+        hoverDetail: 'pokimane · Sub-Emote',
+      }, t),
+    ).toEqual(['Gezeichnet von Seabii', 'pokimane · Sub-Emote']);
   });
 
-  it('names the channel when Twitch records no artist', () => {
-    expect(creditLines('twitch', { provider: 'twitch', ownerName: 'xqc', kindLabel: 'Sub emote' })).toEqual([
-      'From xqc',
-      'Twitch · Sub emote',
-    ]);
+  it('maps the wire answer to the same lines Rust worded', () => {
+    expect(creditLines('bttv', wire.bttv.mapped as EmoteCredit, t)).toEqual(['by NightDev', 'Channel emote · BetterTTV']);
   });
 
-  it('a Twitch global has no owner', () => {
-    expect(creditLines('twitch', { provider: 'twitch', kindLabel: 'Global emote' })).toEqual(['Twitch', 'Global emote']);
-  });
-
-  it('credits a 7TV uploader and an alias', () => {
-    expect(
-      creditLines('7tv', { provider: '7tv', ownerName: 'Alpha', originalName: 'xqcTours', kindLabel: 'Channel emote' }),
-    ).toEqual(['by Alpha', 'Alias of xqcTours · 7TV']);
-    expect(creditLines('7tv', { provider: '7tv', ownerName: 'Alpha', kindLabel: 'Channel emote' })).toEqual([
-      'by Alpha',
-      'Channel emote · 7TV',
-    ]);
-  });
-
-  it('shows the FFZ artist and who added it', () => {
-    expect(creditLines('ffz', { provider: 'ffz', ownerName: 'Own', artistName: 'Drawer' })).toEqual([
-      'Art by Drawer',
-      'Added by Own · FrankerFaceZ',
-    ]);
+  it('never adds English of its own around a translated kind', () => {
+    expect(creditLines('twitch', { provider: 'twitch', kindLabel: 'Emote global' }, t)).toEqual(['Twitch', 'Emote global']);
   });
 
   it('falls back to the provider while nothing is known', () => {
-    expect(creditLines('bttv', null)).toEqual(['BetterTTV', '']);
-    expect(creditLines('kick', null)).toEqual(['Kick', '']);
-    expect(emoteProviderLabel('nope')).toBe('Emote');
+    expect(creditLines('bttv', null, t)).toEqual(['BetterTTV', '']);
+    expect(creditLines('kick', null, t)).toEqual(['Kick', '']);
+    expect(emoteProviderLabel('nope', t)).toBe('Emote');
   });
 });
 

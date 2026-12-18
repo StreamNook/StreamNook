@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CaretLeft, ShareNetwork } from 'phosphor-react';
 import { invoke } from '@tauri-apps/api/core';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import { useMobileNavStore } from '../navStore';
 import { DrillInScreen } from '../ui/DrillInScreen';
@@ -75,6 +76,7 @@ export const CategoryStreamsScreen: React.FC = () => {
 };
 
 const CategoryStreamsList: React.FC<{ category: Category }> = ({ category }) => {
+  const t = useT();
   const openBrowseCategory = useMobileNavStore((s) => s.openBrowseCategory);
   const startStream = useAppStore((s) => s.startStream);
   const activeHypeTrainChannels = useAppStore((s) => s.activeHypeTrainChannels);
@@ -340,11 +342,11 @@ const CategoryStreamsList: React.FC<{ category: Category }> = ({ category }) => 
   const firstLoading = tagMode ? tagList.loading : loading;
   const empty = tagMode
     ? selected.length === 1
-      ? 'No live streams match that tag.'
-      : 'No live streams match those tags.'
+      ? t('m-category-streams-screen-no-match-tag')
+      : t('m-category-streams-screen-no-match-tags')
     : loadFailed
-      ? "Couldn't load streams"
-      : 'No live streams in this category.';
+      ? t('m-category-streams-screen-load-failed')
+      : t('m-category-streams-screen-empty');
 
   return (
     <>
@@ -352,38 +354,38 @@ const CategoryStreamsList: React.FC<{ category: Category }> = ({ category }) => 
         <button
           onClick={() => openBrowseCategory(null)}
           className="sn-touch flex items-center justify-center text-textSecondary"
-          aria-label="Back to Browse"
+          aria-label={t('m-category-streams-screen-back')}
         >
           <CaretLeft size={22} />
         </button>
         {!nameless ? (
           <h1 className="min-w-0 flex-1 truncate text-lg font-bold text-textPrimary">{category.name}</h1>
         ) : recordState === 'missing' ? (
-          <p className="min-w-0 flex-1 truncate text-sm text-textSecondary">There's no Twitch category with this id.</p>
+          <p className="min-w-0 flex-1 truncate text-sm text-textSecondary">{t('m-category-streams-screen-missing')}</p>
         ) : recordState === 'failed' ? (
           <>
-            <p className="min-w-0 flex-1 truncate text-sm text-textSecondary">Couldn't load this category</p>
+            <p className="min-w-0 flex-1 truncate text-sm text-textSecondary">{t('m-category-streams-screen-category-failed')}</p>
             <button
               type="button"
               onClick={retryName}
               className="sn-touch ml-auto shrink-0 px-2 text-sm font-semibold text-accent"
             >
-              Try again
+              {t('common-try-again')}
             </button>
           </>
         ) : (
           // The title's height, so nothing moves when the name lands.
           <div className="min-w-0 flex-1">
             <div className="h-5 w-40 max-w-full rounded-md bg-surface animate-pulse" aria-hidden />
-            <span className="sr-only">Loading category</span>
+            <span className="sr-only">{t('m-category-streams-screen-loading')}</span>
           </div>
         )}
         {!nameless && (
-          <Tooltip content="Share category">
+          <Tooltip content={t('m-category-streams-screen-share')}>
             <button
               type="button"
               onClick={share}
-              aria-label="Share category"
+              aria-label={t('m-category-streams-screen-share')}
               className="sn-touch ml-auto shrink-0 flex items-center justify-center text-textSecondary"
             >
               <ShareNetwork size={20} />
@@ -434,7 +436,7 @@ const CategoryStreamsList: React.FC<{ category: Category }> = ({ category }) => 
             <div ref={moreSentinel} className="sn-tabbar-clearance">
               {(tagMode ? tagList.loadingMore : loadingMore) && (
                 <div className="py-4 text-center text-[12px] text-textMuted">
-                  Loading more streams
+                  {t('m-category-streams-screen-loading-more')}
                 </div>
               )}
             </div>

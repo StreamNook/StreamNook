@@ -1,6 +1,7 @@
 import type { HTMLAttributes } from 'react';
 import { Fire } from 'phosphor-react';
 import { streakWording } from '../../utils/streakWording';
+import { useT } from '../../i18n';
 
 const THEME_INK = 'text-[#fcd34d] [html[data-theme-tone=light]_&]:text-[#92400e]';
 const DARK_INK = 'text-[#fcd34d]';
@@ -19,10 +20,12 @@ export const StreakMark = ({
   size?: number;
   ground?: 'theme' | 'dark';
   className?: string;
-} & Omit<HTMLAttributes<HTMLSpanElement>, 'children' | 'className'>) => (
+} & Omit<HTMLAttributes<HTMLSpanElement>, 'children' | 'className'>) => {
+  const t = useT();
+  return (
   <span
     role="img"
-    aria-label={streakWording(count)}
+    aria-label={streakWording(count, t)}
     {...rest}
     className={`inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold leading-none tabular-nums ${
       ground === 'dark' ? DARK_INK : THEME_INK
@@ -31,4 +34,5 @@ export const StreakMark = ({
     <Fire size={size} weight="fill" aria-hidden />
     {count}
   </span>
-);
+  );
+};

@@ -18,9 +18,11 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 
 use serde_json::{json, Value};
+use sn_i18n::FluentValue;
 
 use crate::models::automations::{is_kick_sender, Action, SenderRole};
 use crate::services::chat_send_limiter::Role;
+use crate::services::i18n::{t, t_args};
 use crate::services::providers::kick_door::KickOutcome;
 use crate::services::twitch_service::{DoorOutcome, SearchFail};
 use crate::services::whisper_recipients;
@@ -83,7 +85,7 @@ impl Holds {
     pub fn reserve_mod(&mut self, now: i64) -> Result<i64, String> {
         self.prune_mod(now);
         if self.mod_times.len() >= MOD_PER_MINUTE {
-            return Err("Moderation is limited to 10 actions a minute".into());
+            return Err(t("rs-doors-mod-limit"));
         }
         // A strictly increasing stamp, so two reservations in one ms stay two.
         let stamp = self.mod_times.back().map_or(now, |last| now.max(*last + 1));
@@ -166,10 +168,10 @@ impl Holds {
     ) -> Result<ShoutPrior, String> {
         let key = (room.to_string(), target.to_string());
         if self.shout_room.get(room).is_some_and(|u| *u > now) {
-            return Err("Shoutouts are limited to one every 2 minutes".into());
+            return Err(t("rs-doors-shoutout-room-limit"));
         }
         if self.shout_target.get(&key).is_some_and(|u| *u > now) {
-            return Err("They were already shouted out in the last hour".into());
+            return Err(t("rs-doors-shoutout-target-limit"));
         }
         let prior = ShoutPrior {
             room: self.shout_room.get(room).copied(),
@@ -267,13 +269,13 @@ pub fn exact_category(rows: &[Value], query: &str) -> Option<String> {
 /// of your accounts" (a VIP or a raider is a normal target). Pure.
 pub fn target_rail(compiled: &Compiled, facts: &Facts, shoutout: bool) -> Result<(), String> {
     if compiled.is_mine(&facts.user_id) {
-        return Err("That's one of your accounts".into());
+        return Err(t("rs-doors-target-own-account"));
     }
     if shoutout {
         return Ok(());
     }
     if facts.shared_partner {
-        return Err("That message is from a Shared Chat partner".into());
+        return Err(t("rs-doors-target-shared-partner"));
     }
     if facts.roles.iter().any(|r| {
         matches!(
@@ -281,7 +283,7 @@ pub fn target_rail(compiled: &Compiled, facts: &Facts, shoutout: bool) -> Result
             SenderRole::Broadcaster | SenderRole::Moderator | SenderRole::Vip
         )
     }) {
-        return Err("Moderators, VIPs and the broadcaster can't be moderated".into());
+        return Err(t("rs-doors-target-protected-role"));
     }
     Ok(())
 }
@@ -462,7 +464,7 @@ pub(crate) async fn run_door_action(
         }
         Action::Whisper { .. } | Action::Reply { .. } => {
             let Some(to) = whisper_recipient(action, &job.facts, rule.is_whisper_rule()) else {
-                return skip(engine, job, "Pick a person you have whispered with");
+                return skip(engine, job, &t("rs-doors-pick-whisper-person"));
             };
             Call::Whisper {
                 to,
@@ -471,7 +473,7 @@ pub(crate) async fn run_door_action(
         }
         Action::Timeout { seconds, .. } => {
             let Some(target) = target_of(&job.facts) else {
-                return skip(engine, job, "No person to time out");
+                return skip(engine, job, &t("rs-doors-no-timeout-target"));
             };
             Call::Timeout {
                 target: target.to_string(),
@@ -481,7 +483,7 @@ pub(crate) async fn run_door_action(
         }
         Action::Delete { .. } => {
             if job.facts.message_id.is_empty() {
-                return skip(engine, job, "No message to delete");
+                return skip(engine, job, &t("rs-doors-no-delete-message"));
             }
             Call::Delete {
                 message_id: job.facts.message_id.clone(),
@@ -489,7 +491,7 @@ pub(crate) async fn run_door_action(
         }
         Action::Pin { seconds, .. } => {
             if job.facts.message_id.is_empty() {
-                return skip(engine, job, "No message to pin");
+                return skip(engine, job, &t("rs-doors-no-pin-message"));
             }
             Call::Pin {
                 message_id: job.facts.message_id.clone(),
@@ -498,7 +500,7 @@ pub(crate) async fn run_door_action(
         }
         Action::Shoutout { .. } => {
             let Some(target) = target_of(&job.facts) else {
-                return skip(engine, job, "No one to shout out");
+                return skip(engine, job, &t("rs-doors-no-shoutout-target"));
             };
             Call::Shoutout {
                 target: target.to_string(),
@@ -508,20 +510,20 @@ pub(crate) async fn run_door_action(
     };
     // The title and a marker are bounded again after expansion, before any request.
     match &call {
-        Call::Title(t) if t.chars().count() > super::command::TITLE_MAX => {
-            return skip(engine, job, "Titles can be at most 140 characters")
+        Call::Title(t_str) if t_str.chars().count() > super::command::TITLE_MAX => {
+            return skip(engine, job, &t("rs-command-title-max"))
         }
         Call::Marker {
             description: Some(d),
         } if d.chars().count() > super::command::MARKER_MAX => {
-            return skip(engine, job, "Keep a marker to 140 characters")
+            return skip(engine, job, &t("rs-command-marker-max"))
         }
         _ => {}
     }
 
     // Step 2: verify send_as (the owner is verified for the claim below).
     let Some(budget) = job.left() else {
-        return skip(engine, job, "Skipped: too late to answer");
+        return skip(engine, job, &t("rs-executor-skipped-too-late"));
     };
     let acting = match engine.verified(&send_as, budget).await {
         Ok(t) => t,
@@ -531,18 +533,14 @@ pub(crate) async fn run_door_action(
         return skip(
             engine,
             job,
-            &format!(
-                "Waiting for @{} to be your main account",
-                rule.send_as.login
+            &t_args(
+                "rs-compile-waiting-main",
+                &[("login", FluentValue::from(rule.send_as.login.as_str()))],
             ),
         );
     }
     if matches!(call, Call::Title(_) | Call::Game(_)) && room != acting.user_id {
-        return skip(
-            engine,
-            job,
-            "Only the broadcaster's own channel can change the title or category",
-        );
+        return skip(engine, job, &t("rs-doors-broadcaster-only-info"));
     }
 
     // The action's own budget, reserved under the lock and given back on any skip.
@@ -562,15 +560,11 @@ pub(crate) async fn run_door_action(
             if !actor_may_moderate(engine.local.own_role(&rule.send_as.login, &login))
                 && room != acting.user_id
             {
-                return skip(engine, job, "You're not a moderator in this chat");
+                return skip(engine, job, &t("rs-doors-not-moderator"));
             }
             let mut holds = lock(&engine.door_holds);
             if holds.kind_held(&class, &room, now) {
-                return skip(
-                    engine,
-                    job,
-                    "Held for a few seconds: Twitch asked for a pause",
-                );
+                return skip(engine, job, &t("rs-doors-twitch-pause-short"));
             }
             match holds.reserve_mod(now) {
                 Ok(stamp) => reserved.mod_stamp = Some(stamp),
@@ -586,7 +580,7 @@ pub(crate) async fn run_door_action(
         Call::Whisper { to, .. } => {
             let wall = chrono::Utc::now().timestamp_millis();
             if lock(&engine.door_holds).whispers_held(now) {
-                return skip(engine, job, "Held for a minute: Twitch asked for a pause");
+                return skip(engine, job, &t("rs-doors-twitch-pause-minute"));
             }
             if !engine
                 .outward
@@ -594,22 +588,18 @@ pub(crate) async fn run_door_action(
                 .knows(&send_as, &to.user_id)
                 .await
             {
-                return skip(engine, job, "You haven't whispered with them before");
+                return skip(engine, job, &t("rs-doors-whisper-unknown"));
             }
             let recipients = whisper_recipients::snapshot();
             if !recipients.has(&send_as, &to.user_id, wall)
                 && recipients.counted(&send_as, wall) >= whisper_recipients::TWITCH_PER_DAY
             {
-                return skip(engine, job, "Twitch allows whispering 40 new people a day");
+                return skip(engine, job, &t("rs-doors-whisper-twitch-day-limit"));
             }
             if lock(&engine.door_holds).new_recipients_held(wall)
                 && !recipients.has(&send_as, &to.user_id, wall)
             {
-                return skip(
-                    engine,
-                    job,
-                    "Whisper people a day reached across your devices",
-                );
+                return skip(engine, job, &t("rs-executor-whisper-day-full"));
             }
         }
         _ => {}
@@ -627,17 +617,26 @@ pub(crate) async fn run_door_action(
         {
             Ok(rows) => match exact_category(&rows, query) {
                 Some(id) => game_id = Some(id),
-                None => return skip(engine, job, &format!("No category named {query}")),
+                None => {
+                    return skip(
+                        engine,
+                        job,
+                        &t_args("rs-doors-no-category", &[("query", FluentValue::from(query.as_str()))]),
+                    )
+                }
             },
             Err(SearchFail::Unauthorized) => {
                 unauthorized(engine, &send_as, &acting);
-                return skip(engine, job, "Twitch rejected the sign-in (401)");
+                return skip(engine, job, &t("rs-chat-service-unauthorized-401"));
             }
             Err(SearchFail::Other(why)) => {
                 return skip(
                     engine,
                     job,
-                    &format!("Couldn't look up the category: {why}"),
+                    &t_args(
+                        "rs-doors-category-lookup-failed",
+                        &[("reason", FluentValue::from(why.as_str()))],
+                    ),
                 )
             }
         }
@@ -674,7 +673,7 @@ pub(crate) async fn run_door_action(
     // Step 9: verify again (a cache hit), then every check with no await
     // between the last check and the write.
     let Some(budget9) = job.left() else {
-        return skip(engine, job, "Skipped: too late to answer");
+        return skip(engine, job, &t("rs-executor-skipped-too-late"));
     };
     let token = match engine.verified(&send_as, budget9).await {
         Ok(t) => t,
@@ -691,29 +690,21 @@ pub(crate) async fn run_door_action(
         return skip(
             engine,
             job,
-            &format!(
-                "Waiting for @{} to be your main account",
-                rule.send_as.login
+            &t_args(
+                "rs-compile-waiting-main",
+                &[("login", FluentValue::from(rule.send_as.login.as_str()))],
             ),
         );
     }
     if matches!(call, Call::Title(_) | Call::Game(_)) && room != token.user_id {
-        return skip(
-            engine,
-            job,
-            "Only the broadcaster's own channel can change the title or category",
-        );
+        return skip(engine, job, &t("rs-doors-broadcaster-only-info"));
     }
     if let Err(reason) = executor::local_checks(engine, job, &chat_key, &booked_away, true) {
         return skip(engine, job, &reason);
     }
     if let Some(stamp) = reserved.mod_stamp {
         if !lock(&engine.door_holds).mod_still_ok(stamp, &class, &room, engine.now()) {
-            return skip(
-                engine,
-                job,
-                "Held for a few seconds: Twitch asked for a pause",
-            );
+            return skip(engine, job, &t("rs-doors-twitch-pause-short"));
         }
     }
     let started = engine.now();
@@ -859,26 +850,44 @@ async fn settle(
             engine.note_counts_changed();
             if unknown {
                 run.stopped = true;
-                return skip(engine, job, "Could not confirm it went through");
+                return skip(engine, job, &t("rs-doors-unconfirmed"));
             }
             let line = match call {
                 Call::Settings { .. } | Call::Marker { .. } | Call::Title(_) | Call::Game(_) => {
-                    format!("Ran a command in #{login}")
+                    t_args("rs-doors-ran-command", &[("channel", FluentValue::from(login))])
                 }
-                Call::Timeout { seconds, .. } => format!(
-                    "Timed out @{} for {seconds} seconds in #{login}",
-                    job.facts.user_login
+                Call::Timeout { seconds, .. } => t_args(
+                    "rs-doors-timed-out-twitch",
+                    &[
+                        ("user", FluentValue::from(job.facts.user_login.as_str())),
+                        ("seconds", FluentValue::from(i64::from(*seconds))),
+                        ("channel", FluentValue::from(login)),
+                    ],
                 ),
-                Call::Delete { .. } => {
-                    format!("Deleted @{}'s message in #{login}", job.facts.user_login)
+                Call::Delete { .. } => t_args(
+                    "rs-doors-deleted-twitch",
+                    &[
+                        ("user", FluentValue::from(job.facts.user_login.as_str())),
+                        ("channel", FluentValue::from(login)),
+                    ],
+                ),
+                Call::Pin { .. } => t_args(
+                    "rs-doors-pinned-twitch",
+                    &[
+                        ("user", FluentValue::from(job.facts.user_login.as_str())),
+                        ("channel", FluentValue::from(login)),
+                    ],
+                ),
+                Call::Shoutout { .. } => t_args(
+                    "rs-doors-shouted-out",
+                    &[
+                        ("user", FluentValue::from(job.facts.user_login.as_str())),
+                        ("channel", FluentValue::from(login)),
+                    ],
+                ),
+                Call::Whisper { to, .. } => {
+                    t_args("rs-doors-whispered", &[("user", FluentValue::from(to.login.as_str()))])
                 }
-                Call::Pin { .. } => {
-                    format!("Pinned @{}'s message in #{login}", job.facts.user_login)
-                }
-                Call::Shoutout { .. } => {
-                    format!("Shouted out @{} in #{login}", job.facts.user_login)
-                }
-                Call::Whisper { to, .. } => format!("Whispered @{}", to.login),
             };
             engine.log(executor::entry(job, EntryKind::Acted, &chat_key, line));
         }
@@ -900,7 +909,11 @@ async fn settle(
                     holds.hold_kind(class, room, engine.now() + HOLD_429_MS);
                 }
             }
-            skip(engine, job, &format!("Twitch refused it: {text}"));
+            skip(
+                engine,
+                job,
+                &t_args("rs-doors-twitch-refused", &[("reason", FluentValue::from(text.as_str()))]),
+            );
         }
     }
 }
@@ -929,30 +942,30 @@ async fn run_kick_moderation(
         .starts_with(crate::services::providers::kick::KICK_LOCAL_ID)
     {
         run.stopped = true;
-        return skip(engine, job, "Skipped: no shared message id");
+        return skip(engine, job, &t("rs-executor-no-shared-id"));
     }
     if let Action::Timeout { seconds, .. } = action {
         if *seconds == 0 || *seconds > KICK_TIMEOUT_MAX_S {
-            return skip(engine, job, "Kick timeouts last up to 7 days");
+            return skip(engine, job, &t("rs-doors-kick-timeout-max"));
         }
     }
     // Step 2: the owner's token (the claim's bearer) and the Kick account.
     let Some(budget) = job.left() else {
-        return skip(engine, job, "Skipped: too late to answer");
+        return skip(engine, job, &t("rs-executor-skipped-too-late"));
     };
     let owner = match engine.verified(&rule.owner.id, budget).await {
         Ok(t) => t,
         Err(why) => return skip(engine, job, &token_words(&why, &rule.owner.login)),
     };
     if engine.outward.kick_account_id().as_deref() != Some(rule.send_as.id.as_str()) {
-        return skip(engine, job, "Connect Kick to run this rule");
+        return skip(engine, job, &t("rs-executor-connect-kick"));
     }
     // The target rail and the budget, reserved under the lock.
     if let Err(why) = crate::services::account_automations::provider_facts::kick_target_rail(
         &engine.compiled(),
         &job.facts,
     ) {
-        return skip(engine, job, why);
+        return skip(engine, job, &why);
     }
     let now = engine.now();
     let mut reserved = Reserved {
@@ -964,11 +977,7 @@ async fn run_kick_moderation(
     {
         let mut holds = lock(&engine.door_holds);
         if holds.kind_held(&class, &room, now) {
-            return skip(
-                engine,
-                job,
-                "Held for a few seconds: Kick asked for a pause",
-            );
+            return skip(engine, job, &t("rs-doors-kick-pause-short"));
         }
         match holds.reserve_mod(now) {
             Ok(stamp) => reserved.mod_stamp = Some(stamp),
@@ -993,18 +1002,14 @@ async fn run_kick_moderation(
     // Step 9: the connected account, every local check, then the call: nothing
     // awaits between the account read and `kick_moderate`.
     if engine.outward.kick_account_id().as_deref() != Some(rule.send_as.id.as_str()) {
-        return skip(engine, job, "Connect Kick to run this rule");
+        return skip(engine, job, &t("rs-executor-connect-kick"));
     }
     if let Err(reason) = executor::local_checks(engine, job, &chat_key, &booked_away, true) {
         return skip(engine, job, &reason);
     }
     if let Some(stamp) = reserved.mod_stamp {
         if !lock(&engine.door_holds).mod_still_ok(stamp, &class, &room, engine.now()) {
-            return skip(
-                engine,
-                job,
-                "Held for a few seconds: Kick asked for a pause",
-            );
+            return skip(engine, job, &t("rs-doors-kick-pause-short"));
         }
     }
     let started = engine.now();
@@ -1024,14 +1029,24 @@ async fn run_kick_moderation(
             engine.note_counts_changed();
             if matches!(outcome, KickOutcome::Unknown) {
                 run.stopped = true;
-                return skip(engine, job, "Could not confirm it went through");
+                return skip(engine, job, &t("rs-doors-unconfirmed"));
             }
             let line = match action {
-                Action::Timeout { seconds, .. } => format!(
-                    "Timed out @{} for {seconds} seconds in {login}",
-                    job.facts.user_login
+                Action::Timeout { seconds, .. } => t_args(
+                    "rs-doors-timed-out-kick",
+                    &[
+                        ("user", FluentValue::from(job.facts.user_login.as_str())),
+                        ("seconds", FluentValue::from(i64::from(*seconds))),
+                        ("channel", FluentValue::from(login.as_str())),
+                    ],
                 ),
-                _ => format!("Deleted @{}'s message in {login}", job.facts.user_login),
+                _ => t_args(
+                    "rs-doors-deleted-kick",
+                    &[
+                        ("user", FluentValue::from(job.facts.user_login.as_str())),
+                        ("channel", FluentValue::from(login.as_str())),
+                    ],
+                ),
             };
             engine.log(executor::entry(job, EntryKind::Acted, &chat_key, line));
         }
@@ -1044,7 +1059,11 @@ async fn run_kick_moderation(
                     engine.now() + hold.as_millis() as i64,
                 );
             }
-            skip(engine, job, &format!("Kick refused it: {reason}"));
+            skip(
+                engine,
+                job,
+                &t_args("rs-doors-kick-refused", &[("reason", FluentValue::from(reason.as_str()))]),
+            );
         }
     }
 }
@@ -1055,16 +1074,16 @@ async fn run_kick_moderation(
 pub(crate) fn announce_preflight(engine: &Engine, job: &Job) -> Result<(), String> {
     let rule = &job.rule().rule;
     if engine.outward.primary_id().as_deref() != Some(rule.send_as.id.as_str()) {
-        return Err(format!(
-            "Waiting for @{} to be your main account",
-            rule.send_as.login
+        return Err(t_args(
+            "rs-compile-waiting-main",
+            &[("login", FluentValue::from(rule.send_as.login.as_str()))],
         ));
     }
     let login = job.login();
     if job.facts.room_id != rule.send_as.id
         && !actor_may_moderate(engine.local.own_role(&rule.send_as.login, &login))
     {
-        return Err("You're not a moderator in this chat".into());
+        return Err(t("rs-doors-not-moderator"));
     }
     Ok(())
 }
@@ -1079,24 +1098,42 @@ pub(crate) async fn test_door_action(
     let words = match action {
         Action::Command { line, .. } => match executor::expand_plain(engine, job, line).await {
             Ok(expanded) => match parse_command(&expanded) {
-                Ok(_) => format!("Would run {}", expanded.trim()),
+                Ok(_) => t_args(
+                    "rs-doors-would-run",
+                    &[("command", FluentValue::from(expanded.trim()))],
+                ),
                 Err(e) => return skip(engine, job, &e),
             },
             Err(e) => return skip(engine, job, &e),
         },
         Action::Whisper { .. } | Action::Reply { .. } => {
             match executor::render(engine, job, action, &[]).await {
-                Ok(text) => format!("Would whisper: {text}"),
+                Ok(text) => t_args(
+                    "rs-doors-would-whisper",
+                    &[("text", FluentValue::from(text.as_str()))],
+                ),
                 Err(e) => return skip(engine, job, &e),
             }
         }
-        Action::Timeout { seconds, .. } => format!(
-            "Would time @{} out for {seconds} seconds",
-            job.facts.user_login
+        Action::Timeout { seconds, .. } => t_args(
+            "rs-doors-would-timeout",
+            &[
+                ("user", FluentValue::from(job.facts.user_login.as_str())),
+                ("seconds", FluentValue::from(i64::from(*seconds))),
+            ],
         ),
-        Action::Delete { .. } => format!("Would delete @{}'s message", job.facts.user_login),
-        Action::Pin { .. } => format!("Would pin @{}'s message", job.facts.user_login),
-        Action::Shoutout { .. } => format!("Would shout out @{}", job.facts.user_login),
+        Action::Delete { .. } => t_args(
+            "rs-doors-would-delete",
+            &[("user", FluentValue::from(job.facts.user_login.as_str()))],
+        ),
+        Action::Pin { .. } => t_args(
+            "rs-doors-would-pin",
+            &[("user", FluentValue::from(job.facts.user_login.as_str()))],
+        ),
+        Action::Shoutout { .. } => t_args(
+            "rs-doors-would-shoutout",
+            &[("user", FluentValue::from(job.facts.user_login.as_str()))],
+        ),
         _ => return,
     };
     let login = job.login();
@@ -1144,9 +1181,13 @@ pub(crate) async fn run_control_action(
                     EntryKind::Test
                 },
                 &channel.key,
-                format!(
-                    "{} keeping #{login} joined",
-                    if job.live { "Now" } else { "Would start" }
+                t_args(
+                    if job.live {
+                        "rs-doors-keeping-joined"
+                    } else {
+                        "rs-doors-would-keep-joined"
+                    },
+                    &[("channel", FluentValue::from(login.as_str()))],
                 ),
             ));
         }
@@ -1168,9 +1209,13 @@ pub(crate) async fn run_control_action(
                     EntryKind::Test
                 },
                 &channel.key,
-                format!(
-                    "{} keeping #{login} joined",
-                    if job.live { "Stopped" } else { "Would stop" }
+                t_args(
+                    if job.live {
+                        "rs-doors-stopped-keeping-joined"
+                    } else {
+                        "rs-doors-would-stop-keeping-joined"
+                    },
+                    &[("channel", FluentValue::from(login.as_str()))],
                 ),
             ));
         }
@@ -1192,7 +1237,7 @@ pub(crate) async fn run_control_action(
                     EntryKind::Test
                 },
                 &job.facts.channel_key,
-                format!("Logged: {text_for_log}"),
+                t_args("rs-doors-logged", &[("text", FluentValue::from(text_for_log))]),
             ));
         }
         _ => {}

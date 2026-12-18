@@ -4,6 +4,7 @@
 // (badgeOrderSync.ts writes them); this file only draws them.
 import { useState, type ReactNode } from 'react';
 import { useInstant } from '../chat/managerKit';
+import { useT } from '../../i18n';
 import { Toggle } from '../ui/Toggle';
 import moderatorArt from '../../assets/badge-preview/moderator.png';
 import { drawnShown } from './badgeOrderSync';
@@ -20,6 +21,7 @@ interface BadgeOrderSettingsProps {
 }
 
 export function BadgeOrderSettings({ showBadges, showAddons, foldLimit, serviceMark }: BadgeOrderSettingsProps) {
+  const t = useT();
   const { snap, order, storedHidden, sync } = useBadgeOrderEditor();
   const instant = useInstant();
   const [liveOrder, setLiveOrder] = useState<readonly string[] | null>(null);
@@ -30,8 +32,8 @@ export function BadgeOrderSettings({ showBadges, showAddons, foldLimit, serviceM
       <BadgeOrderPreview order={liveOrder ?? order} isShown={tierShown} foldLimit={foldLimit} instant={instant} />
       <ReorderList
         order={order}
-        labelOf={badgeTierLabel}
-        ariaLabel="Badge order"
+        labelOf={(id) => badgeTierLabel(id, t)}
+        ariaLabel={t('badge-order-settings-aria')}
         instant={instant}
         renderMark={(id) =>
           id === 'platform' ? (
@@ -45,7 +47,7 @@ export function BadgeOrderSettings({ showBadges, showAddons, foldLimit, serviceM
             <Toggle
               enabled={isOn(id)}
               onChange={() => sync.setShown(id, !isOn(id))}
-              ariaLabel={badgeTierLabel(id)}
+              ariaLabel={badgeTierLabel(id, t)}
               disabled={!showAddons}
             />
           )

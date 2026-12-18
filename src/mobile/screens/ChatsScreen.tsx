@@ -11,6 +11,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChatsCircle, MagnifyingGlass, MonitorPlay, Play, Plus } from 'phosphor-react';
 import { ChatsMinimizeButton } from '../chat/ChatsMinimizeButton';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import type { TwitchStream } from '../../types';
 import { MobileChatPane } from '../chat/MobileChatPane';
@@ -95,7 +96,8 @@ function useReadingAwake(on: boolean, idleSecs: number): void {
  *  `idle`: in front but unseen (PiP, the app in the background): the list
  *  holds still; keep-awake is untouched. */
 export const ChatsScreen: React.FC<{ shown?: boolean; idle?: boolean }> = ({ shown = true, idle = false }) => {
-  const tabs = useChatTabsStore((s) => s.tabs);
+  const t = useT();
+  const tabs =useChatTabsStore((s) => s.tabs);
   const activeChannel = useChatTabsStore((s) => s.activeChannel);
   const connection = useChatTabsStore((s) => s.connection);
   const connect = useChatTabsStore((s) => s.connect);
@@ -141,7 +143,7 @@ export const ChatsScreen: React.FC<{ shown?: boolean; idle?: boolean }> = ({ sho
   });
   const mentionCard = useMentionsStore((s) => s.contextCard);
   const showMentionCard = shown && !!mentionCard && mentionCard.room === activeChannel;
-  const active = tabs.find((t) => t.channel === activeChannel) ?? null;
+  const active = tabs.find((tab) => tab.channel === activeChannel) ?? null;
   // The room's top-of-chat stack, laid out by Rust: the channel's pinned message
   // (open or folded in the one per-room store the watch screen and the composer's
   // menu share), the mention you opened and the mentions pinned for you.
@@ -286,7 +288,7 @@ export const ChatsScreen: React.FC<{ shown?: boolean; idle?: boolean }> = ({ sho
   const grabber = (
     <button
       onClick={exitChats}
-      aria-label="Close chats"
+      aria-label={t('m-chats-screen-close')}
       className="group w-full shrink-0 flex items-start justify-center"
       style={{
         marginTop: 'calc(-1 * var(--sn-safe-t, 0px))',
@@ -332,7 +334,7 @@ export const ChatsScreen: React.FC<{ shown?: boolean; idle?: boolean }> = ({ sho
         <span className="shrink-0">
           <CollabAvatarStack collab={group} size={18} />
         </span>
-        <span className="min-w-0 truncate text-[12px] font-medium">{isTogether(group) ? 'Together' : 'Shared chat'}</span>
+        <span className="min-w-0 truncate text-[12px] font-medium">{isTogether(group) ? t('m-chats-screen-together') : t('m-chats-screen-shared-chat')}</span>
       </span>
     </button>
   ) : null;
@@ -349,7 +351,7 @@ export const ChatsScreen: React.FC<{ shown?: boolean; idle?: boolean }> = ({ sho
           // At least the circles' width, so the row keeps its spacing between a
           // live room and an offline one; a viewer count still widens it.
           className="shrink-0 h-11 min-w-11 flex items-center justify-center active:opacity-70"
-          aria-label={`Watch ${active?.label ?? ''}`}
+          aria-label={t('m-chats-screen-watch-aria', { name: active?.label ?? '' })}
         >
           <span className="h-10 min-w-10 flex items-center justify-center gap-1.5 px-3 rounded-full chrome-glaze chrome-glaze--flat text-textSecondary">
             <Play size={12} weight="fill" className="translate-x-[0.5px]" />
@@ -363,7 +365,7 @@ export const ChatsScreen: React.FC<{ shown?: boolean; idle?: boolean }> = ({ sho
         <button
           onClick={openRoom}
           className="shrink-0 w-11 h-11 flex items-center justify-center active:opacity-70"
-          aria-label={`Open ${active?.label ?? ''}'s channel`}
+          aria-label={t('m-chats-screen-open-channel-aria', { name: active?.label ?? '' })}
         >
           <span className="w-10 h-10 flex items-center justify-center rounded-full chrome-glaze chrome-glaze--flat text-textSecondary">
             <MonitorPlay size={14} weight="bold" />
@@ -374,7 +376,7 @@ export const ChatsScreen: React.FC<{ shown?: boolean; idle?: boolean }> = ({ sho
         <button
           onClick={() => setSearchOpen(true)}
           className="shrink-0 w-11 h-11 flex items-center justify-center active:opacity-70"
-          aria-label="Search chat"
+          aria-label={t('m-chats-screen-search')}
         >
           <span className="w-10 h-10 flex items-center justify-center rounded-full chrome-glaze chrome-glaze--flat text-textSecondary">
             <MagnifyingGlass size={15} weight="bold" />
@@ -384,7 +386,7 @@ export const ChatsScreen: React.FC<{ shown?: boolean; idle?: boolean }> = ({ sho
       <button
         onClick={openAdd}
         className="shrink-0 w-11 h-11 flex items-center justify-center active:opacity-70"
-        aria-label="Add a chat"
+        aria-label={t('m-chats-screen-add')}
       >
         <span className="w-10 h-10 flex items-center justify-center rounded-full chrome-glaze chrome-glaze--flat text-textSecondary">
           <Plus size={15} weight="bold" />

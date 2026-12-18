@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { BookmarkSimple, Check, GearSix, Globe, SlidersHorizontal, X } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import { switchActiveChatProfile } from '../../stores/chatProfileStore';
-import { getProfilesList, summarizeChatProfile } from '../../utils/chatProfiles';
+import { chatProfileDisplayName, getProfilesList, summarizeChatProfile } from '../../utils/chatProfiles';
 import { sectionIdFromLabel } from '../settings/sectionId';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { usePopoverTrigger, type PopoverControl } from './usePopoverTrigger';
@@ -12,6 +12,7 @@ import { useTooltipStore } from '../../stores/TooltipStore';
 import { Tooltip } from '../ui/Tooltip';
 import { useChatProfileControl, useManageProfiles } from './chatProfileContextStore';
 import { ChatProfileIconGlyph } from './ChatProfileIconGlyph';
+import { useT } from '../../i18n';
 
 const POPOVER_WIDTH = 304;
 
@@ -40,6 +41,7 @@ export default function ChatProfilePopover({
   control,
   onManageProfiles,
 }: ChatProfilePopoverProps) {
+  const t = useT();
   const [coords, setCoords] = useState<PopoverCoords>({ top: 48, left: 8 });
   const { open, setOpen, triggerRef } = usePopoverTrigger(control, (from) => setCoords(computeCoords(from)));
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -146,8 +148,8 @@ export default function ChatProfilePopover({
   const isActive = profile !== null;
   const accentColor = profile?.color || undefined;
   const tooltipLabel = profile
-    ? `Chat profile: ${profile.name}${isAuto ? ' (Auto)' : ''}`
-    : 'Chat profile: Default';
+    ? t(isAuto ? 'chat-profile-popover-tooltip-auto' : 'chat-profile-popover-tooltip', { name: chatProfileDisplayName(profile, t) })
+    : t('chat-profile-popover-tooltip-default');
 
   const triggerButton = (
     <Tooltip content={tooltipLabel} side="bottom" disabled={open} suppressPointerFocus>
@@ -155,7 +157,7 @@ export default function ChatProfilePopover({
         ref={triggerRef}
         type="button"
         onClick={handleToggleOpen}
-        aria-label="Chat profile"
+        aria-label={t('chat-profile-popover-title')}
         aria-haspopup="dialog"
         aria-expanded={open}
         className={
@@ -182,7 +184,7 @@ export default function ChatProfilePopover({
         )}
         {profile && (
           <span className="dropdown-label max-w-[96px] truncate text-[11px] font-medium">
-            {profile.name}
+            {chatProfileDisplayName(profile, t)}
           </span>
         )}
         {isAuto && (
@@ -215,7 +217,7 @@ export default function ChatProfilePopover({
               <motion.div
                 ref={popoverRef}
                 role="dialog"
-                aria-label="Chat profiles"
+                aria-label={t('chat-profile-popover-list-label')}
                 tabIndex={-1}
                 data-sn-owns-keys=""
                 onPointerDownCapture={markInside}
@@ -236,12 +238,12 @@ export default function ChatProfilePopover({
                 <div className="flex items-center justify-between px-2 py-1">
                   <span className="flex items-center gap-1.5 text-[13px] font-semibold text-textPrimary">
                     <BookmarkSimple size={15} weight="bold" className="shrink-0 text-accent-on-surface" aria-hidden />
-                    Chat profile
+                    {t('chat-profile-popover-title')}
                   </span>
                   <button
                     type="button"
                     onClick={close}
-                    aria-label="Close chat profiles"
+                    aria-label={t('chat-profile-popover-close')}
                     className="grid h-5 w-5 place-items-center rounded-md text-textSecondary transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary"
                   >
                     <X size={11} weight="bold" aria-hidden />
@@ -250,7 +252,7 @@ export default function ChatProfilePopover({
 
                 <div
                   role="radiogroup"
-                  aria-label="Chat profiles"
+                  aria-label={t('chat-profile-popover-list-label')}
                   className="custom-scrollbar flex max-h-72 flex-col gap-0.5 overflow-y-auto py-0.5"
                 >
                   {isPerPane && (
@@ -269,10 +271,12 @@ export default function ChatProfilePopover({
                         <Globe size={13} weight="bold" className="shrink-0 text-textSecondary" aria-hidden />
                         <span className="min-w-0">
                           <span className="block truncate font-medium">
-                            Follow global ({globalProfile ? globalProfile.name : 'Default'})
+                            {t('chat-profile-popover-follow-global', {
+                              name: globalProfile ? chatProfileDisplayName(globalProfile, t) : t('common-default'),
+                            })}
                           </span>
                           <span className="block truncate text-[10.5px] text-textMuted">
-                            Uses whichever profile you pick for every chat
+                            {t('chat-profile-popover-follow-global-note')}
                           </span>
                         </span>
                       </span>
@@ -294,9 +298,9 @@ export default function ChatProfilePopover({
                     <span className="flex min-w-0 items-center gap-2">
                       <SlidersHorizontal size={13} weight="bold" className="shrink-0 text-textSecondary" aria-hidden />
                       <span className="min-w-0">
-                        <span className="block truncate font-medium">Default</span>
+                        <span className="block truncate font-medium">{t('common-default')}</span>
                         <span className="block truncate text-[10.5px] text-textMuted">
-                          Your normal chat settings
+                          {t('chat-profile-popover-default-note')}
                         </span>
                       </span>
                     </span>
@@ -333,15 +337,15 @@ export default function ChatProfilePopover({
                           </span>
                           <span className="min-w-0">
                             <span className="flex items-center gap-1.5">
-                              <span className="truncate font-medium">{item.name}</span>
+                              <span className="truncate font-medium">{chatProfileDisplayName(item, t)}</span>
                               {itemAuto && (
                                 <span className="rounded bg-accent/15 px-1 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-accent-on-surface">
-                                  Auto
+                                  {t('chat-profile-popover-auto')}
                                 </span>
                               )}
                             </span>
                             <span className="line-clamp-2 text-[10.5px] leading-snug text-textMuted">
-                              {summarizeChatProfile(item)}
+                              {summarizeChatProfile(item, t)}
                             </span>
                           </span>
                         </span>
@@ -358,7 +362,7 @@ export default function ChatProfilePopover({
                     className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-medium text-textSecondary transition-colors hover:bg-textPrimary/[0.06] hover:text-textPrimary"
                   >
                     <GearSix size={13} weight="bold" aria-hidden />
-                    <span>Manage profiles...</span>
+                    <span>{t('chat-profile-popover-manage')}</span>
                   </button>
                 </div>
               </motion.div>

@@ -1,6 +1,7 @@
 // Typed wrappers for the bits commands (src-tauri/src/commands/bits.rs). Rust
 // owns the rules, the balance and the Twitch calls; the page only shows them.
 import { invoke } from '@tauri-apps/api/core';
+import type { AppFormatter } from '../i18n/format';
 
 /** A typed message that cheers, held back for you to confirm. */
 export interface CheerCheck {
@@ -83,4 +84,4 @@ export const sendCheer = (channelLogin: string, channelId: string, text: string,
 export const openBitsWindow = () => invoke<string>('open_bits_window');
 
 /** 12345 -> "12,345". */
-export const formatBits = (n: number) => n.toLocaleString('en-US');
+export const formatBits = (n: number, fmt: AppFormatter) => fmt.number(n);

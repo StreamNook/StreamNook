@@ -1,3 +1,4 @@
+import { t as translate } from '../../i18n';
 import type { ProviderId } from '../../types/providers';
 import { makeKey, parseKey, sliceLookupKey } from '../../utils/providerKey';
 import type { ChatSearchJumpOutcome } from '../../stores/chatSearchJumpStore';
@@ -222,7 +223,7 @@ export function routeAppSearchHit(hit: ChatSearchHit, deps: AppJumpDeps): boolea
   const hitKey = hit.channel.trim().replace(/^#/, '').toLowerCase();
   if (deps.isHomeActive) deps.toggleHome();
   if (deps.chatPlacement === 'hidden' && !(deps.isMultiNookActive && deps.nookSlicesHaveChat)) {
-    deps.addToast('Chat is hidden in the current layout', 'info');
+    deps.addToast(translate('global-search-routing-chat-hidden'), 'info');
     return false;
   }
   if (deps.isPlayerFullscreen && !deps.fsChatOpen) {

@@ -3,7 +3,8 @@
     "watch": { "kind": "watch", "key": "xqc" },
     "watchKick": { "kind": "watch", "key": "kick:xqc" },
     "badge": { "kind": "badge", "setId": "clover", "version": "3" },
-    "category": { "kind": "category", "provider": "twitch", "id": "509658" }
+    "category": { "kind": "category", "provider": "twitch", "id": "509658" },
+    "rewards": { "kind": "rewards", "segment": "emotes" }
   },
   "categoryAnswer": {
     "found": {
@@ -69,6 +70,9 @@
     { "url": "streamnook://category/1234567890123456", "link": null },
     { "url": "streamnook:///category/abc", "link": null },
     { "url": "streamnook://badge/!!!", "link": null },
-    { "url": "https://example.com/c/509658", "link": null }
+    { "url": "https://example.com/c/509658", "link": null },
+    { "url": "streamnook://rewards/emotes", "link": { "kind": "rewards", "segment": "emotes" } },
+    { "url": "streamnook:///rewards/badges", "link": { "kind": "rewards", "segment": "badges" } },
+    { "url": "streamnook://rewards/somewhere", "link": null }
   ]
 }

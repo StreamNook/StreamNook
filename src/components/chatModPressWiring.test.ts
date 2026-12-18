@@ -82,26 +82,25 @@ describe('mod buttons act only on still rows', () => {
     expect(dock).toContain('requirePointerMove={!banArmed}');
     expect(dock.match(/side="top" requirePointerMove>/g)?.length).toBe(3);
     const row = read('components/ChatMessage.tsx');
-    expect(row).toContain("'Pin message'} side=\"top\" requirePointerMove>");
-    expect(row).toContain('<Tooltip content="Copy to chatbox (keeps clipboard)" side="top" requirePointerMove>');
-    expect(row).toContain('<Tooltip content="Copy to clipboard" side="top" requirePointerMove>');
-    // Reply's tooltip also teaches the right click (SN-264): REPLY_TIP.
-    expect(row).toContain('<Tooltip content={REPLY_TIP} side="top" requirePointerMove>');
-    expect(row).toContain('or right-click the message');
+    expect(row).toContain("'chat-dock-pin')} side=\"top\" requirePointerMove>");
+    expect(row).toContain("<Tooltip content={t('chat-dock-copy-to-box-tip')} side=\"top\" requirePointerMove>");
+    expect(row).toContain("<Tooltip content={t('chat-dock-copy')} side=\"top\" requirePointerMove>");
+    expect(row).toContain('<Tooltip content={<ReplyTip />} side="top" requirePointerMove>');
+    expect(row).toContain("t('chat-dock-reply-hint')");
   });
 
   it("the dock's Reply sits right of both Copy buttons and starts the same reply a right click does", () => {
     const row = read('components/ChatMessage.tsx');
-    const toChatbox = row.indexOf('aria-label="Copy to chatbox"');
-    const toClipboard = row.indexOf('aria-label="Copy to clipboard"');
-    const reply = row.indexOf('aria-label="Reply"');
+    const toChatbox = row.indexOf("aria-label={t('chat-dock-copy-to-box')}");
+    const toClipboard = row.indexOf("aria-label={t('chat-dock-copy')}");
+    const reply = row.indexOf("aria-label={t('chat-dock-reply')}");
     expect(toChatbox).toBeGreaterThan(0);
     expect(toClipboard).toBeGreaterThan(toChatbox);
     expect(reply).toBeGreaterThan(toClipboard);
     expect(row.slice(reply, reply + 400)).toContain('onUsernameRightClick?.(messageId, parsed.username)');
     expect(row).toContain("const canReply = !!onUsernameRightClick && !!parsed.tags.get('id');");
     const preview = read('components/settings/ChatPreview.tsx');
-    expect(preview.indexOf('aria-label="Reply"')).toBeGreaterThan(preview.indexOf('aria-label="Copy message"'));
+    expect(preview.indexOf("aria-label={t('chat-dock-reply')}")).toBeGreaterThan(preview.indexOf("aria-label={t('chat-dock-copy')}"));
   });
 
   it('the dock stays opaque: its buttons dim, and its box shows at once on a moving row', () => {
@@ -158,7 +157,10 @@ describe('the reason picker pauses chat', () => {
 describe('rows that slide under a still pointer stay as they are', () => {
   it('the dock and slider mount on a real move or a press', () => {
     const row = read('components/ChatMessage.tsx');
-    expect(row).toContain('onPointerMove={hoverArmed ? undefined : () => setHoverArmed(true)}');
+    expect(row).toMatch(/onPointerMove=\{\s*hoverArmed && !lightsParent\s*\? undefined\s*: \(e\) => \{\s*if \(!hoverArmed\) setHoverArmed\(true\);/);
+    // A reply lights the message it answers on that same real move.
+    expect(row).toMatch(/if \(!hoverArmed\) setHoverArmed\(true\);\s*if \(lightsParent && !parentLitRef\.current && e\.pointerType !== 'touch' && replyInfo\) \{/);
+    expect(row).not.toMatch(/onPointerEnter=\{[^}]*lightAnsweredRow/);
     expect(row).toContain('onPointerDown={hoverArmed ? undefined : () => setHoverArmed(true)}');
     expect(row).not.toMatch(/onPointerEnter=\{\(e\) => \{\s*if \(!hoverArmed\)/);
   });

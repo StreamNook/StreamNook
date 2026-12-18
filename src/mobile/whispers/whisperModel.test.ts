@@ -17,6 +17,10 @@ import {
   withRefresh,
   withUpdate,
 } from './whisperModel';
+import { t } from '../../i18n';
+import { formatNow } from '../../i18n/format';
+
+const fmt = formatNow();
 
 const NOW = new Date(2026, 9, 19, 15, 0, 0).getTime();
 const MIN = 60_000;
@@ -76,10 +80,10 @@ function update(message: StoredWhisperMessage | null, over: Partial<WhisperUpdat
 
 describe('whisper words', () => {
   it('names the person and the composer', () => {
-    expect(shownName(meta())).toBe('SomeFriend');
-    expect(shownName(meta({ user_name: '' }))).toBe('somefriend');
-    expect(shownName(meta({ user_name: '', user_login: '' }))).toBe('Someone');
-    expect(composerPlaceholder(meta())).toBe('Whisper SomeFriend');
+    expect(shownName(meta(), t)).toBe('SomeFriend');
+    expect(shownName(meta({ user_name: '' }), t)).toBe('somefriend');
+    expect(shownName(meta({ user_name: '', user_login: '' }), t)).toBe('Someone');
+    expect(composerPlaceholder(meta(), t)).toBe('Whisper SomeFriend');
   });
 
   it('counts characters as Rust does and stops at the limit', () => {
@@ -92,8 +96,8 @@ describe('whisper words', () => {
   });
 
   it('heads days and gives the reason Rust gave', () => {
-    expect(dayLabel(NOW - 60 * MIN, NOW)).toBe('Today');
-    expect(dayLabel(NOW - 24 * 60 * MIN, NOW)).toBe('Yesterday');
+    expect(dayLabel(NOW - 60 * MIN, NOW, t, fmt)).toBe('Today');
+    expect(dayLabel(NOW - 24 * 60 * MIN, NOW, t, fmt)).toBe('Yesterday');
     expect(failureReason('Cannot send: User not found.')).toBe('Cannot send: User not found.');
     expect(failureReason(new Error('boom'))).toBe('boom');
     expect(failureReason(undefined)).toBe('Failed to send message. Please try again.');
@@ -105,10 +109,12 @@ describe('the conversation layout', () => {
     const items = threadItems(
       [msg('a', NOW - 26 * 60 * MIN, false), msg('b', NOW - 30 * MIN, false), msg('c', NOW - 29 * MIN, false), msg('d', NOW - 28 * MIN, true), msg('e', NOW - 2 * MIN, true)],
       NOW,
+      t,
+      fmt,
     );
     expect(items.map((i) => (i.kind === 'day' ? i.label.split(' · ')[0] : i.id))).toEqual(['Yesterday', 'a', 'Today', 'b', 'c', 'd', 'e']);
     const todayHead = items.find((i) => i.kind === 'day' && i.label.startsWith('Today'));
-    expect(todayHead && 'label' in todayHead ? todayHead.label : null).toBe(`Today · ${clockTime(NOW - 30 * MIN)}`);
+    expect(todayHead && 'label' in todayHead ? todayHead.label : null).toBe(`Today · ${clockTime(NOW - 30 * MIN, fmt)}`);
     const item = (id: string) => items.find((i) => i.id === id && i.kind === 'message');
     expect(item('b')).toMatchObject({ last: false, time: null });
     expect(item('c')).toMatchObject({ last: true, mine: false });
@@ -125,6 +131,8 @@ describe('the conversation layout', () => {
         msg('new', NOW - 6 * MIN, true, { delivery: 'delivered' }),
       ],
       NOW,
+      t,
+      fmt,
     );
     const status = (id: string) => {
       const it = items.find((i) => i.id === id);
@@ -141,6 +149,8 @@ describe('the conversation layout', () => {
     const items = threadItems(
       [msg('migrated', NOW - 9 * MIN, true), msg('future', NOW - 8 * MIN, true, { delivery: 'queued_elsewhere' as never })],
       NOW,
+      t,
+      fmt,
     );
     const at = (id: string) => items.find((i) => i.id === id);
     expect(at('migrated')).toMatchObject({ status: null });
@@ -148,7 +158,7 @@ describe('the conversation layout', () => {
   });
 
   it('says when Twitch cut a whisper', () => {
-    const items = threadItems([msg('cut', NOW - MIN, true, { delivery: 'delivered', cut_to: 500 })], NOW);
+    const items = threadItems([msg('cut', NOW - MIN, true, { delivery: 'delivered', cut_to: 500 })], NOW, t, fmt);
     expect(items.find((i) => i.id === 'cut')).toMatchObject({ cut: 'Twitch cut this whisper to 500 characters.' });
   });
 });

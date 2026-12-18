@@ -7,9 +7,11 @@
 //! upgrades the answer to current; a missing one never downgrades IVR, because
 //! the card can be opened from a mention or an old message that carries none.
 
+use crate::services::i18n::{t, t_args};
 use crate::services::ivr::{SubFacts, SubKind};
 use lru::LruCache;
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
 use std::num::NonZeroUsize;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -180,17 +182,23 @@ pub fn tenure_badges(
         let from = held.map_or(0, |(m, _)| m);
         let left = at - months;
         let span = (at - from).max(1) as f64;
-        let label = if at % 12 == 0 {
-            format!("{}-year", at / 12)
+        let text = if at % 12 == 0 {
+            t_args(
+                "rs-sub-standing-next-badge-years",
+                &[("left", FluentValue::from(left)), ("target", FluentValue::from(at / 12))],
+            )
         } else {
-            format!("{at}-month")
+            t_args(
+                "rs-sub-standing-next-badge-months",
+                &[("left", FluentValue::from(left)), ("target", FluentValue::from(at))],
+            )
         };
         NextBadge {
             months: at,
             months_left: left,
             progress: ((months - from) as f64 / span).clamp(0.0, 1.0),
             art: Some(art.to_string()),
-            text: format!("{} to the {label} badge", months_words(left)),
+            text,
         }
     });
     (held.map(|(_, art)| art.to_string()), next_badge)
@@ -274,11 +282,7 @@ pub fn worn_sub<S: AsRef<str>>(badge_keys: &[S]) -> Option<WornSub> {
 }
 
 fn months_words(n: i64) -> String {
-    if n == 1 {
-        "1 month".to_string()
-    } else {
-        format!("{n} months")
-    }
+    t_args("rs-sub-standing-months", &[("count", FluentValue::from(n))])
 }
 
 /// Folds IVR's answer and the worn badge into one standing with its words.
@@ -333,26 +337,30 @@ pub fn sub_standing(
 
     let prime = kind == Some(SubKind::Prime);
     let tier_label = match tier {
-        Some(t) if current && !prime => Some(format!("Tier {t}")),
+        Some(tier_num) if current && !prime => {
+            Some(t_args("rs-sub-standing-tier", &[("tier", FluentValue::from(i64::from(tier_num)))]))
+        }
         _ => None,
     };
     let streak_words = match (streak_months, months) {
-        (Some(s), Some(m)) if current && s >= 2 && s < m => Some(format!("{s}-month streak")),
+        (Some(s), Some(m)) if current && s >= 2 && s < m => {
+            Some(t_args("rs-sub-standing-streak", &[("count", FluentValue::from(s))]))
+        }
         _ => None,
     };
     let gift_words = gifted.then(|| match &gifter_display_name {
-        Some(name) => format!("Gifted by {name}"),
-        None => "Gifted".to_string(),
+        Some(name) => t_args("rs-sub-standing-gifted-by", &[("name", FluentValue::from(name.as_str()))]),
+        None => t("rs-sub-standing-gifted"),
     });
 
     let mut sub_facts: Vec<SubFact> = Vec::new();
     if current {
         let mut fact = |kind, text: String, art: Option<String>| sub_facts.push(SubFact { kind, text, art });
         if founder {
-            fact(SubFactKind::Founder, "Founder".into(), badges.founder.clone());
+            fact(SubFactKind::Founder, t("rs-sub-standing-founder"), badges.founder.clone());
         }
         if prime {
-            fact(SubFactKind::Prime, "Prime".into(), badges.prime.clone());
+            fact(SubFactKind::Prime, t("rs-sub-standing-prime"), badges.prime.clone());
         }
         if let Some(words) = &streak_words {
             fact(SubFactKind::Streak, words.clone(), None);
@@ -366,8 +374,8 @@ pub fn sub_standing(
         SubState::Current => {
             // Everything as one line, for a surface that shows a single line.
             let parts: Vec<String> = [
-                founder.then(|| "Founder".to_string()),
-                if prime { Some("Prime".to_string()) } else { tier_label.clone() },
+                founder.then(|| t("rs-sub-standing-founder")),
+                if prime { Some(t("rs-sub-standing-prime")) } else { tier_label.clone() },
                 months.map(months_words),
                 streak_words,
                 gift_words,
@@ -376,15 +384,18 @@ pub fn sub_standing(
             .flatten()
             .collect();
             (
-                Some(format!("Subscribed to {channel_name}")),
+                Some(t_args("rs-sub-standing-subscribed-to", &[("channel", FluentValue::from(channel_name.as_str()))])),
                 (!parts.is_empty()).then(|| parts.join(" · ")),
             )
         }
         SubState::Past => (
-            Some("Past subscriber".into()),
-            months.map(|m| format!("{} total", months_words(m))),
+            Some(t("rs-sub-standing-past-subscriber")),
+            months.map(|m| t_args("rs-sub-standing-months-total", &[("count", FluentValue::from(m))])),
         ),
-        SubState::Never => (Some(format!("Not subscribed to {channel_name}")), None),
+        SubState::Never => (
+            Some(t_args("rs-sub-standing-not-subscribed-to", &[("channel", FluentValue::from(channel_name.as_str()))])),
+            None,
+        ),
         SubState::Unknown => (None, None),
     };
 
@@ -393,9 +404,15 @@ pub fn sub_standing(
         (
             // With no title under it to name the channel, the label names it.
             Some(match state {
-                SubState::Current => "Gift a sub".to_string(),
-                SubState::Unknown => format!("Gift {recipient} a sub to {channel_name}"),
-                _ => format!("Gift {recipient} a sub"),
+                SubState::Current => t("rs-sub-standing-gift-a-sub"),
+                SubState::Unknown => t_args(
+                    "rs-sub-standing-gift-user-to-channel",
+                    &[
+                        ("recipient", FluentValue::from(recipient.as_str())),
+                        ("channel", FluentValue::from(channel_name.as_str())),
+                    ],
+                ),
+                _ => t_args("rs-sub-standing-gift-user", &[("recipient", FluentValue::from(recipient.as_str()))]),
             }),
             Some(format!(
                 "https://www.twitch.tv/subs/{}?giftrecipient={}",
@@ -426,7 +443,7 @@ pub fn sub_standing(
         gift_label,
         gift_url,
         months_unit: if current {
-            months.map(|m| if m == 1 { "month" } else { "months" }.to_string())
+            months.map(|m| t_args("rs-sub-standing-months-unit", &[("count", FluentValue::from(m))]))
         } else {
             None
         },

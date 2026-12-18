@@ -611,6 +611,14 @@ fn favorite_id_list() -> Vec<String> {
 /// its flags and its disk-cache file at `tier`. Reads the sets already in
 /// memory, like `match_emote_tokens`; `ready` is false until the room's set
 /// has been fetched (`fetch_channel_emotes`).
+fn should_note_picker_open(room: picker::Room, opening: Option<bool>, channel_id: Option<&str>) -> Option<&str> {
+    if opening.unwrap_or(false) && room == picker::Room::Twitch {
+        channel_id
+    } else {
+        None
+    }
+}
+
 #[tauri::command]
 pub async fn emote_picker(
     provider: Option<String>,
@@ -619,12 +627,16 @@ pub async fn emote_picker(
     tab: Option<String>,
     query: Option<String>,
     tier: Option<String>,
+    opening: Option<bool>,
     state: State<'_, EmoteServiceState>,
 ) -> Result<picker::PickerAnswer, String> {
     use picker::{Room, Tab};
     let (provider, channel, channel_id) = whisper_room(provider, channel, channel_id);
     let room = Room::parse(provider.as_deref());
     let channel_id = channel_id.filter(|id| !id.is_empty());
+    if let Some(id) = should_note_picker_open(room, opening, channel_id.as_deref()) {
+        crate::services::legendary_season::note_picker_opened(id);
+    }
     let tab = tab.as_deref().and_then(Tab::parse);
     let query = query.unwrap_or_default();
     let tier = render_tier(tier.as_deref());
@@ -1065,5 +1077,13 @@ mod tests {
         let parent = rows[0].metadata.reply_info.as_ref().and_then(|r| r.parent_segments.as_ref()).unwrap();
         assert_eq!(stamped(&parent[0]).as_deref(), Some("C:/cache/par@2x.webp"));
         assert_eq!(stamped(&rows[1].segments[0]), None, "not on disk");
+    }
+
+    #[test]
+    fn picker_open_trigger_fires_only_when_opening_a_twitch_room() {
+        assert_eq!(should_note_picker_open(picker::Room::Twitch, Some(true), Some("42")), Some("42"));
+        assert_eq!(should_note_picker_open(picker::Room::Twitch, Some(false), Some("42")), None);
+        assert_eq!(should_note_picker_open(picker::Room::Twitch, None, Some("42")), None);
+        assert_eq!(should_note_picker_open(picker::Room::Kick, Some(true), Some("42")), None);
     }
 }

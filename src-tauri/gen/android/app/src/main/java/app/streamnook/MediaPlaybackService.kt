@@ -15,9 +15,17 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.util.LruCache
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
 import java.net.URL
-import kotlin.concurrent.thread
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Keeps StreamNook's audio alive while the screen is off, and puts real
@@ -113,12 +121,29 @@ class MediaPlaybackService : Service() {
   }
 
   private var session: MediaSession? = null
+  private var wakeLock: PowerManager.WakeLock? = null
+  private val wakeHandler = Handler(Looper.getMainLooper())
+  private val wakeRenewTask = object : Runnable {
+    override fun run() {
+      if (isRunning && webWanted && playing) {
+        try {
+          wakeLock?.acquire(30L * 60L * 1000L)
+        } catch (_: Throwable) {}
+        wakeHandler.postDelayed(this, 20L * 60L * 1000L)
+      }
+    }
+  }
 
   private var title: String = "StreamNook"
   private var artist: String = ""
   private var playing: Boolean = true
   private var art: Bitmap? = null
   private var artUrl: String? = null
+  private val artGeneration = AtomicInteger(0)
+  private val artCache = LruCache<String, Bitmap>(6)
+  private val artExecutor = Executors.newSingleThreadExecutor { runnable ->
+    Thread(runnable, "sn-media-art").apply { isDaemon = true }
+  }
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -145,7 +170,13 @@ class MediaPlaybackService : Service() {
       ACTION_STOP -> {
         // One owner let go. The other may still hold the card (the page
         // stopping its player because the TV took the stream over, say).
-        if (!wanted) standDown()
+        if (!wanted) {
+          standDown()
+        } else {
+          // Local playback may have stopped while Cast took over: release the
+          // CPU wake lock immediately so TV casting never drains phone battery (SN-853).
+          syncWakeLock(webWanted && playing)
+        }
         return START_NOT_STICKY
       }
       ACTION_DISMISS -> {
@@ -170,11 +201,18 @@ class MediaPlaybackService : Service() {
         return START_NOT_STICKY
       }
       ACTION_START, ACTION_UPDATE -> {
+        if (intent.action == ACTION_START) createChannel()
         title = intent.getStringExtra(EXTRA_TITLE) ?: title
         artist = intent.getStringExtra(EXTRA_ARTIST) ?: artist
         playing = intent.getBooleanExtra(EXTRA_PLAYING, playing)
         val url = intent.getStringExtra(EXTRA_ART_URL)
-        if (!url.isNullOrEmpty() && url != artUrl) {
+        if (url.isNullOrEmpty()) {
+          if (artUrl != null || art != null) {
+            artGeneration.incrementAndGet()
+            artUrl = null
+            art = null
+          }
+        } else if (url != artUrl) {
           artUrl = url
           loadArt(url)
         }
@@ -188,6 +226,8 @@ class MediaPlaybackService : Service() {
           return START_NOT_STICKY
         }
         isRunning = true
+        // Only hold CPU wake lock while local phone playback is active (not during TV Cast).
+        syncWakeLock(webWanted && playing)
       }
     }
     // START_NOT_STICKY: if the OS kills us the WebView is gone too, so there is
@@ -196,9 +236,33 @@ class MediaPlaybackService : Service() {
     return START_NOT_STICKY
   }
 
+  /** Hold a bounded partial wake lock while local audio is actively playing so
+   *  aggressive OEM Doze (e.g. HyperOS) does not freeze the loopback HLS relay
+   *  on screen off, renewing every 20 min while active so multi-hour listening
+   *  never drops while still bounding crash lifetime (SN-853). */
+  private fun syncWakeLock(hold: Boolean) {
+    try {
+      wakeHandler.removeCallbacks(wakeRenewTask)
+      if (hold) {
+        val wl = wakeLock ?: (getSystemService(Context.POWER_SERVICE) as? PowerManager)
+          ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "StreamNook:MediaPlayback")
+          ?.apply { setReferenceCounted(false) }
+          ?.also { wakeLock = it }
+        wl?.acquire(30L * 60L * 1000L)
+        wakeHandler.postDelayed(wakeRenewTask, 20L * 60L * 1000L)
+      } else {
+        wakeLock?.let { if (it.isHeld) it.release() }
+      }
+    } catch (_: Throwable) {}
+  }
+
   /** Drop the notification and the foreground state together, then stop. */
   private fun standDown() {
     isRunning = false
+    artGeneration.incrementAndGet()
+    art = null
+    artUrl = null
+    syncWakeLock(false)
     stopForeground(STOP_FOREGROUND_REMOVE)
     stopSelf()
   }
@@ -238,6 +302,13 @@ class MediaPlaybackService : Service() {
     isRunning = false
     webWanted = false
     castWanted = false
+    artGeneration.incrementAndGet()
+    art = null
+    artUrl = null
+    artCache.evictAll()
+    artExecutor.shutdownNow()
+    syncWakeLock(false)
+    wakeLock = null
     session?.isActive = false
     session?.release()
     session = null
@@ -293,7 +364,11 @@ class MediaPlaybackService : Service() {
         // a custom action takes the first free slot. That is the only way to
         // put a Stop on the card for an app targeting 33+.
         .addCustomAction(
-          PlaybackState.CustomAction.Builder(CUSTOM_STOP, "Stop", R.drawable.ic_media_stop).build(),
+          PlaybackState.CustomAction.Builder(
+            CUSTOM_STOP,
+            AppLocale.getString(this, R.string.sn_media_stop),
+            R.drawable.ic_media_stop,
+          ).build(),
         )
         .setState(
           if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
@@ -369,13 +444,14 @@ class MediaPlaybackService : Service() {
     // The action list is honoured on API 26..32 only; from 33 the system builds
     // the buttons from the PlaybackState pushed in pushSession(). Both
     // generations get play/pause and a Stop.
+    val lctx = AppLocale.context(this)
     val toggle = if (playing) {
-      action(android.R.drawable.ic_media_pause, "Pause", "pause")
+      action(android.R.drawable.ic_media_pause, lctx.getString(R.string.sn_media_pause), "pause")
     } else {
-      action(android.R.drawable.ic_media_play, "Play", "play")
+      action(android.R.drawable.ic_media_play, lctx.getString(R.string.sn_media_play), "play")
     }
     b.addAction(toggle)
-    b.addAction(action(R.drawable.ic_media_stop, "Stop", "stop"))
+    b.addAction(action(R.drawable.ic_media_stop, lctx.getString(R.string.sn_media_stop), "stop"))
 
     session?.sessionToken?.let { token ->
       b.style = Notification.MediaStyle()
@@ -397,18 +473,22 @@ class MediaPlaybackService : Service() {
    * anything it cannot decode, and the whole thing is wrapped anyway.
    */
   private fun loadArt(url: String) {
-    thread(isDaemon = true) {
-      val bmp = try {
-        URL(url).openStream().use { BitmapFactory.decodeStream(it) }
-      } catch (_: Exception) {
-        null
+    val generation = artGeneration.incrementAndGet()
+    artCache.get(url)?.let { cached ->
+      if (!cached.isRecycled) {
+        art = cached
+        return
       }
+      artCache.remove(url)
+    }
+    art = null
+    artExecutor.execute {
+      val bmp = fetchSampledArt(url)
       if (bmp != null) {
-        art = bmp
-        // Re-push on the main thread; the session and notification manager both
-        // want it and we are on a worker here.
+        artCache.put(url, bmp)
         android.os.Handler(mainLooper).post {
-          if (isRunning) {
+          if (isRunning && artGeneration.get() == generation && artUrl == url) {
+            art = bmp
             pushSession()
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             nm?.notify(NOTIFICATION_ID, buildNotification())
@@ -418,13 +498,50 @@ class MediaPlaybackService : Service() {
     }
   }
 
+  private fun fetchSampledArt(raw: String): Bitmap? {
+    val target = AvatarRules.parse(raw) ?: return null
+    var conn: HttpURLConnection? = null
+    return try {
+      conn = (target.openConnection() as HttpURLConnection).apply {
+        connectTimeout = AvatarRules.TIMEOUT_MS
+        readTimeout = AvatarRules.TIMEOUT_MS
+        instanceFollowRedirects = true
+        useCaches = false
+      }
+      if (conn.responseCode != HttpURLConnection.HTTP_OK) return null
+      if (conn.contentType?.lowercase()?.startsWith("image/") != true) return null
+      if (conn.contentLengthLong > AvatarRules.MAX_BYTES) return null
+      val deadline = SystemClock.elapsedRealtime() + AvatarRules.TIMEOUT_MS
+      val bytes = ByteArrayOutputStream()
+      conn.inputStream.use { input ->
+        val buf = ByteArray(16 * 1024)
+        while (true) {
+          val n = input.read(buf)
+          if (n < 0) break
+          bytes.write(buf, 0, n)
+          if (bytes.size() > AvatarRules.MAX_BYTES || SystemClock.elapsedRealtime() > deadline) return null
+        }
+      }
+      val data = bytes.toByteArray()
+      NotifyFaces.decodeSampled(data, targetPx = 256)
+    } catch (_: Throwable) {
+      null
+    } finally {
+      conn?.disconnect()
+    }
+  }
+
   private fun createChannel() {
     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-    if (nm.getNotificationChannel(CHANNEL_ID) != null) return
+    val lctx = AppLocale.context(this)
+    val name = lctx.getString(R.string.sn_channel_playback_name)
+    val desc = lctx.getString(R.string.sn_channel_playback_desc)
+    val existing = nm.getNotificationChannel(CHANNEL_ID)
+    if (existing != null && existing.name?.toString() == name && existing.description == desc) return
     // IMPORTANCE_LOW: a media transport notification must never make a sound or
     // vibrate. It is a control surface, not an alert.
-    val ch = NotificationChannel(CHANNEL_ID, "Playback", NotificationManager.IMPORTANCE_LOW).apply {
-      description = "Media controls for the stream you are listening to"
+    val ch = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_LOW).apply {
+      description = desc
       setShowBadge(false)
       enableVibration(false)
       setSound(null, null)

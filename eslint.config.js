@@ -34,6 +34,15 @@ export default tseslint.config(
             "CallExpression[callee.property.name='then'] > ArrowFunctionExpression > CallExpression.body[callee.property.name='push']",
           message: 'Leaks the listener when the component closes first. Stop it on arrival if already closed.',
         },
+        {
+          selector: "Property[kind='get'] CallExpression[callee.name=/^(translate|tOr)$/]",
+          message: 'The React Compiler caches this getter, so the text never changes language. Keep a labelKey and render t(labelKey) from useT().',
+        },
+        {
+          selector:
+            'JSXExpressionContainer > CallExpression[callee.name=/^(translate|tOr)$/], JSXExpressionContainer > :matches(ConditionalExpression, LogicalExpression, TemplateLiteral, ObjectExpression > Property) > CallExpression[callee.name=/^(translate|tOr)$/]',
+          message: 'The React Compiler caches this call, so the text never changes language. Use t() from useT() in the component (translate() is for handlers, stores and toasts).',
+        },
       ],
 
       ...reactHooks.configs.recommended.rules,

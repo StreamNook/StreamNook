@@ -16,6 +16,7 @@ import { usePicksStore } from './picksStore';
 import { BrandMark } from './IdentityParts';
 import { SEVENTV_BLUE, SEVENTV_INK } from './identity';
 import type { AvatarPick } from '../../types/profileView';
+import { t as translate, useT } from '../../i18n';
 
 /** Two-tap confirm that disarms itself, shared by both sign-out buttons. */
 function useArmed(ms = 3000): [boolean, () => boolean] {
@@ -109,20 +110,23 @@ const SignOutButton: React.FC<{ armed: boolean; disabled?: boolean; onTap: () =>
   armed,
   disabled,
   onTap,
-  label = 'Sign out',
-}) =>
+  label,
+}) => {
+  const t = useT();
   // Armed, the same row capsule in the error color.
-  armed ? (
+  return armed ? (
     <Button size="row" kind="brand" onClick={onTap} disabled={disabled} className="whitespace-nowrap bg-error/15 text-error">
-      Confirm
+      {t('common-confirm')}
     </Button>
   ) : (
     <Button size="row" onClick={onTap} disabled={disabled} className="whitespace-nowrap">
-      {label}
+      {label ?? t('common-sign-out')}
     </Button>
   );
+};
 
 export const AccountsCard: React.FC = () => {
+  const t = useT();
   const currentUser = useAppStore((s) => s.currentUser);
   const signOutActiveAccount = useAppStore((s) => s.signOutActiveAccount);
   const addToast = useAppStore((s) => s.addToast);
@@ -163,10 +167,10 @@ export const AccountsCard: React.FC = () => {
       // (a Twitch sign-out wipes that browser) needs the sign-in window again.
       const synced = await invoke<boolean>('kick_account_is_synced').catch(() => false);
       const { imported } = await useFollowsStore.getState().syncKick(!synced);
-      addToast(`Found ${imported} Kick channel${imported === 1 ? '' : 's'} you follow`, 'success');
+      addToast(translate('m-accounts-card-kick-found', { count: imported }), 'success');
     } catch (e) {
       Logger.warn('[Accounts] kick resync failed:', e);
-      addToast('Could not load your Kick follows. Try again in a moment.', 'error');
+      addToast(translate('m-accounts-card-kick-failed'), 'error');
     } finally {
       setSyncing(false);
     }
@@ -176,9 +180,9 @@ export const AccountsCard: React.FC = () => {
     kick.step ??
     (kick.connected
       ? kickFollows > 0
-        ? `${kickFollows} follow${kickFollows === 1 ? '' : 's'}`
-        : 'Signed in'
-      : 'Not signed in');
+        ? t('m-accounts-card-follow-count', { count: kickFollows })
+        : t('m-accounts-card-signed-in')
+      : t('m-accounts-card-not-signed-in'));
 
   return (
     <div className="glass-panel divide-y divide-borderSubtle">
@@ -190,7 +194,7 @@ export const AccountsCard: React.FC = () => {
             {currentUser?.display_name || currentUser?.login || PROVIDERS.twitch.label}
           </div>
           <div className="text-[12.5px] text-textMuted leading-snug">
-            {twitchArmed ? 'Signs you out of StreamNook' : 'Your StreamNook account'}
+            {twitchArmed ? t('m-accounts-card-signs-you-out') : t('m-accounts-card-your-account')}
           </div>
         </div>
         <SignOutButton
@@ -209,15 +213,15 @@ export const AccountsCard: React.FC = () => {
           <div className="text-[12.5px] text-textMuted leading-snug truncate">
             {sevenTv?.signedIn
               ? sevenTvArmed
-                ? 'Your paint and badge stay on 7TV'
-                : 'Connected'
-              : 'Paints and badges'}
+                ? t('m-accounts-card-seventv-stays')
+                : t('m-accounts-card-connected')
+              : t('m-accounts-card-seventv-paints')}
           </div>
         </div>
         {sevenTv?.signedIn ? (
           <SignOutButton
             armed={sevenTvArmed}
-            label="Disconnect"
+            label={t('common-disconnect')}
             onTap={() => {
               if (armSevenTv()) void usePicksStore.getState().disconnectSevenTv();
             }}
@@ -232,7 +236,7 @@ export const AccountsCard: React.FC = () => {
             className="whitespace-nowrap"
             style={{ backgroundColor: SEVENTV_BLUE, color: SEVENTV_INK }}
           >
-            {sevenTvConnecting ? 'Connecting' : 'Connect'}
+            {sevenTvConnecting ? t('m-accounts-card-connecting') : t('common-connect')}
           </Button>
         ) : null}
       </div>
@@ -256,7 +260,7 @@ export const AccountsCard: React.FC = () => {
               onClick={() => void resyncKick()}
               disabled={syncing || kick.busy}
               className="sn-touch shrink-0 flex items-center justify-center text-textMuted disabled:opacity-50"
-              aria-label="Update your Kick follows"
+              aria-label={t('m-accounts-card-update-kick-follows')}
             >
               <ArrowsClockwise size={18} className={syncing ? 'animate-spin' : ''} />
             </button>
@@ -281,7 +285,7 @@ export const AccountsCard: React.FC = () => {
             className="whitespace-nowrap"
           >
             {/* The row already names Kick; a short label leaves its status whole. */}
-            {kick.busy ? 'Signing in' : 'Sign in'}
+            {kick.busy ? t('m-accounts-card-signing-in') : t('common-sign-in')}
           </Button>
         )}
       </div>

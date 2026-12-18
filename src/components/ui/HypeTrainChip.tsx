@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import type { HypeTrainLookData } from '../../types';
 import { badgeLook } from '../../utils/hypeTrainLook';
 import { CardChip } from './CardChip';
+import { useT } from '../../i18n';
 
 export interface HypeTrainBadgeInfo {
   level: number;
@@ -31,14 +32,15 @@ export const HypeTrainChip = ({
   style?: CSSProperties;
   flat?: boolean;
 }) => {
+  const t = useT();
   const { color, word } = badgeLook(info.look, info.level);
-  const name = info.look?.name ?? 'Hype train';
+  const name = info.look?.name ?? t('hype-train-chip-name');
   return (
     <CardChip
       kind={info.isGolden && !color ? 'hype-golden' : 'hype'}
       flat={flat}
       style={{ ...(color ? ({ '--color-accent': color } as CSSProperties) : {}), ...style }}
-      aria-label={`${name} level ${info.level}`}
+      aria-label={t('hype-train-chip-level', { name, level: info.level })}
     >
       <HypeTrainGlyph className={glyphClassName} />
       <span>{word}</span>

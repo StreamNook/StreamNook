@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { t } from '../i18n';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 const { invoke } = await import('@tauri-apps/api/core');
@@ -76,10 +77,10 @@ describe('youTubeChannelTitle', () => {
 
 describe('lookupError', () => {
   it("shows Rust's own wording, and a readable line when there is none", () => {
-    expect(lookupError('YouTube has no channel at that link.', 'YouTube')).toBe(
+    expect(lookupError('YouTube has no channel at that link.', 'YouTube', t)).toBe(
       'YouTube has no channel at that link.',
     );
-    expect(lookupError(new Error('socket hang up'), 'Kick')).toBe(
+    expect(lookupError(new Error('socket hang up'), 'Kick', t)).toBe(
       "Couldn't look that Kick channel up. Please try again.",
     );
   });

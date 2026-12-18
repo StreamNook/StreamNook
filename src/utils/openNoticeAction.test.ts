@@ -24,9 +24,11 @@ function harness(over: Partial<NoticeDeps> = {}) {
     startStream: (channel) => void calls.push(`start:${channel}`),
     openWhisper: (user) => void calls.push(`whisper:${user.id}`),
     openDrops: () => void calls.push('drops'),
-    openBadges: () => void calls.push('badges'),
+    openBadges: (tab) => void calls.push(tab ? `badges:${tab}` : 'badges'),
     requestChangelog: (version) => void calls.push(`changelog:${version ?? ''}`),
     requestWallet: (channel) => void calls.push(`wallet:${channel}`),
+    currentTwitchChatLogin: () => undefined,
+    requestLegendary: (channel) => void calls.push(`legendary:${channel ?? ''}`),
     settingsTabAllowed: (tab) => tab === 'Notifications',
     openSettings: (tab) => void calls.push(`settings:${tab}`),
     openMention: (id, channel, opened) => {
@@ -75,6 +77,9 @@ describe('openNoticeAction calls opened once, where it opens', () => {
     const b = harness();
     openNoticeAction({ type: 'badges' }, b.opened, b.deps);
     expect(b.calls).toEqual(['badges', 'opened']);
+    const bt = harness();
+    openNoticeAction({ type: 'badges', tab: 'twitch-emotes' }, bt.opened, bt.deps);
+    expect(bt.calls).toEqual(['badges:twitch-emotes', 'opened']);
     const c = harness();
     openNoticeAction({ type: 'changelog', version: '9.1.0' }, c.opened, c.deps);
     expect(c.calls).toEqual(['changelog:9.1.0', 'opened']);
@@ -138,6 +143,37 @@ describe('openNoticeAction calls opened once, where it opens', () => {
     finish();
     await returned;
     expect(calls).toEqual(['mention:m1:xqc', 'opened']);
+  });
+});
+
+describe('the Emote Chests notice', () => {
+  it('opens the collection in the Twitch chat on screen, never switching the stream', () => {
+    const { deps, calls, opened } = harness({ currentTwitchChatLogin: () => 'Summit1G' });
+    openNoticeAction({ type: 'legendary', channel: 'xqc' }, opened, deps);
+    expect(calls).toEqual(['legendary:Summit1G', 'opened']);
+  });
+
+  it("opens the named channel's chat after boot when no Twitch chat is up", () => {
+    const boot = parkedBoot();
+    const { deps, calls, opened } = harness({ afterBoot: boot.afterBoot });
+    openNoticeAction({ type: 'legendary', channel: 'xqc' }, opened, deps);
+    expect(calls).toEqual(['legendary:xqc']);
+    boot.endBoot();
+    expect(calls).toEqual(['legendary:xqc', 'start:xqc', 'opened']);
+  });
+
+  it('with no chat known and no channel, asks whichever chat comes up, and reports nothing', () => {
+    const { deps, calls, opened } = harness();
+    openNoticeAction({ type: 'legendary', channel: null }, opened, deps);
+    expect(calls).toEqual(['legendary:']);
+  });
+
+  it("serializes exactly as Rust's NoticeAction::Legendary", () => {
+    const withChannel: NoticeAction = { type: 'legendary', channel: 'xqc' };
+    const without: NoticeAction = { type: 'legendary', channel: null };
+    expect(JSON.stringify(withChannel)).toBe('{"type":"legendary","channel":"xqc"}');
+    expect(JSON.stringify(without)).toBe('{"type":"legendary","channel":null}');
+    expect(readTaken({ action: without, seq: 3 })).toEqual({ action: without, seq: 3 });
   });
 });
 

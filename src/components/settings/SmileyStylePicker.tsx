@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useT } from '../../i18n';
 import { IS_MOBILE } from '../../utils/platform';
 import { Tooltip } from '../ui/Tooltip';
 import { orderedSets, setTitle, tileLabel, type SmileyStyle } from './smileyStyle';
@@ -18,6 +19,7 @@ interface SmileyStylePickerProps {
  * pointer) with the text you type for it.
  */
 export const SmileyStylePicker = ({ view, pending, onSelect }: SmileyStylePickerProps) => {
+  const t = useT();
   const [hovered, setHovered] = useState<string | null>(null);
   const phone = IS_MOBILE;
   const size = phone ? 32 : 28;
@@ -29,7 +31,7 @@ export const SmileyStylePicker = ({ view, pending, onSelect }: SmileyStylePicker
     <div className="space-y-3">
       <div
         role="radiogroup"
-        aria-label="Smiley style"
+        aria-label={t('smiley-style-picker-label')}
         aria-busy={pending !== null}
         className="flex flex-wrap gap-2"
         onMouseLeave={phone ? undefined : () => setHovered(null)}
@@ -37,7 +39,7 @@ export const SmileyStylePicker = ({ view, pending, onSelect }: SmileyStylePicker
       >
         {sets.map((set) => {
           const on = set.key === view.current;
-          const label = tileLabel(set);
+          const label = tileLabel(set, t);
           return (
             <Tooltip key={set.key} content={label} disabled={phone}>
               <button
@@ -70,7 +72,7 @@ export const SmileyStylePicker = ({ view, pending, onSelect }: SmileyStylePicker
       </div>
       <div
         role="group"
-        aria-label={shown ? `${setTitle(shown)} faces` : 'Faces'}
+        aria-label={shown ? t('smiley-style-faces-of', { name: setTitle(shown, t) }) : t('smiley-style-faces')}
         data-smiley-faces=""
         className="flex flex-wrap gap-x-3 gap-y-2"
       >

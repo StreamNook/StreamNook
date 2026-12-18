@@ -314,7 +314,7 @@ fn run_fetch(app: &AppHandle, vod_id: &str, login: &str, fetch: Fetch) {
             .map(|comments| comments.into_iter().map(|c| (c.content_offset_seconds, c.message)).collect())
             .map_err(|e| {
                 log::warn!("[VodReplay] {vod_id} at {offset}: {e}");
-                "Could not load chat replay".to_string()
+                crate::services::i18n::t("rs-vod-replay-load-failed")
             });
         if let Ok(mut s) = SESSION.lock() {
             if let Some(engine) = s.as_mut().filter(|e| e.vod_id == vod_id) {

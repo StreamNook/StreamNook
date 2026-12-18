@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
+import { t } from '../i18n';
 import {
   DEFAULT_CHAT_PROFILES,
   passesProfileFilters,
@@ -152,9 +153,9 @@ describe('chatProfiles resolver', () => {
     const fast = DEFAULT_CHAT_PROFILES.find((p) => p.id === 'fast')!;
     expect(profileOverrideKey(null)).toBe('default');
     expect(profileOverrideKey(fast)).toContain('fast;');
-    expect(summarizeChatProfile(fast)).toContain('Collapse repeats');
-    expect(summarizeChatProfile(fast)).toContain('Still emotes');
-    expect(summarizeChatProfile(fast)).toContain('+1');
+    expect(summarizeChatProfile(fast, t)).toContain('Collapse repeats');
+    expect(summarizeChatProfile(fast, t)).toContain('Still emotes');
+    expect(summarizeChatProfile(fast, t)).toContain('+1');
   });
 
   it('round-trips MultiChat ChannelEntry tri-state profileId through JSON without conflating undefined and null', () => {

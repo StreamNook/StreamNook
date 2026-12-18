@@ -1,8 +1,10 @@
 import React, { useEffect, useRef } from 'react';
 
-import { CommandDefinition } from '../../utils/chatCommands';
+import { commandBadgeLabel, commandDescription, type CommandDefinition } from '../../utils/chatCommands';
 
 import { motion } from 'framer-motion';
+
+import { useT } from '../../i18n';
 
 interface CommandAutocompleteProps {
   /** List of matching commands to display */
@@ -50,6 +52,7 @@ const CommandItem: React.FC<{
   onHover: () => void;
   itemRef: (el: HTMLButtonElement | null) => void;
 }> = ({ command, isSelected, onSelect, onHover, itemRef }) => {
+  const t = useT();
   return (
     <button
       ref={itemRef}
@@ -69,7 +72,7 @@ const CommandItem: React.FC<{
       
       <div className="w-full flex items-center justify-between mt-1 pt-0.5 max-w-full">
         <span className="text-textSecondary text-[11px] truncate pr-2">
-          {command.description}
+          {commandDescription(command, t)}
         </span>
         <span className={`flex-shrink-0 text-[9px] font-semibold tracking-wider px-1.5 py-0.5 rounded-md uppercase ${
           command.hint
@@ -86,7 +89,7 @@ const CommandItem: React.FC<{
                       ? 'bg-textPrimary/10 text-textSecondary'
                       : 'bg-textPrimary/[0.12] text-textPrimary'
         }`}>
-          {command.badgeLabel ?? command.category}
+          {commandBadgeLabel(command, t)}
         </span>
       </div>
     </button>
@@ -99,6 +102,7 @@ const CommandAutocomplete: React.FC<CommandAutocompleteProps> = ({
   onSelect,
   onSelectedIndexChange,
 }) => {
+  const t = useT();
   const listRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -131,11 +135,11 @@ const CommandAutocomplete: React.FC<CommandAutocompleteProps> = ({
       {/* Header */}
       <div className="px-4 py-3 border-b border-borderSubtle flex justify-between items-center z-10 relative">
         <span className="text-[11px] font-semibold text-textSecondary uppercase tracking-wider">
-          Chat Commands
+          {t('command-autocomplete-title')}
         </span>
         <div className="flex items-center gap-1">
           <kbd className="px-1.5 py-0.5 rounded bg-textPrimary/10 text-[9px] font-mono text-textPrimary tracking-widest border border-borderSubtle shadow-sm leading-none">TAB</kbd>
-          <span className="text-[10px] text-textSecondary">to select</span>
+          <span className="text-[10px] text-textSecondary">{t('command-autocomplete-to-select')}</span>
         </div>
       </div>
       

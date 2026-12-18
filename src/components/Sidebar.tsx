@@ -13,7 +13,7 @@ import { useContextMenuStore } from '../stores/contextMenuStore';
 import { usemultiNookStore } from '../stores/multiNookStore';
 import { Tooltip } from './ui/Tooltip';
 import { TogetherTag } from './SharedViewers';
-import { groupFor, type ChannelGroup } from '../utils/sharedViewers';
+import { combinedViewerNote, displayedViewerCount, groupFor, type ChannelGroup } from '../utils/sharedViewers';
 import StreamHoverCard, { STREAM_HOVER_CARD_CLASS } from './StreamHoverCard';
 import { ProviderLogo } from './ProviderLogo';
 import { PlatformStackPicker } from './PlatformStackPicker';
@@ -162,6 +162,7 @@ const StreamItem = memo(({
     onStreamClick,
     onFavoriteClick,
 }: StreamItemProps) => {
+    const t = useT();
     // A moving 7TV picture plays only while this row is pointed at.
     const [hovered, setHovered] = useState(false);
     return (
@@ -170,6 +171,8 @@ const StreamItem = memo(({
             containerClassName={STREAM_HOVER_CARD_CLASS}
             delay={300}
             side="right"
+            slot="card"
+            suppressPointerFocus
         >
             <div
                 aria-label={`${stream.user_name} - ${stream.title}`}
@@ -218,7 +221,7 @@ const StreamItem = memo(({
                     </div>
                 )}
                 {isSubscribed && (
-                    <Tooltip content="Subscribed" delay={100} side="right">
+                    <Tooltip content={t('sidebar-subscribed')} delay={100} side="right">
                         <div className="absolute -bottom-0.5 -left-0.5 w-3 h-3 rounded-full bg-accent border-2 border-background flex items-center justify-center">
                             <Star size={6} className="text-white" fill="currentColor" />
                         </div>
@@ -270,7 +273,7 @@ const StreamItem = memo(({
                             Who they are is on the hover card this row opens. */}
                         {collab && <TogetherTag collab={collab} compact />}
                         {watchStreak > 0 && (
-                            <Tooltip content={streakWording(watchStreak)} delay={200} side="top">
+                            <Tooltip content={streakWording(watchStreak, t)} delay={200} side="top">
                                 <StreakMark count={watchStreak} className="ml-0.5 cursor-default" />
                             </Tooltip>
                         )}
@@ -280,7 +283,7 @@ const StreamItem = memo(({
                             says what is on instead. Never a made-up category. */}
                         <span className="truncate">{stream.game_name || stream.title}</span>
                         {hasDrops && (
-                            <Tooltip content="Drops enabled" delay={100} side="top">
+                            <Tooltip content={t('sidebar-drops-enabled')} delay={100} side="top">
                                 <span>
                                     <Package size={11} weight="fill" className="text-accent-on-surface flex-shrink-0" />
                                 </span>
@@ -304,18 +307,24 @@ const StreamItem = memo(({
                 count sits flush right whether or not it has a heart. */}
             {showExpanded && (
                 <div className={`flex flex-col items-end flex-shrink-0 ${ROW_REVEAL}`}>
-                    <div
-                        className="flex h-5 items-center gap-1.5 text-xs tabular-nums text-textSecondary"
-                        aria-label={`Live, ${stream.viewer_count.toLocaleString()} viewers`}
-                    >
-                        <span className="blend-live-dot" aria-hidden />
-                        <span>{formatViewerCount(stream.viewer_count)}</span>
-                    </div>
+                    {(() => {
+                        const shownCount = displayedViewerCount(stream.viewer_count, collab) ?? stream.viewer_count;
+                        const note = combinedViewerNote(stream.viewer_count, collab);
+                        return (
+                            <div
+                                className="flex h-5 items-center gap-1.5 text-xs tabular-nums text-textSecondary"
+                                aria-label={note ?? t('viewers-live-aria', { count: shownCount })}
+                            >
+                                <span className="blend-live-dot" aria-hidden />
+                                <span>{formatViewerCount(shownCount)}</span>
+                            </div>
+                        );
+                    })()}
                     {showFavorite ? (
-                        <Tooltip content={isFavorite ? 'Remove from favorites' : 'Add to favorites'} delay={200} side="top">
+                        <Tooltip content={isFavorite ? t('sidebar-remove-favorite') : t('sidebar-add-favorite')} delay={200} side="top" suppressPointerFocus>
                             <button
                                 onClick={(e) => onFavoriteClick(e, stream)}
-                                aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                                aria-label={isFavorite ? t('sidebar-remove-favorite') : t('sidebar-add-favorite')}
                                 className="grid h-4 w-4 place-items-center bg-transparent transition-transform duration-300 hover:scale-110 active:scale-95"
                             >
                                 <Heart
@@ -380,6 +389,7 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
             favoriteVersion: s.favoriteVersion,
         })),
     );
+    const isMultiNookActive = usemultiNookStore((s) => s.isMultiNookActive);
 
 
     const [chosenSidebarMode, setSidebarMode] = useState<SidebarMode>(() => {
@@ -863,7 +873,11 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
             stream={stream}
             showFavorite={showFavorite}
             showExpanded={showExpanded}
-            isCurrentStream={currentStream?.user_login === stream.user_login}
+            isCurrentStream={
+                !isMultiNookActive &&
+                currentStream?.user_login === stream.user_login &&
+                streamProvider(currentStream) === streamProvider(stream)
+            }
             isFavorite={isFavoriteNow(favoriteRefOf(stream))}
             isSubscribed={subscribedKeys.has(streamKey(stream))}
             showPlatformBadge={onAll}
@@ -915,7 +929,7 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                 className={`
                     sn-sidebar-panel
                     ${onRight ? 'border-l' : 'border-r'} border-borderSubtle flex flex-col flex-shrink-0
-                    ${slidesIn ? 'transition-[top,width,min-width,opacity,transform,visibility]' : 'transition-[top,width,min-width,opacity,transform]'} duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]
+                    ${slidesIn ? 'transition-[top,padding-top,width,min-width,opacity,transform,visibility]' : 'transition-[top,padding-top,width,min-width,opacity,transform]'} duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]
                     ${isOverlay
                         // Overlay panels are position:fixed, so a percentage height
                         // resolves against the viewport. Anchoring top (below the
@@ -930,12 +944,11 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                         // when the hover bar pops out, clear its 40px band so they
                         // never overlap in the top corner (SN-809).
                         ? `fixed ${onRight ? 'right-0' : 'left-0'} ${titleBarAutoHides && !titleBarAutoRevealed ? 'top-0' : 'top-10'} bottom-0 z-50`
-                        // pt-10 clears the floating title bar, which no longer
-                        // reserves those 40px for anyone. Padding rather than a
-                        // margin so the panel's own backing still reaches the top
-                        // of the window and the left icon cluster has something to
-                        // sit on; only the content starts below the bar.
-                        : `relative h-full ${titleBarAutoHides ? '' : 'pt-10'}`
+                        // pt-10 clears the floating title bar when it is visible
+                        // (including when an auto-hidden bar pops back out on hover
+                        // or on Theater mode entry, GitHub #259). Padding rather than
+                        // margin keeps the panel's backing flush to the top edge.
+                        : `relative h-full ${titleBarAutoHides && !titleBarAutoRevealed ? '' : 'pt-10'}`
                     }
                 `}
                 // On Linux, hidden mode slides a full-width panel in and out
@@ -1014,7 +1027,7 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                 )}
 
                 {showExpanded && (
-                    <Tooltip content="Drag to resize sidebar" delay={500} side="right">
+                    <Tooltip content={t('sidebar-drag-resize')} delay={500} side="right">
                         <div
                             className={`
                                 absolute ${onRight ? 'left-0' : 'right-0'} top-0 w-1 h-full cursor-ew-resize z-10
@@ -1034,10 +1047,10 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                         ${showExpanded ? 'justify-between' : 'justify-center'}
                     `}>
                         {showExpanded && (
-                            <span className="text-sm font-semibold text-textPrimary">Streams</span>
+                            <span className="text-sm font-semibold text-textPrimary">{t('sidebar-streams')}</span>
                         )}
                         {sidebarMode === 'compact' && !expandOnHover && (
-                            <Tooltip content={isManuallyExpanded ? 'Collapse sidebar' : 'Expand sidebar'} delay={200} side={onRight ? 'left' : 'right'}>
+                            <Tooltip content={isManuallyExpanded ? t('sidebar-collapse') : t('sidebar-expand')} delay={200} side={onRight ? 'left' : 'right'}>
                                 <button
                                     onClick={() => setIsManuallyExpanded(!isManuallyExpanded)}
                                     className="p-1.5 rounded hover:bg-surface-hover text-textSecondary hover:text-textPrimary transition-all"
@@ -1049,10 +1062,10 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                             </Tooltip>
                         )}
                         {sidebarMode === 'expanded' && (
-                            <Tooltip content="Hide sidebar (hover edge to reopen)" delay={200} side={onRight ? 'left' : 'right'}>
+                            <Tooltip content={t('sidebar-hide-tip')} delay={200} side={onRight ? 'left' : 'right'}>
                                 <button
                                     type="button"
-                                    aria-label="Hide sidebar"
+                                    aria-label={t('sidebar-hide')}
                                     onClick={() => {
                                         saveSidebarSettings('hidden', expandOnHover, showRecommended);
                                         setIsHovered(false);
@@ -1065,10 +1078,10 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                             </Tooltip>
                         )}
                         {sidebarMode === 'hidden' && chosenSidebarMode === 'hidden' && showExpanded && (
-                            <Tooltip content="Pin sidebar open" delay={200} side={onRight ? 'left' : 'right'}>
+                            <Tooltip content={t('sidebar-pin')} delay={200} side={onRight ? 'left' : 'right'}>
                                 <button
                                     type="button"
-                                    aria-label="Pin sidebar open"
+                                    aria-label={t('sidebar-pin')}
                                     onClick={() => {
                                         saveSidebarSettings('expanded', expandOnHover, showRecommended);
                                     }}
@@ -1172,9 +1185,9 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                                 <p className="text-xs text-textMuted">
                                     {activePlatform === 'all' || activePlatform === 'twitch'
                                         ? twitchSignInOwed
-                                            ? 'Sign in again to see followed streams'
-                                            : 'Log in to see followed streams'
-                                        : `Connect ${providerLabel(activePlatform as ProviderId)} to see followed streams`}
+                                            ? t('sidebar-sign-in-again')
+                                            : t('sidebar-log-in')
+                                        : t('sidebar-connect-platform', { platform: providerLabel(activePlatform as ProviderId) })}
                                 </p>
                             ) : (
                                 <Users size={16} className="text-textMuted" />

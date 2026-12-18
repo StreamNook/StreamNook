@@ -1,5 +1,6 @@
 // Emote service: a thin wrapper around the Rust backend.
 import { invoke } from '@tauri-apps/api/core';
+import { t as translate } from '../i18n';
 import { cacheFileUrl } from '../utils/cacheFileUrl';
 
 import { Logger } from '../utils/logger';
@@ -8,6 +9,7 @@ import { IS_MOBILE } from '../utils/platform';
 import { listsByPrecedence } from '../utils/emotePrecedence';
 import { boundedSet } from '../utils/boundedMap';
 import { sevenTvEmoteUrl, type SevenTvTier } from '../utils/staticEmoteUrl';
+import type { LegendaryMark } from '../utils/legendaryName';
 export interface Emote {
   id: string;
   name: string;
@@ -39,6 +41,8 @@ export interface Emote {
    *  unicode emoji insert the literal character; everything else inserts `name`. */
   insertText?: string;
   isUnlisted?: boolean;
+  /** A Legendary emote's rarity and family (Rust's registry); absent on every other emote. */
+  legendary?: LegendaryMark;
 }
 
 export interface EmoteSet {
@@ -207,8 +211,9 @@ export function sevenTvTierUrl(id: string, tier: EmoteTier = inlineEmoteTier()):
  */
 function emoteCacheKey(id: string, provider?: string, tier: EmoteTier = inlineEmoteTier()): string {
   if (provider === '7tv') return `${id}@${tier}`;
+  if (provider === 'bttv') return `bttv-${id}@2x`;
   // Provider-namespaced so a Twitch emote and an FFZ emote that share a numeric
-  // id can't collide in the flat cache map. Must match emote_cache_target() in
+  // id can't collide in the flat cache map. Must match emote_cache_key() in
   // src-tauri/src/services/emote_prefetch_service.rs. Falls back to the bare id
   // only when provider is unknown (callers should pass it).
   return provider ? `${provider}-${id}` : id;
@@ -450,7 +455,7 @@ export function youTubeChannelEmojiRows(list: YouTubeChannelEmoji[]): Emote[] {
     provider: 'youtube' as const,
     emote_type: e.is_global ? 'youtube' : 'custom',
     locked: e.locked,
-    lockedLabel: e.locked ? 'Members only' : undefined,
+    lockedLabel: e.locked ? translate('emote-service-members-only') : undefined,
     // Unicode entries insert the literal character, which needs no
     // server-side shortcut lookup. Custom emoji ids are `UC…/hash`, so
     // the slash is what tells the two apart. NOT codepoint length: flags

@@ -59,6 +59,7 @@ import { warmSpellcheck } from '../utils/spellcheck';
 import SpellcheckUnderlay from './chat/SpellcheckUnderlay';
 import { makeKey, parseKey } from '../utils/providerKey';
 import { onWalletRequest, takeWalletRequest } from '../utils/walletRequest';
+import { useLegendaryCollectionAsk } from '../stores/legendaryStore';
 import { onMentionJump, requestMentionJump, takeMentionJump, type MentionJump } from '../stores/mentionJumpStore';
 import {
   onSearchJump,
@@ -75,15 +76,21 @@ import { sendToSource, SourceSendRefused, sourceRefusedNote } from '../utils/sen
 import { refreshChatFrom, setChatFrom } from '../stores/chatFromStore';
 import { varyRepeat } from '../utils/sentContent';
 import { ReplyContextCard } from './chat/ReplyContextCard';
+import { replyTint } from './chat/replyThread';
 import BlendBar, { type BlendView } from './chat/BlendBar';
 import { BlendSourcesButton } from './chat/BlendSourcesButton';
 import { historyKey as chatterHistoryKey } from '../utils/chatterIdentity';
 import { streamProvider } from '../utils/streamProvider';
+import { combinedViewerNote, displayedViewerCount } from '../utils/sharedViewers';
+import { asAtMention, stripAt } from '../utils/mentionMatch';
 import type { ProviderId } from '../types/providers';
-import { useT } from '../i18n';
+import { t as translate, useT } from '../i18n';
+import { formatNow, useFormat } from '../i18n/format';
+import { Rich } from '../i18n/Rich';
+import { useOutsidePress } from '../hooks/useOutsidePress';
 import { chatConnectionStatus } from '../stores/chatConnectionStore';
 import { TUCK_CONCEAL_MS, TUCK_REVEAL_MS, useTuckReveal } from './multi-nook/tuckReveal';
-import { ArrowSquareOut, CaretDown, ChatCircle, Chats, Lightning, MagnifyingGlass, PaperPlaneTilt, PencilSimple, PushPin, SidebarSimple, Timer, Translate, WarningCircle, X } from 'phosphor-react';
+import { ArrowSquareOut, CaretDown, ChatCircle, Chats, Lightning, MagnifyingGlass, PencilSimple, PushPin, SidebarSimple, Timer, Translate, WarningCircle, X } from 'phosphor-react';
 import {
   extractComposerEmotes,
   isRealMessageId,
@@ -209,15 +216,17 @@ import { registerChatModController, getChatModController, type ChatModController
 import { Tooltip } from './ui/Tooltip';
 import { AutomationDot } from './chat/AutomationDot';
 import { useAutomationDot } from '../hooks/useAutomationStatus';
-import { RoomModeIndicator } from './chat/RoomModeIndicator';
+import { RoomModeDetails, RoomModeIndicator } from './chat/RoomModeIndicator';
+import { summarizeRoomModes } from './chat/roomModeSummary';
 import {
   composerInputLook,
   composerLook,
   composerPaddingLeft as composerPaddingLeftFor,
   composerShellLook,
-  sendButtonClass,
+  composerVerticalPadding,
 } from './chat/composerParts';
 import { ComposerDeck } from './chat/ComposerDeck';
+import { ComposerSendButton } from './chat/ComposerSendButton';
 import type { MomentEmote } from '../hooks/useEmoteMoment';
 import { desktopHints, nextHintEngaged, useGifsOffered } from './chat/composerHints';
 import { useLowPower } from '../utils/lowPower';
@@ -282,7 +291,7 @@ function firstToHearUnconfirmed(channel: string, text: string): boolean {
 }
 import { useVisibleInterval } from '../utils/useVisibleInterval';
 import { formatUptimeClock, pickLiveStartedAt } from '../utils/streamStats';
-import { fitCount, fitSeconds } from '../utils/fitNumber';
+import { fitCount } from '../utils/fitNumber';
 import { lastLiveLabel } from '../utils/lastLive';
 import { moderateWithToast, type ModAction, type ModRequest } from '../services/moderation';
 import { openBadgeInfo } from '../stores/badgeSpotlightStore';
@@ -330,21 +339,30 @@ function ViewersStat({
   open,
   onToggle,
   live,
+  detail,
 }: {
   count: number;
   open: boolean;
   /** Absent where there is no list to open. */
   onToggle?: () => void;
   live: boolean;
+  detail?: string | null;
 }) {
+  const t = useT();
+  const fmt = useFormat();
   const body = (
     <>
       {live && <LiveDot />}
-      {count.toLocaleString()}
+      {fmt.number(count)}
     </>
   );
+  const toggleTip = open
+    ? t('chat-viewers-back')
+    : detail
+      ? t('chat-viewers-see-who-detail', { detail })
+      : t('chat-viewers-see-who');
   return onToggle ? (
-    <Tooltip content={open ? 'Back to chat' : 'See who is watching'} side="bottom">
+    <Tooltip content={toggleTip} side="bottom">
       <button
         type="button"
         onClick={(e) => {
@@ -352,14 +370,14 @@ function ViewersStat({
           onToggle();
         }}
         className="chat-header-stat chat-header-stat--button pointer-events-auto"
-        aria-label="Viewers list"
+        aria-label={detail ? t('chat-viewers-list-detail', { detail }) : t('chat-viewers-list')}
         aria-pressed={open}
       >
         {body}
       </button>
     </Tooltip>
   ) : (
-    <Tooltip content="Watching now" side="bottom">
+    <Tooltip content={detail ?? t('chat-widget-watching-now')} side="bottom">
       <span className="chat-header-stat cursor-default pointer-events-auto">{body}</span>
     </Tooltip>
   );
@@ -367,8 +385,9 @@ function ViewersStat({
 
 /** Live for how long. The widget's tick owns its text. */
 function UptimeStat({ textRef, iconSize = 13 }: { textRef: React.RefCallback<HTMLSpanElement>; iconSize?: number }) {
+  const t = useT();
   return (
-    <Tooltip content="Live for" side="bottom">
+    <Tooltip content={t('chat-widget-live-for')} side="bottom">
       <span className="chat-header-stat chat-header-uptime cursor-default pointer-events-auto">
         <Timer size={iconSize} weight="bold" />
         <span ref={textRef} />
@@ -388,6 +407,9 @@ export interface ExternalReplyTarget {
 
 export interface ChatWidgetProps {
   channelOverride?: ChatWidgetChannelOverride;
+  /** Lightweight focus flag for Sliced / MultiChat panes so toggling focus
+   *  does not recreate `channelOverride` and re-run channel effects (SN-826). */
+  isActive?: boolean;
   /** MultiChat only: the per-pane hype train (polled by MultiChatPane). The main
    *  app leaves this unset and uses the global store value instead. */
   hypeTrainOverride?: HypeTrainData | null;
@@ -496,6 +518,9 @@ export function ReplyThreadDrawer({
   onJump,
 }: ReplyThreadDrawerProps) {
   const adjustNameColor = useNameColorAdjust();
+  const t = useT();
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const markInside = useOutsidePress(true, [drawerRef, '.sn-reply-quote', '.sn-reply-chip'], onClose);
   const live = useChannelChat(override ? null : channelKey);
   const src = override ?? live;
   const [view, setView] = useState(
@@ -523,10 +548,15 @@ export function ReplyThreadDrawer({
   const canReply = isRealMessageId(view.root.id);
 
   return (
-    <div className="mb-2 rounded-lg border border-borderSubtle bg-glass-raised/95 backdrop-blur-md shadow-sm overflow-hidden">
+    <div
+      ref={drawerRef}
+      onPointerDownCapture={markInside}
+      data-reply-thread=""
+      className="mb-2 rounded-lg border border-borderSubtle bg-glass-raised/95 backdrop-blur-md shadow-sm overflow-hidden"
+    >
       <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-b border-borderSubtle/70 bg-surface-hover/40">
         <span className="text-[11px] font-semibold text-textSecondary">
-          Reply thread · {1 + view.replies.length} {view.replies.length === 0 ? 'message' : 'messages'}
+          {t('chat-thread-title', { count: 1 + view.replies.length })}
         </span>
         <div className="flex items-center gap-1.5">
           <button
@@ -535,12 +565,12 @@ export function ReplyThreadDrawer({
             onClick={() => onReply(view.root)}
             className="px-1.5 py-0.5 text-[11px] font-medium rounded bg-accent/15 text-accent hover:bg-accent/25 transition-colors disabled:opacity-50 disabled:cursor-default"
           >
-            Reply
+            {t('chat-thread-reply')}
           </button>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close reply thread"
+            aria-label={t('chat-thread-close')}
             className="p-0.5 rounded text-textSecondary hover:text-textPrimary hover:bg-surface-hover transition-colors"
           >
             <X size={13} weight="bold" />
@@ -559,7 +589,7 @@ export function ReplyThreadDrawer({
               {view.root.displayName}
             </span>
             {!view.root.inHistory && (
-              <span className="text-[10px] text-textMuted">(scrolled out)</span>
+              <span className="text-[10px] text-textMuted">{t('chat-thread-left-chat-tag')}</span>
             )}
           </div>
           <p className="text-textPrimary/90 break-words leading-snug mt-0.5">
@@ -626,7 +656,7 @@ const providerSenderFor =
         (m) => typeof m !== 'string' && (m as BackendChatMessage).id === replyParentMsgId,
       ) as BackendChatMessage | undefined;
       const parentName = parent?.display_name || parent?.username;
-      if (parentName) text = `@${parentName} ${text}`;
+      if (parentName) text = `${asAtMention(parentName)} ${text}`;
       replyTo = null;
     }
     const outcome = await invoke<{
@@ -822,7 +852,8 @@ const ChatMessagesPanel = ({
   scrollSyncRef,
   onUserScrollTimestamp,
 }: ChatMessagesPanelProps) => {
-  const live = useChannelChat(override ? null : channelKey);
+  const t = useT();
+  const live =useChannelChat(override ? null : channelKey);
   const src: ChatMessagesPanelSource = override ?? live;
   const historyLoaded = useChannelChatMeta(override ? null : channelKey).historyLoaded;
   // A saved filter narrows this pane to rows the Rust rule engine stamped
@@ -1124,9 +1155,9 @@ const ChatMessagesPanel = ({
       {src.messages.length === 0 ? (
         <div className="h-full flex items-center justify-center px-6">
           {historyLoaded ? (
-            <p className="text-center text-[13px] text-textMuted">No recent messages</p>
+            <p className="text-center text-[13px] text-textMuted">{t('chat-widget-no-recent')}</p>
           ) : (
-            <p className="text-textSecondary text-sm">Waiting for messages...</p>
+            <p className="text-textSecondary text-sm">{t('chat-widget-waiting')}</p>
           )}
         </div>
       ) : (
@@ -1168,7 +1199,7 @@ const ChatMessagesPanel = ({
               (Boolean(filterId) || Boolean(localViewKey)) &&
               src.messages.length > 0 &&
               shownMessages.length === 0
-                ? 'No messages match active filters'
+                ? t('chat-widget-no-filter-match')
                 : null
             }
           />
@@ -1186,14 +1217,16 @@ const ChatMessagesPanel = ({
 // and reading only the watched channel would under-count it by however much the
 // companions said while you were away.
 const PausedNewCount = ({ sliceKeys, isPaused, carried }: { sliceKeys: string; isPaused: boolean; carried: number }) => {
+  const t = useT();
   const delta = usePausedNewCount(sliceKeys, isPaused, carried);
   // Capped at 99+: a busy room passes thousands in seconds, and the pill
   // must stay one line.
-  return delta > 0 ? <> ({fitCount(delta)} new)</> : null;
+  return delta > 0 ? <> {t('chat-widget-new-count', { shown: fitCount(delta) })}</> : null;
 };
 
 const ChatWidgetInner = ({
   channelOverride,
+  isActive: isActiveProp,
   hypeTrainOverride,
   filterId: filterIdProp,
   onFilterIdChange,
@@ -1230,6 +1263,7 @@ const ChatWidgetInner = ({
   const chatBackground = chatBackgroundAttr(effectiveChat.chatDesign?.chat_background);
   const { profile: activeProfile, onPaneOverrideChange } = useChatProfileControl();
   const t = useT();
+  const fmt = useFormat();
   // Single source of truth for the source platform. Twitch (the default) runs the
   // entire native path below unchanged; a non-twitch provider reads the shared
   // `provider:channel` slice and every Twitch-only effect early-returns on it.
@@ -1283,17 +1317,23 @@ const ChatWidgetInner = ({
   // select it as the message source when in replay mode. Replay is read-only.
   // Read before the replay seam below, which gates on it.
   const currentMediaType = useAppStore((s) => s.currentMediaType);
+  const currentStreamUrl = useAppStore((s) => s.streamUrl);
+  const currentVodPlayback = useAppStore((s) => s.vodPlayback);
   const replayChat = useVodReplaySnapshot();
   const replayActive = useVodReplayStore((s) => s.active);
-  // The toggle is available whenever a VOD replay session exists — started for a
+  // The toggle is available whenever a VOD replay session exists - started for a
   // VOD opened from the Videos list OR via the offline-channel button. Never in
   // popouts (they always show their own live channel), and never over a LIVE
-  // room: the store flag is cleared by startStream, but if a session ever
-  // outlives its media again, the media type is the fact that cannot lie.
+  // room or an idle offline room without an active VOD playing (SN-544).
   const isVodReplay =
     !channelOverride &&
     replayActive &&
-    (currentMediaType === 'video' || currentMediaType === 'clip' || currentMediaType === 'offline_chat');
+    (currentMediaType === 'video' ||
+      currentMediaType === 'clip' ||
+      (currentMediaType === 'offline_chat' &&
+        Boolean(currentVodPlayback) &&
+        Boolean(currentStreamUrl) &&
+        currentStreamUrl !== 'offline'));
   // The VOD Chat / Live Chat switch lives in the replay store, shared with the
   // phone's chat pane; a new VOD always starts on replay, and switching back to
   // replay catches up to the playhead at once.
@@ -1540,8 +1580,8 @@ const ChatWidgetInner = ({
       if (event.payload.channel.toLowerCase() !== key) return;
       const text = event.payload.text;
       if (!firstToHearUnconfirmed(key, text)) return;
-      useAppStore.getState().addToast("Your YouTube message may not have posted", 'warning', {
-        label: 'Restore',
+      useAppStore.getState().addToast(translate('chat-widget-youtube-unconfirmed'), 'warning', {
+        label: translate('chat-widget-restore'),
         onClick: () => {
           if (hideComposerRef.current && onExternalInsertTextRef.current) {
             onExternalInsertTextRef.current(text, 'append');
@@ -1959,7 +1999,7 @@ const ChatWidgetInner = ({
   // truncating it; the rest wait for a real overflow. Written straight
   // to the element, so a resize never re-renders the chat.
   const [headerRowEl, setHeaderRowEl] = useState<HTMLDivElement | null>(null);
-  useEffect(() => (headerRowEl ? fitHeaderDensity(headerRowEl, 6, 3) : undefined), [headerRowEl]);
+  useEffect(() => (headerRowEl ? fitHeaderDensity(headerRowEl, 6, 2) : undefined), [headerRowEl]);
   // Rows scroll beneath the floating header, so the header takes pointer input
   // itself: a click on it must never land on a name hidden underneath. The
   // wheel is the one input that should still reach what it covers, so it is
@@ -1970,6 +2010,19 @@ const ChatWidgetInner = ({
     // sideways), so the chat underneath must not scroll as well.
     if (e.defaultPrevented) return;
     const header = e.currentTarget;
+    // Never steal wheel scrolling from menus, popovers, or scrollable lists
+    // opened inside the chat header (SN-627).
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest?.('.glass-flyout, [role="menu"], [role="listbox"], [role="dialog"]')) {
+      return;
+    }
+    let inner: HTMLElement | null = targetEl;
+    while (inner && inner !== header) {
+      if (inner.scrollHeight > inner.clientHeight && /(auto|scroll)/.test(getComputedStyle(inner).overflowY)) {
+        return;
+      }
+      inner = inner.parentElement;
+    }
     const beneath = document
       .elementsFromPoint(e.clientX, e.clientY)
       .find((el) => !header.contains(el));
@@ -2108,6 +2161,9 @@ const ChatWidgetInner = ({
     {
       messageId: string;
       username: string;
+      /** How the answered author is shown when chat no longer holds their row. */
+      shownName?: string;
+      color?: string;
       source?: BlendCompanion;
       row: BackendChatMessage | null;
       origin?: 'thread';
@@ -2217,12 +2273,6 @@ const ChatWidgetInner = ({
   }
   const [emoteList, setEmoteList] = useState<EmoteListState | null>(null);
   const [openThread, setOpenThread] = useState<OpenReplyThread | null>(null);
-  // The reply the drawer set, with the box's edit count and text at that moment.
-  const threadReplyRef = useRef<{
-    reply: NonNullable<typeof replyingTo>;
-    edits: number;
-    input: string;
-  } | null>(null);
   const [emoteListSeq] = useState(createRequestSeq);
   const emoteListId = useId();
 
@@ -2478,16 +2528,22 @@ const ChatWidgetInner = ({
     ? otherRestriction
     : primaryRestriction;
   const restrictionNoticeId = useId();
+  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
+  const twitchSignedIn = isAuthenticated || !!currentUser;
+  const twitchSignedOut = isTwitch && !twitchSignedIn;
   const canSendHere =
     !isReplayReadOnly &&
-    (isTwitch ||
+    ((isTwitch && twitchSignedIn) ||
       (provider === 'kick' && kickConnected) ||
       (provider === 'youtube' && youtubeConnected) ||
       (provider === 'tiktok' && tiktokConnected));
-  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
+  const modeSummary = summarizeRoomModes(roomState?.modes ?? null);
+  const hardModeBlocked = isTwitch
+    ? modeSummary.hardBlocked ?? (isSubOnly && !canBypassSubOnly ? 'subs_only' : null)
+    : null;
   const momentSecondaryRestriction = useChatRestriction(secondarySender ? twitchRoom : null, secondarySender?.user_id);
   const momentRestriction = secondarySender ? momentSecondaryRestriction : primaryRestriction;
-  const momentSubOnlyBlocked = isTwitch && isSubOnly && !canBypassSubOnly;
+  const momentHardBlocked = !!hardModeBlocked;
   const momentSenderReady = isTwitch ? !!currentUser : canSendHere;
   const twitchProfileLoading = isTwitch && !currentUser && isAuthenticated;
   const canMomentSend =
@@ -2495,16 +2551,35 @@ const ChatWidgetInner = ({
     isConnected &&
     !twitchSignInOwed &&
     !momentRestriction &&
-    !momentSubOnlyBlocked &&
+    !momentHardBlocked &&
     (momentSenderReady || twitchProfileLoading);
-  // Sub-only gating is Twitch-only. On a provider we know the room mode but not
-  // reliably whether YOU are exempt (the subscription list is an imported
-  // snapshot that goes stale), and locking out a real subscriber is worse than
-  // letting the platform refuse the message, which is now surfaced with its
-  // reason. The mode still shows in the message box.
-  const composerRestriction = chatRestriction?.message ?? (isTwitch && isSubOnly && !canBypassSubOnly
-    ? roomState?.modes?.reason ?? 'Only subscribers can chat.'
-    : null);
+  const composerRestriction =
+    chatRestriction?.message ??
+    (hardModeBlocked === 'subs_only'
+      ? roomState?.modes?.reason ?? t('chat-widget-subs-only')
+      : hardModeBlocked === 'followers_only'
+        ? roomState?.modes?.reason ?? t('chat-widget-followers-only')
+        : null);
+  const [barrierFollowing, setBarrierFollowing] = useState(false);
+  const canFollowToUnlock =
+    !chatRestriction &&
+    hardModeBlocked === 'followers_only' &&
+    canSendHere &&
+    isTwitch &&
+    !!currentStream?.user_id &&
+    roomState?.modes?.reason === t('rs-room-modes-follow-to-chat');
+  const handleBarrierFollow = useCallback(async () => {
+    const targetUserId = currentStream?.user_id;
+    if (!targetUserId || barrierFollowing) return;
+    setBarrierFollowing(true);
+    try {
+      await invoke('follow_channel', { targetUserId });
+    } catch (err) {
+      Logger.warn('[ChatWidget] barrier follow_channel failed:', err);
+    } finally {
+      setBarrierFollowing(false);
+    }
+  }, [currentStream?.user_id, barrierFollowing]);
   const isInputDisabled = !!composerRestriction || !canSendHere || !isConnected || twitchSignInOwed;
   // A reconnect blip disables the box and the browser drops its focus. When it
   // comes back, typing carries on there, unless the viewer has since put focus
@@ -2523,7 +2598,8 @@ const ChatWidgetInner = ({
   // what it cannot do. A platform whose account is only not connected yet
   // keeps the composer and asks for the sign-in.
   const composerHidden =
-    isReplayReadOnly || (!canSendHere && provider !== 'kick' && provider !== 'youtube' && provider !== 'tiktok');
+    isReplayReadOnly ||
+    (!canSendHere && !isTwitch && provider !== 'kick' && provider !== 'youtube' && provider !== 'tiktok');
   // The room's chat modes, worded by Rust (services/room_modes.rs) and shipped
   // on the ROOMSTATE frame, for every platform that reports them. One place
   // shows them, the viewer's pick: a chip at the field's end that stays while
@@ -2544,8 +2620,12 @@ const ChatWidgetInner = ({
   const { showEmoteButton, showPointsBalance, pointsBalanceInline, walletGains } = look;
   // The box's text cheers (Rust's live check): Send becomes the cheer.
   const composerCheer = useCheerDraft(isTwitch ? (channelOverride?.user_login ?? currentStream?.user_login) : null, messageInput);
-  const visiblePlaceholder = composerRestriction ? '' : look.placeholder;
-  const visiblePlaceholderNarrow = composerRestriction ? '' : look.placeholderNarrow;
+  const replyPrompt =
+    replyingTo && !isResubMode && !isWatchStreakMode
+      ? t('chat-reply-to', { name: (replyingTo.row?.display_name || replyingTo.shownName || replyingTo.username).replace(/^@+/, '') })
+      : null;
+  const visiblePlaceholder = composerRestriction ? '' : replyPrompt ?? look.placeholder;
+  const visiblePlaceholderNarrow = composerRestriction ? '' : replyPrompt ?? look.placeholderNarrow;
   // The teaching placeholder (chat/ComposerDeck) rests on the plain prompt
   // once the box has held anything, however it got there (typed, picked,
   // Tab, history), until you leave the composer: an active chatter never sees
@@ -2789,7 +2869,6 @@ const ChatWidgetInner = ({
     if (prev !== null) {
       setReplyingTo(null);
       setOpenThread(null);
-      threadReplyRef.current = null;
       setIsResubMode(false);
       setIsWatchStreakMode(false);
       setHistoryIndex(-1);
@@ -2826,6 +2905,10 @@ const ChatWidgetInner = ({
   const slowAccount = replySource || actionLine ? currentUser?.user_id : secondarySender?.user_id ?? currentUser?.user_id;
   const twitchWait = useTwitchSlowMode(slowRoom, slowAccount);
   const slowRemaining = pacedLine ? (slowRoom ? twitchWait : Math.min(providerWait, slowSeconds)) : 0;
+  const [slowPeak, setSlowPeak] = useState(0);
+  const [sendLaunchTick, setSendLaunchTick] = useState(0);
+  if (slowRemaining <= 0 && slowPeak !== 0) setSlowPeak(0);
+  else if (slowRemaining > slowPeak) setSlowPeak(slowRemaining);
   // When the empty box teaches what the emote menu holds (chat/ComposerDeck).
   const hintGate = desktopHints({
     teaches: look.teaches,
@@ -2979,8 +3062,12 @@ const ChatWidgetInner = ({
       setViewerCount((channelOverride ?? currentStream)?.viewer_count ?? null);
       return;
     }
-    setViewerCount(channelState?.viewer_count ?? null);
-  }, [isTwitch, channelOverride, currentStream, channelState?.viewer_count]);
+    setViewerCount(displayedViewerCount(channelState?.viewer_count, channelState?.collab));
+  }, [isTwitch, channelOverride, currentStream, channelState?.viewer_count, channelState?.collab]);
+  const viewerCountDetail = useMemo(() => {
+    if (!isTwitch) return null;
+    return combinedViewerNote(channelState?.viewer_count, channelState?.collab);
+  }, [isTwitch, channelState?.collab, channelState?.viewer_count]);
   // When the broadcast began. For Twitch, Rust's channel state (polled with the
   // viewer count) is the source, so a MultiNook chat switch, whose synthesized
   // stream has no start time, keeps the real uptime. The stream's own value is
@@ -3061,13 +3148,13 @@ const ChatWidgetInner = ({
   const usersClearedForRef = useRef<string | null>(null);
   useLayoutEffect(() => {
     const login = currentStream?.user_login;
-    // With chats docked the window shows several chats in turn; emptying the
-    // store on each switch would strip paints and badges off the others'
-    // backlogs. Its LRU cap bounds it instead.
-    if (!isMainSurface || dockHeld || !login || usersClearedForRef.current === login) return;
+    // With chats docked or MultiNook active, the window shows several chats
+    // (or slices) sharing one chatterStore; emptying it on each switch would
+    // strip paints and badges off the other mounted chats. Its LRU cap bounds it.
+    if (!isMainSurface || dockHeld || isMultiNookActive || !login || usersClearedForRef.current === login) return;
     usersClearedForRef.current = login;
     clearUsers();
-  }, [isMainSurface, dockHeld, currentStream?.user_login, clearUsers]);
+  }, [isMainSurface, dockHeld, isMultiNookActive, currentStream?.user_login, clearUsers]);
 
   useEffect(() => {
     // Late-arriving room id: same login, but user_id changed from empty to
@@ -3250,6 +3337,16 @@ const ChatWidgetInner = ({
     take();
     return onWalletRequest(take);
   }, [walletChannel]);
+
+  const legendaryLogin = isTwitch && isMainSurface ? (channelOverride?.user_login ?? currentStream?.user_login ?? null) : null;
+  const [collectionAsk, setCollectionAsk] = useState(0);
+  useLegendaryCollectionAsk(
+    legendaryLogin ? { channelId: channelOverride?.user_id ?? currentStream?.user_id ?? null, login: legendaryLogin } : null,
+    () => {
+      setShowEmotePicker(true);
+      setCollectionAsk((n) => n + 1);
+    },
+  );
 
   // A click on the chest button (auto-claim off). Rust claims it and reports
   // the claim; the `watched-chest-claimed` listener below shows the "+N".
@@ -3528,7 +3625,7 @@ const ChatWidgetInner = ({
   // start and stop go to it. The Tools menu's Drops row shows the answer.
   const handleToggleAutomation = async (): Promise<{ ok: boolean; message: string }> => {
     if (!dropsCampaign || !useAppStore.getState().externalDropsProvider) {
-      return { ok: false, message: 'Nothing to collect here right now' };
+      return { ok: false, message: translate('chat-widget-drops-nothing') };
     }
     const game = dropsCampaign.game_name;
     if (isDropProgressing) {
@@ -3537,21 +3634,21 @@ const ChatWidgetInner = ({
         setIsDropProgressing(false);
         return {
           ok: true,
-          message: stopToast(useAppStore.getState().settings?.drops, stoppedCollectingToast(game)),
+          message: stopToast(useAppStore.getState().settings?.drops, stoppedCollectingToast(game, translate), translate),
         };
       } catch (err) {
         Logger.error('[ChatWidget] Failed to stop collecting:', err);
-        return { ok: false, message: typeof err === 'string' && err ? err : 'Could not stop collecting drops' };
+        return { ok: false, message: typeof err === 'string' && err ? err : translate('chat-widget-drops-stop-failed') };
       }
     }
     try {
       // The plugin resolves an eligible channel itself.
       await invoke('plugins_invoke_action', { action: 'drops.run', args: { campaign_id: dropsCampaign.id } });
       setIsDropProgressing(true);
-      return { ok: true, message: `Collecting drops for ${game}` };
+      return { ok: true, message: translate('chat-widget-drops-collecting', { game }) };
     } catch (err) {
       Logger.error('[ChatWidget] Failed to start collecting:', err);
-      return { ok: false, message: typeof err === 'string' && err ? err : 'Could not start collecting drops' };
+      return { ok: false, message: typeof err === 'string' && err ? err : translate('chat-widget-drops-start-failed') };
     }
   };
 
@@ -3801,12 +3898,12 @@ const ChatWidgetInner = ({
     return () => window.removeEventListener('streamnook-prefill-command', handler);
   }, [currentStream?.user_login, provider]);
 
-  // /usercard — open the profile card from a slash command via a synthetic
+  // /usercard - open the profile card from a slash command via a synthetic
   // mouse-event stub (handleUsernameClick only reads clientX/Y in its fallback
   // path, which rarely fires for users who can already open the app).
   useEffect(() => {
     const handler = (raw: Event) => {
-      const e = raw as CustomEvent<{ userId: string; username: string; displayName: string }>;
+      const e = raw as CustomEvent<{ userId: string; username: string; displayName: string; color?: string }>;
       if (!e.detail?.userId) return;
       const fakeEvent = {
         clientX: window.innerWidth / 2,
@@ -3814,7 +3911,16 @@ const ChatWidgetInner = ({
       } as unknown as React.MouseEvent;
       // Call through the ref so we always use the latest closure (current
       // channel context), not the one captured when this listener mounted.
-      handleUsernameClickRef.current?.(e.detail.userId, e.detail.username, e.detail.displayName, '#9147FF', [], fakeEvent);
+      // Pass resolved Twitch color when available; empty string lets
+      // UserProfileCard fetch the user's real color instead of forcing purple (SN-856).
+      handleUsernameClickRef.current?.(
+        e.detail.userId,
+        e.detail.username,
+        e.detail.displayName,
+        e.detail.color || '',
+        [],
+        fakeEvent,
+      );
     };
     window.addEventListener('streamnook-open-user-card', handler);
     return () => window.removeEventListener('streamnook-open-user-card', handler);
@@ -4008,16 +4114,16 @@ const ChatWidgetInner = ({
         const targetChannelKey = panelChannelKey;
         const message =
           adHocRejected && profileRejected
-            ? 'Your filters and chat profile hide this message'
+            ? translate('chat-widget-hidden-filters-profile')
             : profileRejected
-              ? 'Your chat profile hides this message'
-              : 'Your filters hide this message';
+              ? translate('chat-widget-hidden-profile')
+              : translate('chat-widget-hidden-filters');
         const label =
           adHocRejected && profileRejected
-            ? 'Clear filters and profile'
+            ? translate('chat-widget-clear-filters-profile')
             : profileRejected
-              ? 'Switch to Default'
-              : 'Clear filters';
+              ? translate('chat-widget-switch-default')
+              : translate('chat-widget-clear-filters');
         useAppStore.getState().addToast(message, 'info', {
           label,
           onClick: () => {
@@ -4062,10 +4168,10 @@ const ChatWidgetInner = ({
       if (outcome === 'collapsed_or_hidden') {
         useAppStore
           .getState()
-          .addToast('Your chat settings hide this message', 'info');
+          .addToast(translate('chat-widget-hidden-settings'), 'info');
         return 'collapsed_or_hidden';
       }
-      useAppStore.getState().addToast('This message is too old to still be in chat', 'info');
+      useAppStore.getState().addToast(translate('chat-widget-too-old'), 'info');
       return 'missing';
     },
   );
@@ -4138,18 +4244,22 @@ const ChatWidgetInner = ({
   }, [pausedCountKeys, isVodReplay, chatMode, chatContainerEl]);
 
   // The reply target for a buffered row.
-  const replyTargetFor = useStableHandler((messageId: string, username: string) => {
-    // Which source this row came from. A raw Twitch IRC line carries no slug of
-    // its own, so the merge's id -> source map is the only way to know.
-    const from = blendSourceRef.current.get(messageId);
-    const row = messagesRef.current.find((m) => typeof m !== 'string' && m.id === messageId);
-    return {
-      messageId,
-      username,
-      source: from && from.provider !== provider ? from : undefined,
-      row: row && typeof row !== 'string' ? row : null,
-    };
-  });
+  const replyTargetFor = useStableHandler(
+    (messageId: string, username: string, look?: { shownName?: string; color?: string }) => {
+      // Which source this row came from. A raw Twitch IRC line carries no slug of
+      // its own, so the merge's id -> source map is the only way to know.
+      const from = blendSourceRef.current.get(messageId);
+      const row = messagesRef.current.find((m) => typeof m !== 'string' && m.id === messageId);
+      return {
+        messageId,
+        username,
+        shownName: look?.shownName || undefined,
+        color: look?.color || undefined,
+        source: from && from.provider !== provider ? from : undefined,
+        row: row && typeof row !== 'string' ? row : null,
+      };
+    },
+  );
 
   // The one chat a buffered row belongs to, and that chat's channel for its
   // emotes. In a merged feed a thread and its reply stay inside one source.
@@ -4169,52 +4279,10 @@ const ChatWidgetInner = ({
   }, []);
   const threadScopeOf = useCallback((id: string) => threadHomeOf(id).channelKey, [threadHomeOf]);
 
-  // Open a thread. With `setReply`, the composer replies to its root unless
-  // the user is already replying to something else (a reply the drawer set
-  // and nothing was typed for is the drawer's to replace).
-  const showThread = useCallback(
-    (thread: OpenReplyThread, root: ReplyThreadEntry, setReply: boolean) => {
-      setOpenThread(thread);
-      if (!setReply) return;
-      if (hideComposerRef.current && onExternalReplyRef.current) {
-        if (isRealMessageId(root.id)) {
-          onExternalReplyRef.current(replyTargetFor(root.id, root.username));
-        }
-        return;
-      }
-      const current = replyingToRef.current;
-      const mine = threadReplyRef.current;
-      const drawerOwned =
-        !!current &&
-        current === mine?.reply &&
-        draftEdits.current === mine.edits &&
-        messageInputRef.current === mine.input;
-      if ((current || messageInputRef.current.trim()) && !drawerOwned) return;
-      if (!isRealMessageId(root.id)) {
-        if (drawerOwned) {
-          threadReplyRef.current = null;
-          setReplyingTo(null);
-        }
-        return;
-      }
-      const reply = { ...replyTargetFor(root.id, root.username), origin: 'thread' as const };
-      threadReplyRef.current = { reply, edits: draftEdits.current, input: messageInputRef.current };
-      replyingToRef.current = reply;
-      setReplyingTo(reply);
-    },
-    [replyTargetFor],
-  );
-
-  // Closing the drawer takes back its reply only while nothing was typed for
-  // it; a reply the user started stays.
-  const closeThread = useCallback(() => {
-    setOpenThread(null);
-    const mine = threadReplyRef.current;
-    threadReplyRef.current = null;
-    if (!mine) return;
-    if (draftEdits.current !== mine.edits || messageInputRef.current !== mine.input) return;
-    setReplyingTo((current) => (current === mine.reply ? null : current));
-  }, []);
+  // Showing a conversation never touches the message box: a reply starts only
+  // from the conversation's own Reply button, or the row's.
+  const showThread = useCallback((thread: OpenReplyThread) => setOpenThread(thread), []);
+  const closeThread = useCallback(() => setOpenThread(null), []);
 
   const handleReplyClick = useCallback((parentMsgId: string, context?: ReplyClickContext) => {
     Logger.debug('[ChatWidget] handleReplyClick called for parentMsgId:', parentMsgId);
@@ -4230,7 +4298,7 @@ const ChatWidgetInner = ({
     if (thread.shouldOpenDrawer) {
       // Opening the thread drawer already shows the parent and every reply;
       // keep live chat moving instead of jumping back to the root message (SN-814).
-      showThread(open, thread.root, true);
+      showThread(open);
       return;
     }
 
@@ -4238,22 +4306,23 @@ const ChatWidgetInner = ({
 
     if (!success) {
       // Fallback: open the thread viewer with the reconstructed parent instead of a dead toast.
-      showThread(open, thread.root, true);
+      showThread(open);
     }
   }, [scrollToMessage, threadHomeOf, threadScopeOf, showThread]);
 
+  // The conversation's Reply: the box answers its first message and takes
+  // the keyboard, and the conversation closes now that its job is done.
   const replyToThreadRoot = useCallback((root: ReplyThreadEntry) => {
-    if (isRealMessageId(root.id)) {
-      const reply = replyTargetFor(root.id, root.username);
-      if (hideComposerRef.current && onExternalReplyRef.current) {
-        onExternalReplyRef.current(reply);
-      } else {
-        replyingToRef.current = reply;
-        setReplyingTo(reply);
-        inputRef.current?.focus({ preventScroll: true });
-      }
+    if (!isRealMessageId(root.id)) return;
+    const reply = replyTargetFor(root.id, root.username, { shownName: root.displayName, color: root.color });
+    setOpenThread(null);
+    if (hideComposerRef.current && onExternalReplyRef.current) {
+      onExternalReplyRef.current(reply);
+      return;
     }
-    threadReplyRef.current = null;
+    replyingToRef.current = reply;
+    setReplyingTo(reply);
+    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
   }, [replyTargetFor]);
 
   const jumpToThreadEntry = useCallback(
@@ -4411,11 +4480,13 @@ const ChatWidgetInner = ({
   useEffect(() => { setModFocusId(null); }, [currentStream?.user_id]);
   useEffect(() => { if (!isPaused) setModFocusId(null); }, [isPaused]);
 
+  const isActiveOverride = isActiveProp ?? channelOverride?.is_active;
+
   useEffect(() => {
-    // The main app (no override) always owns the moderation keys; in MultiChat the
-    // ACTIVE pane owns them, so the popout's hotkeys act on the pane you're looking
-    // at rather than every pane registering and clobbering each other.
-    const ownsKeys = !channelOverride || channelOverride.is_active === true;
+    // The main app (no override) always owns the moderation keys; in MultiChat
+    // and Sliced MultiNook the ACTIVE pane owns them, so hotkeys act on the
+    // pane you're looking at without recreating `channelOverride` (SN-826).
+    const ownsKeys = !channelOverride || isActiveOverride === true;
     if (!ownsKeys) return;
 
     // `id` addresses the DOM row (matches data-message-id); `deleteId` is the
@@ -4466,7 +4537,7 @@ const ChatWidgetInner = ({
       const idx = items.findIndex((x) => x.id === curId);
       if (idx === -1) {
         setModFocusId(null);
-        useAppStore.getState().addToast('That message left the chat buffer', 'info');
+        useAppStore.getState().addToast(translate('chat-widget-left-buffer'), 'info');
         return null;
       }
       return { items, idx, t: items[idx] };
@@ -4490,7 +4561,7 @@ const ChatWidgetInner = ({
       if (!f) return;
       const broadcasterId = broadcasterIdRef.current;
       if (!broadcasterId) {
-        useAppStore.getState().addToast('No channel to moderate', 'warning');
+        useAppStore.getState().addToast(translate('chat-widget-no-channel-moderate'), 'warning');
         return;
       }
       const outcome = await moderateWithToast(request(f.t, broadcasterId, action(f.t)));
@@ -4528,8 +4599,8 @@ const ChatWidgetInner = ({
       if (getChatModController() === controller) registerChatModController(null);
     };
     // All other live data is read through refs, so re-registration only needs
-    // to track channelOverride (primary chat vs popout/MultiNook).
-  }, [channelOverride]);
+    // to track channelOverride and isActiveOverride (primary chat vs popout/MultiNook).
+  }, [channelOverride, isActiveOverride]);
 
   const loadEmotes = async (channelName: string, channelId?: string) => {
     setIsLoadingEmotes(true);
@@ -4699,8 +4770,13 @@ const ChatWidgetInner = ({
     // Signed in, with the profile still on its way (a session kept through a
     // network failure at launch): the draft stays and the toast says why,
     // as the phone's composer does. Never a silent drop.
-    if (isTwitch && !currentUser && useAppStore.getState().isAuthenticated && messageInput.trim() && isConnected) {
-      useAppStore.getState().addToast('Not sent: your Twitch profile is still loading.', 'warning');
+    if (isTwitch && !currentUser && messageInput.trim() && isConnected) {
+      useAppStore.getState().addToast(
+        useAppStore.getState().isAuthenticated
+          ? t('chat-toast-profile-loading')
+          : t('chat-toast-signin-send'),
+        useAppStore.getState().isAuthenticated ? 'warning' : 'info',
+      );
       return;
     }
     if ((messageInput.trim() || isWatchStreakMode || isResubMode) && isConnected && senderReady) {
@@ -4773,14 +4849,16 @@ const ChatWidgetInner = ({
         return boxHoldsIt;
       };
       if (!keepInput && !pendingKey) {
+        setSendLaunchTick((n) => n + 1);
         setMessageInput('');
         setComposerCaret(0);
         setShowEmotePicker(false);
         setReplyingTo(null);
         if (inputRef.current) {
-          inputRef.current.style.height = '36px';
+          inputRef.current.style.height = '34px';
         }
       } else if (!keepInput) {
+        setSendLaunchTick((n) => n + 1);
         setShowEmotePicker(false);
       }
       inputRef.current?.focus({ preventScroll: true });
@@ -4868,7 +4946,7 @@ const ChatWidgetInner = ({
             });
             if (sent === false) {
               keepUnsent();
-              useAppStore.getState().addToast('Not sent: chat is not connected. Try again in a moment.', 'error');
+              useAppStore.getState().addToast(translate('chat-widget-not-sent-disconnected'), 'error');
               return;
             }
             noteChatLineSent();
@@ -4934,7 +5012,7 @@ const ChatWidgetInner = ({
         const reason =
           !isTwitch && err instanceof Error && err.message
             ? err.message
-            : 'Failed to send message. Please try again.';
+            : translate('chat-widget-send-failed');
         useAppStore.getState().addToast(reason, 'error');
       } finally {
         if (pendingKey) pendingSlowSends.current.delete(pendingKey);
@@ -4945,9 +5023,9 @@ const ChatWidgetInner = ({
   const handleShiftClickMoment = async (moment: MomentEmote) => {
     const rawName = moment.name.trim();
     if (!rawName || provider === 'tiktok') return;
-    if (twitchSignInOwed || momentRestriction || momentSubOnlyBlocked || !isConnected) return;
+    if (twitchSignInOwed || momentRestriction || momentHardBlocked || !isConnected) return;
     if (isTwitch && !currentUser && useAppStore.getState().isAuthenticated) {
-      useAppStore.getState().addToast('Not sent: your Twitch profile is still loading.', 'warning');
+      useAppStore.getState().addToast(t('chat-toast-profile-loading'), 'warning');
       return;
     }
     if (!(isTwitch ? !!currentUser : canSendHere)) return;
@@ -4958,11 +5036,11 @@ const ChatWidgetInner = ({
       const deadline = slowModeDeadline(useChatSlowModeStore.getState().deadlines, momentRoom, momentAccount);
       const waitSec = Math.ceil((deadline - Date.now()) / 1000);
       if (waitSec > 0) {
-        useAppStore.getState().addToast(`Slow mode: wait ${waitSec}s.`, 'info');
+        useAppStore.getState().addToast(translate('chat-widget-slow-mode-wait', { seconds: waitSec }), 'info');
         return;
       }
     } else if (providerWait > 0) {
-      useAppStore.getState().addToast(`Slow mode: wait ${providerWait}s.`, 'info');
+      useAppStore.getState().addToast(translate('chat-widget-slow-mode-wait', { seconds: providerWait }), 'info');
       return;
     }
 
@@ -5008,7 +5086,7 @@ const ChatWidgetInner = ({
         { restoreToComposer: false },
       );
       if (sent === false) {
-        useAppStore.getState().addToast('Not sent: chat is not connected. Try again in a moment.', 'error');
+        useAppStore.getState().addToast(translate('chat-widget-not-sent-disconnected'), 'error');
         return;
       }
       if (!isTwitch) setLastSent({ channel: sendChannel, at: sendStartedAt });
@@ -5021,7 +5099,7 @@ const ChatWidgetInner = ({
         .addToast(
           !isTwitch && err instanceof Error && err.message
             ? err.message
-            : 'Failed to send message. Please try again.',
+            : translate('chat-widget-send-failed'),
           'error',
         );
     } finally {
@@ -5302,13 +5380,33 @@ const ChatWidgetInner = ({
     ? Math.max(11, Math.min(28, effectiveChat.chatDesign?.font_size ?? 14))
     : undefined;
   const showComposerEmotePreview = !IS_MOBILE && (settings.chat_input?.show_emote_preview ?? true);
-  const composerEmotes = useMemo(
+  const rawComposerEmotes = useMemo(
     () => (showComposerEmotePreview ? extractComposerEmotes(messageInput, emotes) : []),
     [showComposerEmotePreview, messageInput, emotes],
   );
+  // Wait briefly when the last word is still unfinished (no trailing space) so
+  // typing normal English words like "Do you" does not flash a short emote like
+  // "yo" mid-word and bounce the composer height (SN-904).
+  const [settledComposerEmotes, setSettledComposerEmotes] = useState(rawComposerEmotes);
+  useEffect(() => {
+    // Apply clears, removals, or completed words (trailing whitespace) right
+    // away; only debounce additions mid-word so typing "Do you" through "Do yo"
+    // never flashes a short emote and bounces the composer (SN-904).
+    if (
+      rawComposerEmotes.length === 0 ||
+      rawComposerEmotes.length < settledComposerEmotes.length ||
+      /\s$/.test(messageInput)
+    ) {
+      setSettledComposerEmotes(rawComposerEmotes);
+      return;
+    }
+    const timer = window.setTimeout(() => setSettledComposerEmotes(rawComposerEmotes), 220);
+    return () => window.clearTimeout(timer);
+  }, [rawComposerEmotes, settledComposerEmotes.length, messageInput]);
+  const composerEmotes = showComposerEmotePreview ? settledComposerEmotes : [];
 
   const showLengthCounter = composerLengthCounterShows(composerLength);
-  const composerPaddingBottom = showLengthCounter ? '4px' : '8px';
+  const composerVertical = composerVerticalPadding(composerFontSizePx ?? 14, true, showLengthCounter);
 
   useEffect(() => {
     const textarea = inputRef.current;
@@ -5349,7 +5447,10 @@ const ChatWidgetInner = ({
         requestAnimationFrame(() => inputRef.current?.setSelectionRange(caret, caret));
         useAppStore
           .getState()
-          .addToast(`Pasted text was cut to ${MAX_COMPOSER_CODE_POINTS.toLocaleString()} characters.`, 'info');
+          .addToast(
+            translate('chat-widget-paste-cut', { count: MAX_COMPOSER_CODE_POINTS, shown: formatNow().number(MAX_COMPOSER_CODE_POINTS) }),
+            'info',
+          );
         return;
       }
     }
@@ -5512,7 +5613,7 @@ const ChatWidgetInner = ({
         // through each step (subcommand → when → message, or which reminder to
         // manage). Each accepted step stays in the input and the next appears.
         if (cmdName === 'remind') {
-          const flow = getRemindFlowSuggestions(value, settings.reminders?.reminders ?? []);
+          const flow = getRemindFlowSuggestions(value, settings.reminders?.reminders ?? [], t);
           if (flow && flow.suggestions.length > 0) {
             setMatchingCommands(flow.suggestions);
             flowReplaceFromRef.current = flow.replaceFrom;
@@ -5578,7 +5679,7 @@ const ChatWidgetInner = ({
     setShowMentionAutocomplete(false);
     setMentionQuery('');
     setMentionStartPosition(null);
-  }, [mentionRoom, commandAccess, livePickerActive, settings.reminders?.reminders, settings.chat_input?.emote_colon_search_enabled, settings.chat_input?.emote_suggest_on_type, emoteTabState, emoteList, openEmoteList, closeEmoteList]);
+  }, [mentionRoom, commandAccess, livePickerActive, settings.reminders?.reminders, settings.chat_input?.emote_colon_search_enabled, settings.chat_input?.emote_suggest_on_type, emoteTabState, emoteList, openEmoteList, closeEmoteList, t]);
 
   // The blur's delayed popup hides, cancelled when the box is focused again.
   const blurHideTimersRef = useRef<number[]>([]);
@@ -5633,7 +5734,7 @@ const ChatWidgetInner = ({
   // Roll the input into the /remind flow's next step (or close the popup when
   // there's nothing left to suggest). Shared by the two insert paths below.
   const advanceRemindFlow = useCallback((newValue: string) => {
-    const next = getRemindFlowSuggestions(newValue, useAppStore.getState().settings.reminders?.reminders ?? []);
+    const next = getRemindFlowSuggestions(newValue, useAppStore.getState().settings.reminders?.reminders ?? [], t);
     if (next && next.suggestions.length > 0) {
       setMatchingCommands(next.suggestions);
       flowReplaceFromRef.current = next.replaceFrom;
@@ -5643,7 +5744,7 @@ const ChatWidgetInner = ({
       setShowCommandAutocomplete(false);
       flowReplaceFromRef.current = null;
     }
-  }, []);
+  }, [t]);
 
   // Everything the command menu can show: every built-in plus the user's own
   // commands. Unlike the slash autocomplete it does not filter by role; the
@@ -5709,8 +5810,9 @@ const ChatWidgetInner = ({
     // A YouTube "username" is a lowercased display name that can contain spaces,
     // so mentioning one needs the display name as YouTube itself writes it.
     // Twitch and Kick logins are the canonical mention token on their platforms.
-    const mentionText =
+    const rawMention =
       provider === 'youtube' ? user.displayName || user.username : user.username;
+    const mentionText = stripAt(rawMention);
     const newValue = `${beforeMention}${prefix}${mentionText} ${afterMention}`;
     setMessageInput(newValue);
 
@@ -6035,7 +6137,7 @@ const ChatWidgetInner = ({
     if (rootId) {
       const context: ReplyClickContext = { threadParentMsgId: rootId, parentDisplayName: '', parentMsgBody: '' };
       const { view } = readReplyThread(messagesRef.current, messageId, context, inScope);
-      showThread({ rootId: view.rootId, parentId: messageId, context, ...home }, view.root, false);
+      showThread({ rootId: view.rootId, parentId: messageId, context, ...home });
     }
   }, [replyTargetFor, threadHomeOf, threadScopeOf, showThread]);
 
@@ -6157,7 +6259,7 @@ const ChatWidgetInner = ({
     // User scrolled back to bottom while paused - auto-resume.
     // Guarded (no force): the settle window absorbs the rapid
     // toggles a fast chat would otherwise produce here.
-    else if (isPaused && distanceToBottom < 30) {
+    else if (isPaused && distanceToBottom < 30 && !isUserScroll) {
       setChatPaused(false, { scrollToBottom: true });
     }
   }, [isPaused, setChatPaused]);
@@ -6214,7 +6316,7 @@ const ChatWidgetInner = ({
     return (
       <div className="relative h-full bg-glass-raised/0 backdrop-blur-md flex items-center justify-center p-4">
         {emptyChatTabs}
-        <p className="text-textSecondary">No stream selected</p>
+        <p className="text-textSecondary">{t('chat-widget-no-stream')}</p>
       </div>
     );
   }
@@ -6276,8 +6378,10 @@ const ChatWidgetInner = ({
     headerMenuItems.push({
       key: 'translate',
       icon: <Translate size={15} />,
-      label: 'Translate this chat',
-      detail: translateTarget ? `New messages show in ${translateTarget}` : 'New messages show in your language',
+      label: t('chat-widget-translate-chat'),
+      detail: translateTarget
+        ? t('chat-widget-translate-chat-target', { language: translateTarget })
+        : t('chat-widget-translate-chat-yours'),
       onSelect: () => translateWholeChat(chat, true),
     });
   }
@@ -6289,8 +6393,8 @@ const ChatWidgetInner = ({
     headerMenuItems.push({
       key: 'search',
       icon: <MagnifyingGlass size={15} />,
-      label: 'Search chat',
-      detail: 'Find a message or a person here',
+      label: t('chat-widget-search-chat'),
+      detail: t('chat-widget-search-chat-detail'),
       onSelect: openChatSearch,
     });
   }
@@ -6411,8 +6515,8 @@ const ChatWidgetInner = ({
   headerMenuItems.push({
     key: 'arrange',
     icon: <PencilSimple size={15} />,
-    label: 'Edit this bar',
-    detail: 'Choose what shows here and in what order',
+    label: t('chat-widget-edit-bar'),
+    detail: t('chat-widget-edit-bar-detail'),
     onSelect: () => setArrangingHeader(true),
   });
 
@@ -6435,7 +6539,7 @@ const ChatWidgetInner = ({
         'menu',
       ];
   const viewersList = viewersListButton && (
-    <Tooltip content={activeView === 'viewers' ? 'Back to chat' : 'Viewers'} side="bottom">
+    <Tooltip content={activeView === 'viewers' ? t('chat-widget-back-to-chat') : t('chat-widget-viewers')} side="bottom">
       <button
         type="button"
         onClick={(e) => {
@@ -6443,7 +6547,7 @@ const ChatWidgetInner = ({
           toggleViewers();
         }}
         className={`chat-header-btn ${activeView === 'viewers' ? 'is-active' : ''}`}
-        aria-label="Viewers list"
+        aria-label={t('chat-widget-viewers-list')}
         aria-pressed={activeView === 'viewers'}
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -6459,16 +6563,29 @@ const ChatWidgetInner = ({
   const canLinkChats = isMainSurface && Boolean(homeChannel);
   const headerAbsences: ChatHeaderAbsences = {
     platforms: !canLinkChats
-      ? 'Shows on the chat beside the stream'
+      ? t('chat-widget-absent-beside-stream')
       : blendEnabled
         ? undefined
-        : 'Combined chat is off in Settings',
-    popout: popOutItem ? undefined : 'Shows on the chat beside the stream',
-    closet: isTwitch && isAuthenticated ? undefined : isTwitch ? 'Sign in to Twitch to use it' : 'Shows in Twitch chats',
+        : t('chat-widget-absent-combined-off'),
+    popout: popOutItem ? undefined : t('chat-widget-absent-beside-stream'),
+    closet:
+      isTwitch && isAuthenticated
+        ? undefined
+        : isTwitch
+          ? t('chat-widget-absent-sign-in')
+          : t('chat-widget-absent-twitch-only'),
   };
+  const activeChannelDisplayName =
+    (channelOverride ? channelOverride.user_name : currentStream?.user_name) || dropsChannel.login || undefined;
   const lookPanel = (id: LookPanel, control: PopoverControl) =>
     id === 'identity' ? (
-      <ChatIdentityPopover variant="header" control={control} />
+      <ChatIdentityPopover
+        variant="header"
+        control={control}
+        channelLogin={dropsChannel.login || undefined}
+        channelId={dropsChannel.channelId || undefined}
+        channelDisplayName={activeChannelDisplayName}
+      />
     ) : id === 'profiles' ? (
       <ChatProfilePopover control={control} />
     ) : (
@@ -6491,7 +6608,11 @@ const ChatWidgetInner = ({
     ),
     closet: canDressUp && (
       <span className={swapClass}>
-        <ChatIdentityPopover />
+        <ChatIdentityPopover
+          channelLogin={dropsChannel.login || undefined}
+          channelId={dropsChannel.channelId || undefined}
+          channelDisplayName={activeChannelDisplayName}
+        />
       </span>
     ),
     look: (
@@ -6548,20 +6669,24 @@ const ChatWidgetInner = ({
     viewers:
       !headerTucked &&
       (showViewerCount ? (
-        <ViewersStat count={viewerCount} open={activeView === 'viewers'} onToggle={viewersListButton} live={!knownOffline} />
+        <ViewersStat count={viewerCount} open={activeView === 'viewers'} onToggle={viewersListButton} live={!knownOffline} detail={viewerCountDetail} />
       ) : knownOffline && viewerCount === null && !liveStartedAt ? (
         <Tooltip
-          content={lastLiveAt ? `Last live ${new Date(lastLiveAt).toLocaleString()}` : 'Not streaming right now'}
+          content={
+            lastLiveAt
+              ? t('chat-widget-last-live', { when: fmt.date(new Date(lastLiveAt), { dateStyle: 'medium', timeStyle: 'short' }) })
+              : t('chat-widget-not-streaming')
+          }
           side="bottom"
         >
           <span className="chat-header-stat cursor-default pointer-events-auto text-textSecondary">
-            {lastLiveLabel(lastLiveAt)}
+            {lastLiveLabel(lastLiveAt, t)}
           </span>
         </Tooltip>
       ) : null),
     uptime: !headerTucked && <UptimeStat textRef={holdUptimeSpan} />,
     search: activeView === 'chat' && (
-      <Tooltip content="Search chat" side="bottom">
+      <Tooltip content={t('chat-widget-search-chat')} side="bottom">
         <button
           type="button"
           onClick={(e) => {
@@ -6569,7 +6694,7 @@ const ChatWidgetInner = ({
             openChatSearch();
           }}
           className="chat-header-btn chat-header-shortcut"
-          aria-label="Search chat"
+          aria-label={t('chat-widget-search-chat')}
         >
           <MagnifyingGlass size={13} weight="bold" aria-hidden />
         </button>
@@ -6593,7 +6718,7 @@ const ChatWidgetInner = ({
     pinned: pinnedMessages.length > 0 && (() => {
       const isUnseen = (pinnedMessages[0]?.id || '') !== seenPinIdRef.current;
       return (
-        <Tooltip content={isPinnedExpanded ? 'Hide pinned message' : 'Show pinned message'} side="bottom">
+        <Tooltip content={isPinnedExpanded ? t('chat-widget-hide-pinned') : t('chat-widget-show-pinned')} side="bottom">
           <button
             type="button"
             onClick={(e) => {
@@ -6601,7 +6726,7 @@ const ChatWidgetInner = ({
               togglePinned();
             }}
             className={`chat-header-btn chat-header-btn--pin ${isUnseen ? 'is-unseen' : ''} ${isPinnedExpanded ? 'is-open' : ''}`}
-            aria-label="Pinned message"
+            aria-label={t('chat-widget-pinned-message')}
             aria-expanded={isPinnedExpanded}
           >
             <PushPin size={13} weight="fill" aria-hidden />
@@ -6944,7 +7069,7 @@ const ChatWidgetInner = ({
           <DesktopPins
             surfaceId={pinSurfaceId}
             rooms={pinRooms}
-            active={channelOverride ? channelOverride.is_active !== false : true}
+            active={channelOverride ? isActiveOverride !== false : true}
             chatViewActive={activeView === 'chat' && !(isVodReplay && chatMode === 'replay')}
             searchOpen={searchOpen}
             onOpenOwn={openPinnedMention}
@@ -6985,16 +7110,16 @@ const ChatWidgetInner = ({
               ref={glanceRef}
               data-chat-glance=""
               {...headerReveal.triggerProps}
-              onClick={pinnedMessages.length > 0 ? togglePinned : headerReveal.click}
+              onClick={headerReveal.click}
               className="pointer-events-auto flex h-[18px] cursor-pointer items-center gap-1.5 border-b border-borderSubtle px-3 backdrop-blur-ultra"
               style={{ backgroundColor: 'color-mix(in srgb, var(--color-background) calc(100% - 10% * var(--glass-strength, 1)), transparent)' }}
             >
               <button
                 type="button"
-                aria-label={pinnedMessages.length > 0 ? 'Toggle pinned message' : 'Show chat header'}
+                aria-label={t('chat-widget-show-header')}
                 onClick={(e) => {
                   e.stopPropagation();
-                  (pinnedMessages.length > 0 ? togglePinned : headerReveal.click)();
+                  headerReveal.click();
                 }}
                 className="flex flex-1 min-w-0 items-center gap-1.5 h-full text-left bg-transparent border-0 p-0 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/60 rounded-sm"
               >
@@ -7011,7 +7136,7 @@ const ChatWidgetInner = ({
                 {(showViewerCount || (showUptime && !hasPlayerBesideIt)) && (
                   <div className="chrome-glaze chrome-glaze--flat chat-header-stats !h-4 !gap-1.5 !px-1.5 !text-[10.5px]">
                     {showViewerCount && (
-                      <ViewersStat count={viewerCount} open={activeView === 'viewers'} onToggle={viewersListButton} live={!knownOffline} />
+                      <ViewersStat count={viewerCount} open={activeView === 'viewers'} onToggle={viewersListButton} live={!knownOffline} detail={viewerCountDetail} />
                     )}
                     {showViewerCount && showUptime && !hasPlayerBesideIt && <span className="chat-header-rule" aria-hidden />}
                     {showUptime && !hasPlayerBesideIt && <UptimeStat textRef={holdUptimeSpan} iconSize={11} />}
@@ -7030,8 +7155,7 @@ const ChatWidgetInner = ({
           <div className="relative z-10">
               <div
                 ref={setHeaderRowEl}
-                className={`chat-header-row flex items-center gap-2 ${pinnedMessages.length > 0 ? 'pointer-events-auto cursor-pointer' : ''}`}
-                onClick={pinnedMessages.length > 0 ? togglePinned : undefined}
+                className="chat-header-row flex items-center gap-2"
                 onContextMenu={(e) => {
                   if (IS_MOBILE || activeView === 'modroom') return;
                   e.preventDefault();
@@ -7077,7 +7201,7 @@ const ChatWidgetInner = ({
                                 ))}
                               </div>
                             ) : (
-                              'Just you'
+                              t('chat-widget-just-you')
                             )
                           }
                         >
@@ -7091,11 +7215,11 @@ const ChatWidgetInner = ({
                             >
                               {modRoomStatus.memberCount || 1}
                             </motion.span>
-                            in the room
+                            {t('chat-widget-in-room')}
                           </span>
                         </Tooltip>
                       ) : (
-                        <span className="text-xs text-textSecondary">Connecting...</span>
+                        <span className="text-xs text-textSecondary">{t('chat-widget-connecting')}</span>
                       )}
                     </motion.div>
                   ) : dockSwitcherShown ? (
@@ -7167,11 +7291,11 @@ const ChatWidgetInner = ({
                           e.stopPropagation();
                           setActiveView('chat');
                         }}
-                        aria-label="Back to chat"
+                        aria-label={t('chat-widget-back-to-chat')}
                         className="chat-header-pill chat-header-seg text-textPrimary hover:text-white transition-colors"
                       >
                         <ChatCircle size={13} weight="fill" className="relative z-10" aria-hidden />
-                        <span className="relative z-10">Chat</span>
+                        <span className="relative z-10">{t('chat-widget-chat')}</span>
                       </button>
                     </div>
                   )}
@@ -7192,7 +7316,7 @@ const ChatWidgetInner = ({
                         <rect x="3" y="11" width="18" height="11" rx="2" />
                         <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                       </svg>
-                      <span className="chat-header-badge-label">Encrypted</span>
+                      <span className="chat-header-badge-label">{t('chat-widget-encrypted')}</span>
                     </motion.span>
                   )}
                   {(headerIsLed ? headerGroups : headerGroups.slice(1)).map(renderHeaderGroup)}
@@ -7411,7 +7535,7 @@ const ChatWidgetInner = ({
           >
             {keptSurfaces}
             {threadDrawer}
-            {!isConnected && <p className="text-xs text-yellow-400">Chat is not connected. Messages cannot be sent.</p>}
+            {!isConnected && <p className="text-xs text-yellow-400">{t('chat-widget-not-connected')}</p>}
           </div>
         ) : (
         <div className="flex-shrink-0 border-t border-borderSubtle" style={{ backgroundColor: 'color-mix(in srgb, var(--color-background) 94%, transparent)' }}>
@@ -7446,6 +7570,7 @@ const ChatWidgetInner = ({
                 // The menu's Commands section: every command, with the ones
                 // this channel does not allow you dimmed and locked.
                 commands={pickerCommands}
+                collectionRequest={collectionAsk}
               />
 
               {/* While the message cheers: what Send will spend, live, and a
@@ -7481,19 +7606,19 @@ const ChatWidgetInner = ({
                   />
                   <span className="min-w-0 flex-1 text-[12.5px] leading-[18px] text-textSecondary">
                     {nukePreview.messages === 0 ? (
-                      'Nothing in the buffer matches that yet'
+                      t('chat-widget-nuke-empty')
                     ) : (
-                      <>
-                        Would {nukePreview.action}{' '}
-                        <span className="text-warning font-semibold">
-                          {nukePreview.messages.toLocaleString()}
-                        </span>{' '}
-                        {nukePreview.messages === 1 ? 'message' : 'messages'} from{' '}
-                        <span className="text-warning font-semibold">
-                          {nukePreview.users.toLocaleString()}
-                        </span>{' '}
-                        {nukePreview.users === 1 ? 'person' : 'people'}
-                      </>
+                      <Rich
+                        id="chat-widget-nuke-preview"
+                        args={{
+                          action: nukePreview.action,
+                          messages: fmt.number(nukePreview.messages),
+                          messageCount: nukePreview.messages,
+                          users: fmt.number(nukePreview.users),
+                          userCount: nukePreview.users,
+                        }}
+                        tags={{ n: (content) => <span className="text-warning font-semibold">{content}</span> }}
+                      />
                     )}
                   </span>
                 </div>
@@ -7501,7 +7626,8 @@ const ChatWidgetInner = ({
               {threadDrawer}
               {replyingTo && !isResubMode && !isWatchStreakMode && (
                 <ReplyContextCard
-                  username={replyingTo.username}
+                  username={replyingTo.shownName ?? replyingTo.username}
+                  color={replyingTo.color}
                   row={replyingTo.row}
                   source={replyingTo.source}
                   onCancel={cancelReply}
@@ -7516,7 +7642,7 @@ const ChatWidgetInner = ({
                 !isWatchStreakMode && (
                   <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[12px]" role="alert">
                     <WarningCircle size={13} weight="fill" className="shrink-0 text-warning" aria-hidden />
-                    <span className="min-w-0 flex-1 text-textSecondary">Not sent: {refusedNote.reason}</span>
+                    <span className="min-w-0 flex-1 text-textSecondary">{t('chat-widget-not-sent', { reason: refusedNote.reason })}</span>
                     <span className="text-textMuted" aria-hidden>·</span>
                     <button
                       type="button"
@@ -7524,13 +7650,13 @@ const ChatWidgetInner = ({
                       disabled={(pacedLine && twitchWait > 0) || !!composerRestriction || !isConnected}
                       className="shrink-0 px-1 font-semibold text-accent hover:opacity-80 disabled:opacity-50"
                     >
-                      Send again
+                      {t('chat-widget-send-again')}
                     </button>
                   </div>
                 )}
               {composerEmotes.length > 0 && !composerHidden && (
                 <div
-                  aria-label="Typed emotes preview"
+                  aria-label={t('chat-widget-typed-emotes')}
                   className="mb-1.5 flex items-center gap-1.5 flex-wrap px-2 py-1 rounded-lg border border-borderSubtle/60 bg-glass-raised/85"
                 >
                   {composerEmotes.map(({ emote, key }) => {
@@ -7540,7 +7666,7 @@ const ChatWidgetInner = ({
                     return (
                       <Tooltip
                         key={key}
-                        content={blurComposerEmote ? `${emote.name} · Unlisted 7TV emote` : emote.name}
+                        content={blurComposerEmote ? t('chat-widget-unlisted-emote', { name: emote.name }) : emote.name}
                         side="top"
                       >
                         {blurComposerEmote ? (
@@ -7576,8 +7702,8 @@ const ChatWidgetInner = ({
                     value={chatMode}
                     onChange={(v) => setVodReplayShowing(v)}
                     options={[
-                      { value: 'replay', label: 'VOD Chat' },
-                      { value: 'live', label: 'Live Chat' },
+                      { value: 'replay', label: t('chat-widget-vod-chat') },
+                      { value: 'live', label: t('chat-widget-live-chat') },
                     ]}
                   />
                 </div>
@@ -7586,10 +7712,34 @@ const ChatWidgetInner = ({
               {/* In a narrow chat column the tools compress in place so the
                   field keeps a usable width (utils/composerNarrow.ts). */}
               {!composerHidden && composerRestriction && (
-                <p id={restrictionNoticeId} className="mb-1.5 text-xs tabular-nums text-warning">
-                  {composerRestriction}
-                  {chatRestriction && <TimeoutDetails notice={chatRestriction} />}
-                </p>
+                <div className="sn-barrier-bar mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums" data-composer-barrier="">
+                  <p id={restrictionNoticeId} className="min-w-0 flex-1 leading-snug text-warning">
+                    {composerRestriction}
+                    {chatRestriction && <TimeoutDetails notice={chatRestriction} />}
+                  </p>
+                  {modeSummary.secondaryModes.length > 0 && roomState?.modes && (
+                    <Tooltip content={<RoomModeDetails view={roomState.modes} />} side="top">
+                      <span className="inline-flex flex-wrap items-center gap-1" data-barrier-secondary-modes="">
+                        {modeSummary.secondaryModes.map((mode) => (
+                          <span key={mode.kind} className="sn-barrier-mode-pill">
+                            {mode.short}
+                          </span>
+                        ))}
+                      </span>
+                    </Tooltip>
+                  )}
+                  {canFollowToUnlock && (
+                    <button
+                      type="button"
+                      onClick={() => void handleBarrierFollow()}
+                      disabled={barrierFollowing}
+                      data-barrier-follow=""
+                      className="sn-barrier-follow-btn"
+                    >
+                      {barrierFollowing ? t('room-mode-following-cta') : t('room-mode-follow-cta')}
+                    </button>
+                  )}
+                </div>
               )}
               {!composerHidden && (
               <div
@@ -7713,6 +7863,7 @@ const ChatWidgetInner = ({
                       watchStreak: isWatchStreakMode,
                       commandValid: commandState.isValid,
                       isCommand: commandState.isCommand,
+                      replyTint: replyingTo && !isResubMode ? replyTint(replyingTo.row?.color || replyingTo.row?.tags?.color) : undefined,
                     })}
                   >
                     <div className="relative flex w-full items-center">
@@ -7721,14 +7872,15 @@ const ChatWidgetInner = ({
                         open={showEmotePicker}
                         room={emoteMatchTarget.channel ? { provider, channel: emoteMatchTarget.channel } : null}
                         smiley={smiley.currentSmiley}
-                        label={isTwitch ? 'Emotes, GIFs and commands' : 'Emotes and commands'}
+                        label={isTwitch ? t('chat-widget-deck-twitch') : t('chat-widget-deck-other')}
                         slash
                         gifs={gifsOffered && !emoteOnlyRoom}
                         text={messageInput}
                         gate={hintGate}
-                        layerClassName="text-sm leading-[1.4] text-textSecondary"
+                        layerClassName="text-sm leading-[1.4] sn-composer-hint"
                         layerStyle={{
-                          paddingTop: '8px',
+                          paddingTop: composerVertical.paddingTop,
+                          paddingBottom: composerVertical.paddingBottom,
                           paddingLeft: composerPaddingLeft,
                           paddingRight: 'var(--sn-room-pad, 12px)',
                           ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),
@@ -7764,8 +7916,8 @@ const ChatWidgetInner = ({
                           aria-hidden="true"
                           className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-sm leading-[1.4]"
                           style={{
-                            paddingTop: '8px',
-                            paddingBottom: composerPaddingBottom,
+                            paddingTop: composerVertical.paddingTop,
+                            paddingBottom: composerVertical.paddingBottom,
                             paddingLeft: composerPaddingLeft,
                             paddingRight: 'var(--sn-room-pad, 12px)',
                             color: 'var(--color-text-primary)',
@@ -7828,12 +7980,13 @@ const ChatWidgetInner = ({
                             isCommand: commandState.isCommand,
                             paddingLeft: composerPaddingLeft,
                             inShell: true,
+                            fontSizePx: composerFontSizePx ?? 14,
+                            compactBottom: showLengthCounter,
                           });
                           return {
                             ...inputLook,
                             style: {
                               ...inputLook.style,
-                              paddingBottom: composerPaddingBottom,
                               ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),
                             },
                           };
@@ -7860,8 +8013,8 @@ const ChatWidgetInner = ({
                           className="text-sm leading-[1.4]"
                           style={{
                             border: 0,
-                            paddingTop: '8px',
-                            paddingBottom: composerPaddingBottom,
+                            paddingTop: composerVertical.paddingTop,
+                            paddingBottom: composerVertical.paddingBottom,
                             paddingLeft: composerPaddingLeft,
                             paddingRight: 'var(--sn-room-pad, 12px)',
                             ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),
@@ -7874,7 +8027,7 @@ const ChatWidgetInner = ({
                         data-composer-length-footer=""
                         onMouseDown={(e) => {
                           e.preventDefault();
-                          inputRef.current?.focus();
+                          inputRef.current?.focus({ preventScroll: true });
                         }}
                         className="flex shrink-0 select-none items-center justify-end px-3 pb-1.5 pt-0.5 text-[10px] leading-none tabular-nums text-textSecondary/70"
                       >
@@ -7887,54 +8040,65 @@ const ChatWidgetInner = ({
                 </div>
                 <Tooltip
                   content={
-                    isWatchStreakMode
-                      ? "Share Watch Streak"
-                      : slowRemaining > 0
-                        ? `Slow mode: you can send again in ${slowRemaining}s`
-                        : composerCheer
-                          ? `Cheer ${composerCheer.total.toLocaleString()} ${composerCheer.total === 1 ? 'bit' : 'bits'}`
-                          : "Send message"
+                    !chatRestriction && hardModeBlocked && composerRestriction
+                      ? composerRestriction
+                      : isWatchStreakMode
+                        ? t('chat-widget-share-streak')
+                        : slowRemaining > 0
+                          ? t('chat-widget-slow-mode-tip', { seconds: slowRemaining })
+                          : composerCheer
+                            ? t('chat-widget-cheer', { count: composerCheer.total, shown: fmt.number(composerCheer.total) })
+                            : t('chat-widget-send-message')
                   }
                   side="top"
                 >
-                <button
+                <ComposerSendButton
                   onClick={() => handleSendMessage()}
-                  data-chat-restricted={chatRestriction ? '' : undefined}
-                  aria-describedby={chatRestriction ? restrictionNoticeId : undefined}
-                  aria-label={composerCheer ? `Cheer ${composerCheer.total.toLocaleString()} bits` : undefined}
+                  restricted={!!chatRestriction}
+                  locked={!chatRestriction && !!hardModeBlocked}
+                  aria-describedby={composerRestriction ? restrictionNoticeId : undefined}
+                  aria-label={composerCheer ? t('chat-widget-cheer', { count: composerCheer.total, shown: fmt.number(composerCheer.total) }) : undefined}
                   disabled={(!messageInput.trim() && !isWatchStreakMode && !isResubMode) || isInputDisabled || (pacedLine && twitchWait > 0) || (!!composerCheer && composerCheer.problems.length > 0)}
-                  className={sendButtonClass(isWatchStreakMode)}
-                >
-                  {/* While a slow-mode wait runs, the seconds left stand in for
-                      the arrow, in the same 36px button. fitSeconds keeps it to
-                      three characters, which the button always fits. */}
-                  {!chatRestriction && slowRemaining > 0 && !isWatchStreakMode ? (
-                    <span className="sn-send-count text-[13px] font-semibold tabular-nums leading-none text-textPrimary" aria-label={`Send again in ${slowRemaining} seconds`}>
-                      {fitSeconds(slowRemaining)}
-                    </span>
-                  ) : !chatRestriction && composerCheer?.icon_url && !isWatchStreakMode ? (
-                    // The message cheers: Send spends, so it wears the gem.
-                    <img src={composerCheer.icon_url} alt="" className="h-5 w-5 object-contain" />
-                  ) : (
-                    <PaperPlaneTilt size={20} weight="bold" aria-hidden />
-                  )}
-                </button>
+                  ready={!!messageInput.trim() || isWatchStreakMode || isResubMode}
+                  watchStreak={isWatchStreakMode}
+                  resub={isResubMode}
+                  commandValid={commandState.isValid}
+                  replyTint={replyingTo && !isResubMode ? replyTint(replyingTo.row?.color || replyingTo.row?.tags?.color) : undefined}
+                  cheerIconUrl={!chatRestriction && !isWatchStreakMode ? composerCheer?.icon_url : null}
+                  slowRemaining={slowRemaining}
+                  slowTotal={Math.max(slowSeconds, slowPeak)}
+                  slowCountLabel={t('chat-widget-send-again-in', { count: slowRemaining })}
+                  launchTick={sendLaunchTick}
+                />
                 </Tooltip>
               </div>
               )}
             </div>
-            {!isConnected && <p className="text-xs text-yellow-400 mt-2">Chat is not connected. Messages cannot be sent.</p>}
+            {!isConnected && <p className="text-xs text-yellow-400 mt-2">{t('chat-widget-not-connected')}</p>}
             {/* Why Twitch sends are off, beside the same sign-in Home runs.
                 Main app only, like the connect chips below. */}
             {isMainSurface && twitchSignInOwedFor && (
               <div className="mt-2 flex items-center justify-end gap-2.5">
                 <span className="min-w-0 text-right text-[11px] leading-[14px] text-textMuted">
-                  {signInReasonText(twitchSignInOwedFor)}
+                  {signInReasonText(twitchSignInOwedFor, t)}
                 </span>
                 <PlatformLoginButton
                   provider="twitch"
                   onClick={() => void useAppStore.getState().loginToTwitch()}
-                  label="Sign in"
+                  label={t('chat-connect-narrow')}
+                  size="sm"
+                />
+              </div>
+            )}
+            {isMainSurface && twitchSignedOut && !twitchSignInOwedFor && (
+              <div className="mt-2 flex items-center justify-end gap-2.5">
+                <span className="min-w-0 text-right text-[11px] leading-[14px] text-textMuted">
+                  {t('chat-signin-twitch-to-chat')}
+                </span>
+                <PlatformLoginButton
+                  provider="twitch"
+                  onClick={() => void useAppStore.getState().loginToTwitch()}
+                  label={t('chat-connect-narrow')}
                   size="sm"
                 />
               </div>

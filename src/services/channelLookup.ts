@@ -12,6 +12,7 @@
 //     the account, so Rust tries both spellings and stores the one Kick reports.
 
 import { invoke } from '@tauri-apps/api/core';
+import type { TranslateFn } from '../i18n';
 import { boundedSet } from '../utils/boundedMap';
 import { isYouTubeLegacyPath, kickSlugHasTwoSpellings } from '../utils/parseChannelInput';
 
@@ -53,6 +54,6 @@ export function youTubeChannelTitle(channelId: string): Promise<string | null> {
 
 /** A lookup's rejection as a line for the add box. Rust words its own errors for
  *  this; anything else (a failed IPC call) gets a generic line. */
-export function lookupError(err: unknown, platform: string): string {
-  return typeof err === 'string' && err ? err : `Couldn't look that ${platform} channel up. Please try again.`;
+export function lookupError(err: unknown, platform: string, t: TranslateFn): string {
+  return typeof err === 'string' && err ? err : t('channel-lookup-failed', { platform });
 }

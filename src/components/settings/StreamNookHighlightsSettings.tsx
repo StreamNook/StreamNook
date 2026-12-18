@@ -1,6 +1,7 @@
 // StreamNook-native highlight settings subsection: tier-aware highlights for
 // Ethereal (#1) and Mythic (#2-#10) badge holders and cross-channel alerts when
 // another StreamNook member chats in an open background channel.
+import { useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import { IS_MOBILE } from '../../utils/platform';
 import { SettingsSection, SettingsRow, SegmentedSelect } from './_primitives';
@@ -27,6 +28,7 @@ function parseNotifyMode(raw: unknown): StreamnookUserNotifyMode {
 }
 
 const StreamNookHighlightsSettings = () => {
+  const t = useT();
   const settings = useAppStore((s) => s.settings);
   const { updateSettings } = useAppStore.getState();
   const resetFor = useSettingReset();
@@ -60,7 +62,7 @@ const StreamNookHighlightsSettings = () => {
           <Toggle
             enabled={tierHighlightsOn}
             onChange={() => writeHighlights({ streamnook_tier_highlights: !tierHighlightsOn })}
-            ariaLabel="Tier highlights"
+            ariaLabel={t('settings-row-tier-highlights')}
           />
         }
       />

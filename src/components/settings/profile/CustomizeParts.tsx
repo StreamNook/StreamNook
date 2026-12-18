@@ -4,9 +4,12 @@
 // narrows every wall at once.
 import { useRef, type ReactNode } from 'react';
 import { Search, X } from 'lucide-react';
+import { useT } from '../../../i18n';
+import { Rich } from '../../../i18n/Rich';
 
 /** The search box over the walls (its matching is cosmeticSearch.ts). */
 export function CosmeticSearch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const t = useT();
   const input = useRef<HTMLInputElement>(null);
   return (
     <div className="relative w-full max-w-[260px]">
@@ -26,14 +29,14 @@ export function CosmeticSearch({ value, onChange }: { value: string; onChange: (
             onChange('');
           }
         }}
-        placeholder="Search badges and paints"
-        aria-label="Search your badges and paints"
+        placeholder={t('customize-parts-search-placeholder')}
+        aria-label={t('customize-parts-search-aria')}
         className="w-full rounded-md border border-white/[0.06] bg-white/[0.03] py-1.5 pl-7 pr-7 text-[12px] text-textPrimary placeholder:text-textMuted focus:border-white/[0.12] focus:bg-white/[0.05] focus:outline-none"
       />
       {value && (
         <button
           type="button"
-          aria-label="Clear the search"
+          aria-label={t('customize-parts-clear-search')}
           onClick={() => {
             onChange('');
             input.current?.focus();
@@ -93,7 +96,11 @@ export function SubTitle({ title, count, wearing }: { title: string; count?: num
       {count != null && <span className="tabular-nums text-textMuted">{count}</span>}
       {wearing && (
         <span className="min-w-0 truncate font-normal text-textMuted">
-          · Wearing <span className="text-textSecondary">{wearing}</span>
+          <Rich
+            id="customize-parts-wearing"
+            args={{ name: wearing }}
+            tags={{ name: (c) => <span className="text-textSecondary">{c}</span> }}
+          />
         </span>
       )}
     </p>

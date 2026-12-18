@@ -18,4 +18,14 @@ describe('withClearedEntry', () => {
     const next = withClearedEntry(new Map([['u', e('a')]]), new Set(['a', 'b']), 'u', e('b'));
     expect([...next.get('u')!.affectedMessageIds]).toEqual(['b']);
   });
+
+  it('retains a recent clearedAtMs mark while deferred/backfill rows are still landing (SN-878)', () => {
+    const now = 1_700_000_050_000;
+    const before = new Map([
+      ['recent', { affectedMessageIds: new Set<string>(), clearedAtMs: now - 10_000 }],
+      ['expired', { affectedMessageIds: new Set<string>(), clearedAtMs: now - 120_000 }],
+    ]);
+    const next = withClearedEntry(before, new Set(['m9']), 'other', { affectedMessageIds: new Set(['m9']), clearedAtMs: now }, now);
+    expect([...next.keys()].sort()).toEqual(['other', 'recent']);
+  });
 });

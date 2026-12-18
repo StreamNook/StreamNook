@@ -26,6 +26,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 use crate::rt::AppHandle;
+use crate::services::i18n::{t, t_args};
+use sn_i18n::FluentValue;
 use tauri::Emitter;
 use tokio::sync::{oneshot, Mutex as TokioMutex, RwLock as TokioRwLock};
 
@@ -339,21 +341,35 @@ impl HostInner {
     /// Writes a plugin's on or off state and its reason in one registry save,
     /// then tells every window. The only path that changes `enabled`.
     pub async fn write_power(self: &Arc<Self>, plugin_id: &str, power: Power) -> Result<()> {
-        let enabled = {
+        let (enabled, is_ui) = {
             let mut reg = self.registry.lock().await;
             let plugin = reg
                 .plugins
                 .iter_mut()
                 .find(|p| p.id == plugin_id)
-                .ok_or_else(|| anyhow!("plugin '{plugin_id}' is not installed"))?;
+                .ok_or_else(|| {
+                    anyhow!(
+                        "{}",
+                        t_args(
+                            "rs-plugin-host-not-installed",
+                            &[("pluginId", FluentValue::from(plugin_id))],
+                        )
+                    )
+                })?;
             plugin.set_power(power);
             let enabled = plugin.is_enabled();
+            let is_ui = plugin.kind == "ui";
             registry::save(&reg)?;
-            enabled
+            (enabled, is_ui)
         };
+        // A process plugin is not running until its supervisor completes the
+        // handshake (`process.rs` emits `running: true` then). Emitting
+        // `running: true` here before the exe has spawned raced hybrid UI panels
+        // into invoking sidecar actions before any handler existed.
+        let running = enabled && (is_ui || self.running.read().await.contains_key(plugin_id));
         let _ = self.app.emit(
             "plugin://state-changed",
-            json!({ "plugin_id": plugin_id, "running": enabled, "enabled": enabled }),
+            json!({ "plugin_id": plugin_id, "running": running, "enabled": enabled }),
         );
         catalog::recompute_soon(self);
         Ok(())
@@ -370,10 +386,27 @@ impl HostInner {
                 .plugins
                 .iter_mut()
                 .find(|p| p.id == plugin_id)
-                .ok_or_else(|| anyhow!("plugin '{plugin_id}' is not installed"))?;
+                .ok_or_else(|| {
+                    anyhow!(
+                        "{}",
+                        t_args(
+                            "rs-plugin-host-not-installed",
+                            &[("pluginId", FluentValue::from(plugin_id))],
+                        )
+                    )
+                })?;
             if turning_on {
                 if let Some(version) = plugin.needs_app() {
-                    bail!("{} needs StreamNook {version} or newer", plugin.name);
+                    bail!(
+                        "{}",
+                        t_args(
+                            "rs-plugin-host-needs-newer-app",
+                            &[
+                                ("name", FluentValue::from(plugin.name.as_str())),
+                                ("version", FluentValue::from(version.as_str())),
+                            ],
+                        )
+                    );
                 }
                 if matches!(plugin.off_reason(), Some(OffReason::Permission { .. })) {
                     for state in plugin.credential_consent.values_mut() {
@@ -395,6 +428,13 @@ impl HostInner {
             hand_back::hand_back_streams(self, plugin_id, false).await;
             if self.is_enabled_now(plugin_id).await {
                 self.hand_back.clear_stopping(plugin_id);
+                if let Some(generation) = self.running.read().await.get(plugin_id).map(|h| h.generation) {
+                    let host = self.clone();
+                    let id = plugin_id.to_string();
+                    tauri::async_runtime::spawn(async move {
+                        hand_back::re_adopt_streams(&host, &id, generation).await;
+                    });
+                }
                 return Ok(());
             }
             if let Some(handle) = self.running.read().await.get(plugin_id) {
@@ -462,7 +502,15 @@ impl HostInner {
             .plugins
             .iter_mut()
             .find(|p| p.id == plugin_id)
-            .ok_or_else(|| anyhow!("plugin '{plugin_id}' is not installed"))?;
+            .ok_or_else(|| {
+                anyhow!(
+                    "{}",
+                    t_args(
+                        "rs-plugin-host-not-installed",
+                        &[("pluginId", FluentValue::from(plugin_id))],
+                    )
+                )
+            })?;
         plugin
             .credential_consent
             .insert(kind.to_string(), state.to_string());
@@ -776,7 +824,7 @@ impl PluginHost {
                     home: home::resolve(p.home.as_deref(), &p.granted).and_then(|slot| {
                         home::place_of(slot).map(|place| HomeInfo {
                             slot: slot.to_string(),
-                            place: place.to_string(),
+                            place,
                         })
                     }),
                     keywords: p.keywords.clone(),
@@ -826,12 +874,12 @@ impl PluginHost {
     /// fingerprint the add-source dialog already showed).
     pub async fn add_source(&self, url: &str) -> Result<SourceInfo> {
         if !url.starts_with("https://") {
-            bail!("sources must be https URLs");
+            bail!("{}", t("rs-plugin-host-source-https"));
         }
         {
             let registry = self.inner.registry.lock().await;
             if registry.sources.iter().any(|s| s.url == url) {
-                bail!("this source is already added");
+                bail!("{}", t("rs-plugin-host-source-exists"));
             }
         }
         let (entry, fingerprint) = install::probe_source(url).await?;
@@ -851,12 +899,12 @@ impl PluginHost {
     pub async fn remove_source(&self, url: &str) -> Result<()> {
         let mut registry = self.inner.registry.lock().await;
         if registry.sources.iter().any(|s| s.url == url && s.official) {
-            bail!("the built-in StreamNook source cannot be removed");
+            bail!("{}", t("rs-plugin-host-builtin-source-locked"));
         }
         let before = registry.sources.len();
         registry.sources.retain(|s| s.url != url);
         if registry.sources.len() == before {
-            bail!("source not found");
+            bail!("{}", t("rs-plugin-host-source-not-found"));
         }
         registry::save(&registry)?;
         Ok(())
@@ -882,7 +930,7 @@ impl PluginHost {
                 .iter()
                 .find(|s| s.url == url)
                 .map(|s| s.operator_pubkey.clone())
-                .ok_or_else(|| anyhow!("source not found; add it first"))?
+                .ok_or_else(|| anyhow!("{}", t("rs-plugin-host-source-not-added")))?
         };
         let doc = install::fetch_index_cached(url, &pinned).await?;
         // Filter the LISTING, not just the install step. A plugin with no build
@@ -914,7 +962,7 @@ impl PluginHost {
                 .iter()
                 .find(|s| s.url == source_url)
                 .cloned()
-                .ok_or_else(|| anyhow!("source not found; add it first"))?;
+                .ok_or_else(|| anyhow!("{}", t("rs-plugin-host-source-not-added")))?;
             // Author key is pinned per author handle.
             let pinned = registry
                 .plugins
@@ -973,14 +1021,27 @@ impl PluginHost {
             self.inner.supervisors.request_stop(plugin_id);
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         }
-        bail!("'{plugin_id}' did not stop in time to be updated")
+        // Never leave `stopping` stranded if the stop timed out while the
+        // existing process is still alive: otherwise every future resolve and
+        // `set_upstream` from that plugin would be permanently refused.
+        self.inner.hand_back.clear_stopping(plugin_id);
+        bail!(
+            "{}",
+            t_args(
+                "rs-plugin-host-stop-timeout",
+                &[("pluginId", FluentValue::from(plugin_id))],
+            )
+        )
     }
 
-    fn announce_ui_state(&self, plugin: &registry::InstalledPlugin) {
+    async fn announce_ui_state(&self, plugin: &registry::InstalledPlugin) {
         if plugin.kind == "ui" || plugin.ui_entry.is_some() {
+            let enabled = plugin.is_enabled();
+            let running = enabled
+                && (plugin.kind == "ui" || self.inner.running.read().await.contains_key(&plugin.id));
             let _ = self.inner.app.emit(
                 "plugin://state-changed",
-                json!({ "plugin_id": plugin.id, "running": plugin.is_enabled() }),
+                json!({ "plugin_id": plugin.id, "running": running, "enabled": enabled }),
             );
         }
     }
@@ -998,7 +1059,7 @@ impl PluginHost {
             .lock()
             .await
             .remove(token)
-            .ok_or_else(|| anyhow!("install session not found (it may have been cancelled)"))?;
+            .ok_or_else(|| anyhow!("{}", t("rs-plugin-host-install-session-missing")))?;
         let plugin_id = pending.prepared.record.id.clone();
         let staging = pending.prepared.staging.clone();
         let installed = {
@@ -1027,7 +1088,7 @@ impl PluginHost {
         }
         match outcome {
             Ok(record) => {
-                self.announce_ui_state(&record);
+                self.announce_ui_state(&record).await;
                 catalog::recompute_soon(&self.inner);
                 Ok(self
                     .find_info(&plugin_id)
@@ -1149,7 +1210,7 @@ impl PluginHost {
         let id = record.id.clone();
         let mut registry = self.inner.registry.lock().await;
         if registry.plugins.iter().any(|p| p.id == id && p.is_enabled()) {
-            bail!("disable the existing version of this plugin first");
+            bail!("{}", t("rs-plugin-host-disable-first"));
         }
         registry.plugins.retain(|p| p.id != id);
         registry.plugins.push(record);
@@ -1229,23 +1290,52 @@ impl PluginHost {
                 .plugins
                 .iter()
                 .find(|p| p.id == plugin_id)
-                .ok_or_else(|| anyhow!("plugin '{plugin_id}' is not installed"))?;
+                .ok_or_else(|| {
+                    anyhow!(
+                        "{}",
+                        t_args(
+                            "rs-plugin-host-not-installed",
+                            &[("pluginId", FluentValue::from(plugin_id))],
+                        )
+                    )
+                })?;
             if !plugin.may_run() {
-                bail!("plugin '{plugin_id}' is not enabled");
+                bail!(
+                    "{}",
+                    t_args(
+                        "rs-plugin-host-not-enabled",
+                        &[("pluginId", FluentValue::from(plugin_id))],
+                    )
+                );
             }
             let module = if plugin.kind == "ui" {
                 plugin.entry.clone()
             } else {
-                plugin
-                    .ui_entry
-                    .clone()
-                    .ok_or_else(|| anyhow!("plugin '{plugin_id}' has no UI module"))?
+                plugin.ui_entry.clone().ok_or_else(|| {
+                    anyhow!(
+                        "{}",
+                        t_args(
+                            "rs-plugin-host-no-ui-module",
+                            &[("pluginId", FluentValue::from(plugin_id))],
+                        )
+                    )
+                })?
             };
             (plugin.dir.clone(), module)
         };
         let path = std::path::Path::new(&dir).join(&module);
-        std::fs::read_to_string(&path)
-            .map_err(|e| anyhow!("failed to read the plugin module {}: {e}", path.display()))
+        std::fs::read_to_string(&path).map_err(|e| {
+            anyhow!(
+                "{}",
+                t_args(
+                    "rs-plugin-host-read-module-failed",
+                    &[
+                        ("path", FluentValue::from(path.display().to_string())),
+                        ("error", FluentValue::from(e.to_string())),
+                    ],
+                )
+            )
+        })
     }
 
     pub async fn get_panel(&self, plugin_id: &str) -> Option<Value> {
@@ -1263,7 +1353,7 @@ impl PluginHost {
     /// plugin as on_panel_change.
     pub async fn set_panel_values(&self, plugin_id: &str, values: Value) -> Result<()> {
         if !values.is_object() {
-            bail!("panel values must be an object");
+            bail!("{}", t("rs-plugin-host-panel-values-object"));
         }
         let path = registry::panel_values_path(plugin_id)?;
         registry::write_json_file(&path, &values)?;
@@ -1279,7 +1369,13 @@ impl PluginHost {
             "allow" => ConsentDecision::Allow,
             "always" => ConsentDecision::Always,
             "deny" => ConsentDecision::Deny,
-            other => bail!("unknown consent decision '{other}'"),
+            other => bail!(
+                "{}",
+                t_args(
+                    "rs-plugin-host-unknown-consent",
+                    &[("decision", FluentValue::from(other))],
+                )
+            ),
         };
         let sender = self.inner.consent_pending.lock().await.remove(request_id);
         match sender {
@@ -1287,7 +1383,7 @@ impl PluginHost {
                 let _ = tx.send(decision);
                 Ok(())
             }
-            None => bail!("consent request not found (it may have timed out)"),
+            None => bail!("{}", t("rs-plugin-host-consent-not-found")),
         }
     }
 
@@ -1334,7 +1430,8 @@ impl PluginHost {
     ) -> Result<()> {
         match kind {
             "start" => {
-                let channel_id = channel_id.ok_or_else(|| anyhow!("channel_id required"))?;
+                let channel_id = channel_id
+                    .ok_or_else(|| anyhow!("{}", t("rs-plugin-host-channel-id-required")))?;
                 let login = login.unwrap_or_default();
                 *self.inner.active_channel.write().await = Some(ActiveChannel {
                     channel_id: channel_id.clone(),
@@ -1354,7 +1451,8 @@ impl PluginHost {
                     .await;
             }
             "stop" => {
-                let channel_id = channel_id.ok_or_else(|| anyhow!("channel_id required"))?;
+                let channel_id = channel_id
+                    .ok_or_else(|| anyhow!("{}", t("rs-plugin-host-channel-id-required")))?;
                 {
                     let mut active = self.inner.active_channel.write().await;
                     if active.as_ref().map(|a| a.channel_id == channel_id) == Some(true) {
@@ -1366,7 +1464,8 @@ impl PluginHost {
                     .await;
             }
             "change" => {
-                let channel_id = channel_id.ok_or_else(|| anyhow!("channel_id required"))?;
+                let channel_id = channel_id
+                    .ok_or_else(|| anyhow!("{}", t("rs-plugin-host-channel-id-required")))?;
                 let login = login.unwrap_or_default();
                 *self.inner.active_channel.write().await = Some(ActiveChannel {
                     channel_id: channel_id.clone(),
@@ -1379,7 +1478,13 @@ impl PluginHost {
                     )
                     .await;
             }
-            other => bail!("unknown stream event '{other}'"),
+            other => bail!(
+                "{}",
+                t_args(
+                    "rs-plugin-host-unknown-stream-event",
+                    &[("event", FluentValue::from(other))],
+                )
+            ),
         }
         Ok(())
     }
@@ -1434,7 +1539,13 @@ impl PluginHost {
                 .map(|(id, h)| (id.clone(), h.generation, h.cmd_tx.clone()))
         };
         let Some((plugin_id, generation, cmd_tx)) = target else {
-            bail!("no plugin handles the action '{action}'");
+            bail!(
+                "{}",
+                t_args(
+                    "rs-plugin-host-no-action-handler",
+                    &[("action", FluentValue::from(action))],
+                )
+            );
         };
         let (reply, rx) = oneshot::channel();
         cmd_tx
@@ -1443,12 +1554,48 @@ impl PluginHost {
                 params: json!({ "action": action, "args": args }),
                 reply,
             })
-            .map_err(|_| anyhow!("the plugin handling '{action}' is not running"))?;
+            .map_err(|_| {
+                anyhow!(
+                    "{}",
+                    t_args(
+                        "rs-plugin-host-action-handler-stopped",
+                        &[("action", FluentValue::from(action))],
+                    )
+                )
+            })?;
         match rx.await {
             Ok(Ok(value)) => Ok(ActionAnswer { plugin_id, generation, value }),
-            Ok(Err(e)) => bail!("the plugin failed to handle '{action}': {e}"),
-            Err(_) => bail!("the plugin did not respond to '{action}'"),
+            Ok(Err(e)) => bail!(
+                "{}",
+                t_args(
+                    "rs-plugin-host-action-failed",
+                    &[
+                        ("action", FluentValue::from(action)),
+                        ("error", FluentValue::from(e)),
+                    ],
+                )
+            ),
+            Err(_) => bail!(
+                "{}",
+                t_args(
+                    "rs-plugin-host-action-no-response",
+                    &[("action", FluentValue::from(action))],
+                )
+            ),
         }
+    }
+
+    /// The last value `plugin_id` published into `slot`, if any. Used by
+    /// frontend controllers to hydrate live status on mount or remount without
+    /// waiting for the plugin's next periodic resend.
+    pub fn slot_value(&self, plugin_id: &str, slot: &str) -> Option<Value> {
+        self.inner
+            .slot_values
+            .lock()
+            .ok()?
+            .get(plugin_id)?
+            .get(slot)
+            .cloned()
     }
 
     /// The id of a running plugin that provides a feature, if any. Lets a core
@@ -1687,5 +1834,16 @@ mod power_flow_tests {
         let src = source();
         let switch = &src[src.find("pub async fn switch_power").unwrap()..src.find("async fn is_enabled_now").unwrap()];
         assert!(switch.find("is_enabled_now").unwrap() < switch.find("SupCmd::Shutdown").unwrap());
+    }
+
+    #[test]
+    fn process_plugins_never_claim_running_before_the_supervisor_registers_them() {
+        let src = source();
+        let write = &src[src.find("pub async fn write_power").unwrap()..src.find("pub async fn switch_power").unwrap()];
+        assert!(write.contains("self.running.read().await.contains_key(plugin_id)"));
+        let announce = &src[src.find("async fn announce_ui_state").unwrap()..src.find("pub async fn commit_install").unwrap()];
+        assert!(announce.contains("self.inner.running.read().await.contains_key(&plugin.id)"));
+        let switch = &src[src.find("pub async fn switch_power").unwrap()..src.find("async fn is_enabled_now").unwrap()];
+        assert!(switch.contains("hand_back::re_adopt_streams(&host, &id, generation)"));
     }
 }

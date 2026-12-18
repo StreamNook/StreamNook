@@ -131,7 +131,7 @@ static TRANSLATOR: LazyLock<Option<Translator>> = LazyLock::new(|| {
 });
 
 fn translator() -> Result<&'static Translator, String> {
-    TRANSLATOR.as_ref().ok_or_else(|| "There is no folder to keep languages in.".to_string())
+    TRANSLATOR.as_ref().ok_or_else(|| crate::services::i18n::t("rs-chat-translate-no-folder"))
 }
 
 /// A person clicked Translate. Answers once, after any download, with the translation or
@@ -369,10 +369,10 @@ impl Translation {
 
     fn failed(line: Line, from: &str, target: &str, problem: Problem) -> Translation {
         let language = problem.language.unwrap_or(from);
-        let name = catalog::name(language).or_else(|| detect::unsupported_name(language));
+        let name = catalog::name(language).map(str::to_string).or_else(|| detect::unsupported_name(language));
         Translation {
             reason: Some(problem.reason),
-            problem_name: name.map(str::to_string),
+            problem_name: name,
             ..Translation::new(line, Status::Failed, from, target)
         }
     }

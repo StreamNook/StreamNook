@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { t } from '../i18n';
 import type { AccountRoster, RosterAccount, MainAccountId } from '../stores/accountRosterStore';
 import { createSignInPrompt, signInReasonText, twitchSignInReason, type SignInPromptDeps } from './twitchSignIn';
 
@@ -44,13 +45,20 @@ describe('twitchSignInReason', () => {
 
 describe('signInReasonText', () => {
   it('speaks to the viewer, short, without dashes', () => {
-    const sentence = signInReasonText('new_permissions');
+    const sentence = signInReasonText('new_permissions', t);
     expect(sentence).toBe('Twitch needs you to sign in again for new features.');
-    expect(signInReasonText('new_permissions', 'short')).toBe('Sign in again for new features');
-    for (const text of [sentence, signInReasonText('new_permissions', 'short')]) {
+    expect(signInReasonText('new_permissions', t, 'short')).toBe('Sign in again for new features');
+    for (const text of [
+      sentence,
+      signInReasonText('new_permissions', t, 'short'),
+      signInReasonText('session_expired', t),
+      signInReasonText('session_expired', t, 'short'),
+    ]) {
       // En and em dash, by code point so this file holds neither.
       for (const dash of [0x2013, 0x2014]) expect(text).not.toContain(String.fromCharCode(dash));
     }
+    expect(signInReasonText('session_expired', t)).toBe('Your Twitch session expired. Sign in again to reconnect chat.');
+    expect(signInReasonText('session_expired', t, 'short')).toBe('Session expired, sign in again');
   });
 });
 

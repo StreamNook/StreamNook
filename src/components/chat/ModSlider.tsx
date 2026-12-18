@@ -13,6 +13,7 @@ import {
   type ModStep,
 } from '../../services/moderation';
 import { stepTint } from './modStepTint';
+import { useT } from '../../i18n';
 
 /**
  * The slider on a chat row's left edge, for moderators: drag right through
@@ -238,12 +239,6 @@ function stepLabel(step: ModStep, suffix?: string): ReactNode {
   );
 }
 
-/** A release that does nothing, in words. Words only: an X in a pill reads
- *  as a button, and nothing here can be pressed. */
-function cancelLabel(): ReactNode {
-  return 'Let go to cancel';
-}
-
 /** A step's mark on the rail: Delete and Ban by icon (Ban named too, it has
  *  the room), timeouts by their length, or a dot when the rail is tight. */
 function railMark(step: ModStep, dots: boolean): ReactNode {
@@ -260,6 +255,7 @@ function railMark(step: ModStep, dots: boolean): ReactNode {
 }
 
 export function ModSlider({ provider, target, messageId, onApply, hint = false, deleteOnly = false }: ModSliderProps) {
+  const t = useT();
   const allSteps = useModSliderSteps(provider, useSliderConfig());
   const length = useAppStore((s) => s.settings.chat_design?.mod_slider_length) ?? 'medium';
   const storedStyle = useAppStore((s) => s.settings.chat_design?.mod_slider_style);
@@ -610,14 +606,16 @@ export function ModSlider({ provider, target, messageId, onApply, hint = false, 
   // The chip: always in Preview; in the rail and the capsule only when a
   // release would do nothing, while Ban waits, or after a press that did not
   // drag, so those words are in one place for every look.
+  // A release that does nothing is said in words: an X in a pill reads as a
+  // button, and nothing here can be pressed.
   const chipText: ReactNode = nudge
-    ? 'Drag right to act'
+    ? t('mod-slider-drag-right')
     : step == null
       ? null
       : step < 0
-        ? cancelLabel()
+        ? t('mod-slider-let-go-to-cancel')
         : arming && current
-          ? stepLabel(current, ', hold for Ban')
+          ? stepLabel(current, t('mod-slider-hold-for-ban'))
           : dragLook === 'preview' && current
             ? stepLabel(current)
             : null;

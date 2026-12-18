@@ -29,12 +29,9 @@ import { noteViewerPause } from '../player/viewerPause';
 import { shareText } from '../nativeBridge';
 import { openExternal } from '../../utils/openExternal';
 import PenroseMarch from '../../components/PenroseMarch';
+import { t as translate, useT } from '../../i18n';
 
 const PREVIEW_LOAD_MS = 10_000;
-const PREVIEW_FAILED = "The preview didn't load. You can still trim by the times.";
-const STILL_RENDERING = 'Twitch is still making your clip. It will play here when it is ready.';
-const GAVE_UP = "Twitch hasn't finished this clip yet.";
-const MAKING_NOTE = 'You can close this. If Twitch makes it, it shows up on your Twitch clips page.';
 // Keeps the timeline out of the side Back gesture strips (the sheet body already pads 16 px).
 const EDGE_PAD_L = 'max(0px, calc(max(16px, var(--sn-gesture-l, 0px)) - 16px))';
 const EDGE_PAD_R = 'max(0px, calc(max(16px, var(--sn-gesture-r, 0px)) - 16px))';
@@ -82,6 +79,7 @@ export const MobileClipEditor: React.FC = () => {
 };
 
 const EditorSheet: React.FC<{ view: ClipSessionView }> = ({ view }) => {
+  const t = useT();
   const id = view.id;
   const addToast = useAppStore((s) => s.addToast);
   const page = usePageState();
@@ -103,7 +101,11 @@ const EditorSheet: React.FC<{ view: ClipSessionView }> = ({ view }) => {
   }, []);
 
   const sheetTitle =
-    view.phase === 'made' ? 'Clip made' : view.phase === 'failed' ? "Couldn't make a clip" : 'Create clip';
+    view.phase === 'made'
+      ? t('mobile-clip-editor-made')
+      : view.phase === 'failed'
+        ? t('mobile-clip-editor-failed')
+        : t('mobile-clip-editor-create');
 
   return (
     <MobileSheet open onClose={close} title={sheetTitle} maxHeightFraction={0.92}>
@@ -136,6 +138,7 @@ const Trim: React.FC<{
   onClose: () => void;
   onRefused: (words: string) => void;
 }> = ({ view, page, landscape, onClose, onRefused }) => {
+  const t = useT();
   const id = view.id;
   const window_ = view.windowSeconds ?? 0;
   const making = view.phase === 'making';
@@ -252,7 +255,7 @@ const Trim: React.FC<{
   const gripS = useRef<HTMLDivElement | null>(null);
   const gripE = useRef<HTMLDivElement | null>(null);
   const labelRef = useRef<HTMLSpanElement | null>(null);
-  const dragRef = useRef<{ grip: Grip; pointerId: number; x0: number; s0: number; e0: number } | null>(null);
+  const dragRef = useRef<{ grip: Grip; pointerId: number; x0: number; s0: number; e0: number; trackWidth: number } | null>(null);
   const movedRef = useRef<{ start: number; end: number } | null>(null);
   const frameRef = useRef<number | null>(null);
 
@@ -278,23 +281,27 @@ const Trim: React.FC<{
     const d = dragRef.current;
     if (!d) return;
     dragRef.current = null;
+    const pendingFrame = frameRef.current != null;
     if (frameRef.current != null) cancelAnimationFrame(frameRef.current);
     frameRef.current = null;
     const moved = movedRef.current;
     movedRef.current = null;
     if (!moved) return;
+    if (pendingFrame) {
+      paint(moved.start, moved.end);
+      seek(d.grip === 'end' ? moved.end : moved.start);
+    }
     setLocal({ ...moved, until: Number.MAX_SAFE_INTEGER });
     void sendClipDraft(id, moved).then((answer) =>
       setLocal((now) => (now && now.until === Number.MAX_SAFE_INTEGER ? { ...now, until: answer || 1 } : now)),
     );
-  }, [id]);
+  }, [id, paint, seek]);
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       const d = dragRef.current;
-      const track = trackRef.current;
-      if (!d || !track || e.pointerId !== d.pointerId) return;
-      const delta = ((e.clientX - d.x0) / track.getBoundingClientRect().width) * window_;
+      if (!d || d.trackWidth <= 0 || e.pointerId !== d.pointerId) return;
+      const delta = ((e.clientX - d.x0) / d.trackWidth) * window_;
       const [s, en] = drag(d.grip, d.s0, d.e0, delta, window_);
       movedRef.current = { start: s, end: en };
       if (frameRef.current == null) {
@@ -318,6 +325,12 @@ const Trim: React.FC<{
     window.addEventListener('resize', onLeave);
     document.addEventListener('visibilitychange', onLeave);
     return () => {
+      if (frameRef.current != null) {
+        cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+      }
+      dragRef.current = null;
+      movedRef.current = null;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
@@ -342,7 +355,7 @@ const Trim: React.FC<{
     surfaceRef.current?.setPointerCapture?.(e.pointerId);
     videoRef.current?.pause();
     stopSelection();
-    dragRef.current = { grip, pointerId: e.pointerId, x0: e.clientX, s0: start, e0: end };
+    dragRef.current = { grip, pointerId: e.pointerId, x0: e.clientX, s0: start, e0: end, trackWidth: r.width };
     movedRef.current = null;
   };
 
@@ -399,14 +412,14 @@ const Trim: React.FC<{
           />
           {previewBroken ? (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center">
-              <p className="text-[13px] text-white/80 [text-wrap:balance]">{PREVIEW_FAILED}</p>
+              <p className="text-[13px] text-white/80 [text-wrap:balance]">{t('mobile-clip-editor-preview-failed')}</p>
             </div>
           ) : playing ? (
             // glass-exempt: a dark scrim control over the footage, like the play mark, not a surface.
             <button
               type="button"
               onClick={togglePlay}
-              aria-label="Pause"
+              aria-label={t('mobile-clip-editor-pause')}
               className="absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white"
             >
               <Pause size={16} weight="fill" />
@@ -417,7 +430,7 @@ const Trim: React.FC<{
               type="button"
               onClick={togglePlay}
               disabled={making}
-              aria-label="Play the selection"
+              aria-label={t('mobile-clip-editor-play')}
               className="absolute inset-0 m-auto flex h-12 w-12 items-center justify-center rounded-full bg-black/55 text-white disabled:opacity-60"
             >
               <Play size={22} weight="fill" />
@@ -427,7 +440,7 @@ const Trim: React.FC<{
       ) : (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
           <PenroseMarch size={36} />
-          <p className="text-[13px] text-white/80">Getting the footage</p>
+          <p className="text-[13px] text-white/80">{t('mobile-clip-editor-getting-footage')}</p>
         </div>
       )}
     </div>
@@ -436,9 +449,9 @@ const Trim: React.FC<{
   const note = view.error ? (
     <ErrorLine text={view.error} />
   ) : making ? (
-    <p className="text-[13px] leading-snug text-textSecondary [text-wrap:balance]">{MAKING_NOTE}</p>
+    <p className="text-[13px] leading-snug text-textSecondary [text-wrap:balance]">{t('mobile-clip-editor-making-note')}</p>
   ) : editing && !clipTitle(title) ? (
-    <p className="text-[13px] leading-snug text-textSecondary">Add a title to create your clip.</p>
+    <p className="text-[13px] leading-snug text-textSecondary">{t('mobile-clip-editor-add-title')}</p>
   ) : null;
 
   const controls = (
@@ -482,7 +495,7 @@ const Trim: React.FC<{
           className="mt-2 flex items-center justify-between text-[12px] tabular-nums text-textSecondary"
           style={{ paddingLeft: insetL, paddingRight: insetR }}
         >
-          <span>{hasFootage ? 'Drag the handles to trim' : 'Getting the footage'}</span>
+          <span>{hasFootage ? t('mobile-clip-editor-drag-handles') : t('mobile-clip-editor-getting-footage')}</span>
           <span ref={labelRef} className="font-semibold text-textPrimary">
             {hasFootage ? selectionLabel(start, end) : ''}
           </span>
@@ -490,7 +503,7 @@ const Trim: React.FC<{
       </div>
 
       <label className="mt-5 block text-[12px] font-semibold uppercase tracking-[0.4px] text-textSecondary" htmlFor={`clip-title-${id}`}>
-        Title
+        {t('mobile-clip-editor-title')}
       </label>
       <input
         id={`clip-title-${id}`}
@@ -498,7 +511,7 @@ const Trim: React.FC<{
         enterKeyHint="done"
         value={title}
         disabled={!editing}
-        placeholder="Name your clip"
+        placeholder={t('mobile-clip-editor-name-placeholder')}
         onChange={(e) => onTitle(e.target.value, (e.nativeEvent as InputEvent).isComposing === true)}
         onCompositionEnd={(e) => onTitle(e.currentTarget.value, false)}
         onFocus={() => setTitleFocused(true)}
@@ -513,7 +526,7 @@ const Trim: React.FC<{
 
       <div className="mt-2 flex gap-2.5">
         <Button kind="secondary" onClick={onClose} className="flex-1">
-          {making ? 'Close' : 'Cancel'}
+          {making ? t('common-close') : t('common-cancel')}
         </Button>
         <Button
           kind="primary"
@@ -523,7 +536,7 @@ const Trim: React.FC<{
           icon={making ? <PenroseMarch size={18} /> : <Scissors size={18} weight="bold" />}
           className={`flex-[2] disabled:!bg-textPrimary/10 disabled:!text-textPrimary/45 disabled:!opacity-100 ${making ? 'pointer-events-none' : ''}`}
         >
-          {making ? 'Making your clip' : 'Create clip'}
+          {making ? t('mobile-clip-editor-making') : t('mobile-clip-editor-create')}
         </Button>
       </div>
     </div>
@@ -543,6 +556,7 @@ const Trim: React.FC<{
 };
 
 const Result: React.FC<{ view: ClipSessionView; page: { visible: boolean; pip: boolean } }> = ({ view, page }) => {
+  const t = useT();
   const made = view.made!;
   const addToast = useAppStore((s) => s.addToast);
   const [playing, setPlaying] = useState(false);
@@ -569,7 +583,7 @@ const Result: React.FC<{ view: ClipSessionView; page: { visible: boolean; pip: b
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(made.url);
-      addToast('Link copied', 'success', { label: 'Share', onClick: () => shareText(made.url, made.title) });
+      addToast(translate('mobile-clip-editor-link-copied'), 'success', { label: translate('common-share'), onClick: () => shareText(made.url, made.title) });
     } catch {
       shareText(made.url, made.title);
     }
@@ -591,19 +605,19 @@ const Result: React.FC<{ view: ClipSessionView; page: { visible: boolean; pip: b
           />
         ) : made.renderState === 'gaveUp' ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
-            <p className="text-[13px] text-white/80">{GAVE_UP}</p>
+            <p className="text-[13px] text-white/80">{t('mobile-clip-editor-gave-up')}</p>
             <button
               type="button"
               onClick={() => void openExternal(made.url)}
               className="h-10 rounded-full bg-white/[0.14] px-5 text-[14px] font-semibold text-white active:opacity-70"
             >
-              Open on Twitch
+              {t('mobile-clip-editor-open-twitch')}
             </button>
           </div>
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
             <PenroseMarch size={32} />
-            <p className="text-[13px] text-white/80 [text-wrap:balance]">{STILL_RENDERING}</p>
+            <p className="text-[13px] text-white/80 [text-wrap:balance]">{t('mobile-clip-editor-still-rendering')}</p>
           </div>
         )}
       </div>
@@ -615,22 +629,24 @@ const Result: React.FC<{ view: ClipSessionView; page: { visible: boolean; pip: b
       </div>
       <div className="flex gap-2.5">
         <Button kind="secondary" onClick={() => void copy()} className="flex-1">
-          Copy link
+          {t('common-copy-link')}
         </Button>
         <Button kind="primary" onClick={() => shareText(made.url, made.title)} className="flex-[2]">
-          Share
+          {t('common-share')}
         </Button>
       </div>
     </div>
   );
 };
 
-const Failed: React.FC<{ view: ClipSessionView; onClose: () => void }> = ({ view, onClose }) => (
+const Failed: React.FC<{ view: ClipSessionView; onClose: () => void }> = ({ view, onClose }) => {
+  const t = useT();
+  return (
   <div className="flex flex-col gap-4 pt-2">
-    <ErrorLine text={view.error ?? "Twitch couldn't make the clip. Try again."} className="text-[15px]" />
+    <ErrorLine text={view.error ?? t('mobile-clip-editor-twitch-failed')} className="text-[15px]" />
     <div className="flex gap-2.5">
       <Button kind="secondary" onClick={onClose} className="flex-1">
-        Close
+        {t('common-close')}
       </Button>
       {view.restartable && (
         <Button
@@ -640,9 +656,10 @@ const Failed: React.FC<{ view: ClipSessionView; onClose: () => void }> = ({ view
           }
           className="flex-[2]"
         >
-          Try again
+          {t('common-try-again')}
         </Button>
       )}
     </div>
   </div>
-);
+  );
+};

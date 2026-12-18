@@ -17,6 +17,8 @@ import type {
   AutomationWeekday,
 } from '../../../types';
 import { SegmentedSelect, SwitchList } from '../_primitives';
+import { useT } from '../../../i18n';
+import { useFormat } from '../../../i18n/format';
 import { ChannelPicker } from '../ChannelPicker';
 import { IS_MOBILE } from '../../../utils/platform';
 import { ProviderMark } from '../../ProviderLogo';
@@ -55,7 +57,17 @@ import { ActionEditor } from './ActionEditor';
 import { EdgeIf, LiveChangeFields, OwnEventFields } from './OwnEventFields';
 import { BadgeDropFields } from './BadgeDropFields';
 import { WhatChanges } from './WhatChanges';
-import { ACTION_ICONS, ACTION_MENU, ACTION_MENU_SECTIONS, ACTION_NAMES, EVENT_ITEMS, P2_TRIGGERS, PLATFORM_ITEMS, ROLE_ITEMS } from './labels';
+import {
+  ACTION_ICONS,
+  ACTION_MENU,
+  ACTION_MENU_SECTIONS,
+  ACTION_NAME_KEYS,
+  ACTION_SECTION_KEYS,
+  EVENT_ITEMS,
+  P2_TRIGGERS,
+  PLATFORM_ITEMS,
+  ROLE_ITEMS,
+} from './labels';
 import { ExpressionField, P2TriggerFields, isP2Trigger } from './P2Fields';
 import {
   AccountFace,
@@ -84,45 +96,45 @@ const MAX_ACTIONS = 5;
 const MAX_CHATS = 25;
 const PREVIEW_DELAY_MS = 400;
 
-const TRIGGERS: { value: TriggerKind; label: string }[] = [
-  { value: 'mention', label: 'Someone mentions you' },
-  { value: 'message', label: 'Someone says certain words' },
-  { value: 'first_message', label: 'Someone chats for the first time' },
-  { value: 'channel_event', label: 'Someone subs, gifts, raids or cheers' },
-  { value: 'badge_drop', label: 'A new Twitch badge drops' },
-  { value: 'follow', label: 'Someone follows you' },
-  { value: 'reward_redeemed', label: 'Someone redeems a reward' },
-  { value: 'poll_started', label: 'You start a poll' },
-  { value: 'prediction_started', label: 'You start a prediction' },
-  { value: 'live_change', label: 'A channel goes live or offline' },
+const TRIGGERS: { value: TriggerKind; labelKey: string }[] = [
+  { value: 'mention', labelKey: 'rule-editor-trigger-mention' },
+  { value: 'message', labelKey: 'rule-editor-trigger-message' },
+  { value: 'first_message', labelKey: 'rule-editor-trigger-first-message' },
+  { value: 'channel_event', labelKey: 'rule-editor-trigger-channel-event' },
+  { value: 'badge_drop', labelKey: 'rule-editor-trigger-badge-drop' },
+  { value: 'follow', labelKey: 'rule-editor-trigger-follow' },
+  { value: 'reward_redeemed', labelKey: 'rule-editor-trigger-reward' },
+  { value: 'poll_started', labelKey: 'rule-editor-trigger-poll' },
+  { value: 'prediction_started', labelKey: 'rule-editor-trigger-prediction' },
+  { value: 'live_change', labelKey: 'rule-editor-trigger-live-change' },
   ...P2_TRIGGERS,
 ];
 
-const MODES: { value: AutomationMatchMode; label: string }[] = [
-  { value: 'contains', label: 'Contains this' },
-  { value: 'any_word', label: 'Any of these words' },
-  { value: 'all_words', label: 'All of these words' },
-  { value: 'phrase', label: 'This phrase' },
-  { value: 'starts_with', label: 'Starts with this' },
-  { value: 'exact', label: 'The whole message' },
-  { value: 'regex', label: 'Regular expression' },
+const MODES: { value: AutomationMatchMode; labelKey: string }[] = [
+  { value: 'contains', labelKey: 'rule-editor-mode-contains' },
+  { value: 'any_word', labelKey: 'rule-editor-mode-any-word' },
+  { value: 'all_words', labelKey: 'rule-editor-mode-all-words' },
+  { value: 'phrase', labelKey: 'rule-editor-mode-phrase' },
+  { value: 'starts_with', labelKey: 'rule-editor-mode-starts-with' },
+  { value: 'exact', labelKey: 'rule-editor-mode-exact' },
+  { value: 'regex', labelKey: 'rule-editor-mode-regex' },
 ];
 
-const SCOPES: { value: AutomationChannelScope['kind']; label: string }[] = [
-  { value: 'own', label: 'Your channel' },
-  { value: 'these', label: 'These channels' },
-  { value: 'any_open', label: 'Any chat you have open' },
-  { value: 'watching', label: "The stream you're watching" },
+const SCOPES: { value: AutomationChannelScope['kind']; labelKey: string }[] = [
+  { value: 'own', labelKey: 'rule-editor-scope-own' },
+  { value: 'these', labelKey: 'rule-editor-scope-these' },
+  { value: 'any_open', labelKey: 'rule-editor-scope-any-open' },
+  { value: 'watching', labelKey: 'rule-editor-scope-watching' },
 ];
 
-const DAYS: { id: AutomationWeekday; label: string }[] = [
-  { id: 'mon', label: 'Monday' },
-  { id: 'tue', label: 'Tuesday' },
-  { id: 'wed', label: 'Wednesday' },
-  { id: 'thu', label: 'Thursday' },
-  { id: 'fri', label: 'Friday' },
-  { id: 'sat', label: 'Saturday' },
-  { id: 'sun', label: 'Sunday' },
+const DAYS: { id: AutomationWeekday; labelKey: string }[] = [
+  { id: 'mon', labelKey: 'settings-opt-monday' },
+  { id: 'tue', labelKey: 'settings-opt-tuesday' },
+  { id: 'wed', labelKey: 'settings-opt-wednesday' },
+  { id: 'thu', labelKey: 'settings-opt-thursday' },
+  { id: 'fri', labelKey: 'settings-opt-friday' },
+  { id: 'sat', labelKey: 'settings-opt-saturday' },
+  { id: 'sun', labelKey: 'settings-opt-sunday' },
 ];
 
 type EventTrigger = Extract<AutomationTrigger, { kind: 'channel_event' }>;
@@ -138,11 +150,11 @@ function withMinimum(when: EventTrigger, field: MinimumField, value: number): Ev
   };
 }
 
-const MINIMUMS: { event: 'resub' | 'gift_bomb' | 'raid' | 'cheer'; field: MinimumField; label: string; suffix: string }[] = [
-  { event: 'resub', field: 'min_months', label: 'Resub months', suffix: 'months or more' },
-  { event: 'gift_bomb', field: 'min_gifts', label: 'Gift bomb size', suffix: 'gifts or more' },
-  { event: 'raid', field: 'min_viewers', label: 'Raid size', suffix: 'viewers or more' },
-  { event: 'cheer', field: 'min_bits', label: 'Cheer size', suffix: 'bits or more' },
+const MINIMUMS: { event: 'resub' | 'gift_bomb' | 'raid' | 'cheer'; field: MinimumField; labelKey: string; suffixKey: string }[] = [
+  { event: 'resub', field: 'min_months', labelKey: 'rule-editor-min-resub-label', suffixKey: 'rule-editor-min-resub-suffix' },
+  { event: 'gift_bomb', field: 'min_gifts', labelKey: 'rule-editor-min-gift-bomb-label', suffixKey: 'rule-editor-min-gift-bomb-suffix' },
+  { event: 'raid', field: 'min_viewers', labelKey: 'rule-editor-min-raid-label', suffixKey: 'rule-editor-min-raid-suffix' },
+  { event: 'cheer', field: 'min_bits', labelKey: 'rule-editor-min-cheer-label', suffixKey: 'rule-editor-min-cheer-suffix' },
 ];
 
 function scopeOf(kind: AutomationChannelScope['kind'], current: AutomationChannelScope): AutomationChannelScope {
@@ -173,6 +185,7 @@ function useVariables(): AutomationVariable[] {
 }
 
 function usePreview(draft: AutomationRule): AutomationTestRule | null {
+  const t = useT();
   const [result, setResult] = useState<AutomationTestRule | null>(null);
   const key = JSON.stringify(draft);
   useEffect(() => {
@@ -180,7 +193,7 @@ function usePreview(draft: AutomationRule): AutomationTestRule | null {
     const timer = window.setTimeout(() => {
       const rule = JSON.parse(key) as AutomationRule;
       automationsApi
-        .test(previewSample(rule))
+        .test(previewSample(rule, t))
         .then((r) => {
           if (live) setResult(r.rules[0] ?? null);
         })
@@ -192,7 +205,7 @@ function usePreview(draft: AutomationRule): AutomationTestRule | null {
       live = false;
       window.clearTimeout(timer);
     };
-  }, [key]);
+  }, [key, t]);
   return result;
 }
 
@@ -223,6 +236,8 @@ export function RuleEditor({
   onSaved,
   onDuplicate,
 }: RuleEditorProps) {
+  const t = useT();
+  const fmt = useFormat();
   const [stored, setDraft] = useState<AutomationRule>(initial);
   const kickAccount = platformAccounts.find((a) => a.provider === 'kick');
   // A Kick rule that posts sends as the connected Kick account, so its sender follows a connect or a
@@ -253,10 +268,10 @@ export function RuleEditor({
   const twitchOnly = platforms.every((p) => p === 'twitch');
   const eventItems = EVENT_ITEMS.filter((item) => eventsOn(platforms).includes(item.id));
   const platformHint = platforms.some((p) => p === 'youtube' || p === 'tiktok')
-    ? 'YouTube and TikTok rules can notify you, log or speak.'
+    ? t('rule-editor-platforms-hint-social')
     : hasOutward
-      ? 'A rule that posts runs on one platform.'
-      : 'Choose every platform it should watch.';
+      ? t('rule-editor-platforms-hint-posts')
+      : t('rule-editor-platforms-hint-many');
 
   const update = (fn: (r: AutomationRule) => AutomationRule) => {
     setDraft(fn);
@@ -310,10 +325,10 @@ export function RuleEditor({
       .filter((kind) => ACTION_MENU[kind].section === section)
       .map((kind) => ({
         id: kind,
-        label: ACTION_NAMES[kind],
-        help: ACTION_MENU[kind].help,
+        label: t(ACTION_NAME_KEYS[kind]),
+        help: t(ACTION_MENU[kind].helpKey),
         icon: ACTION_ICONS[kind],
-        section,
+        section: t(ACTION_SECTION_KEYS[section]),
         onSelect: () => addAction(kind),
       })),
   );
@@ -325,7 +340,7 @@ export function RuleEditor({
       .then(({ rule: sent, answer: res, problems }) => {
         if (!res) {
           setErrors(problems);
-          setMessage('Fix the marked fields to save.');
+          setMessage(t('rule-editor-fix-fields'));
           return;
         }
         if (sent !== draft) setDraft(sent);
@@ -337,7 +352,7 @@ export function RuleEditor({
         }
         setDraft(res.rule);
         // Rust writes nothing when there are errors, so a save with errors is never "Saved".
-        setMessage('Fix the marked fields to save.');
+        setMessage(t('rule-editor-fix-fields'));
       })
       .catch((e: unknown) => {
         setMessage(errorText(e));
@@ -365,32 +380,33 @@ export function RuleEditor({
 
   const scopeHint =
     scope.kind !== 'own' && !otherChannelsOn
-      ? "Rules post in chats that aren't yours only while Post in other channels is on."
+      ? t('rule-editor-scope-hint-other')
       : scope.kind === 'any_open'
-        ? 'Keeps answering in chats you had open when a window closes to the tray.'
+        ? t('rule-editor-scope-hint-tray')
         : undefined;
 
   const signedIn = accounts.some((a) => a.id === draft.send_as.id);
   const ruleError = errorAt(errors, 'rules') ?? errorAt(errors, 'owner');
   const nameError = errorAt(errors, 'name');
 
+  const moreParts = [
+    draft.only_if.skip_users.length > 0 ? t('rule-editor-summary-skips', { count: draft.only_if.skip_users.length }) : null,
+    draft.only_if.only_users.length > 0 ? t('rule-editor-summary-only', { count: draft.only_if.only_users.length }) : null,
+    chatTrigger && draft.only_if.shared_chat ? t('rule-editor-shared-chat') : null,
+    hours ? t('rule-editor-summary-hours', { from: hours.from, to: hours.to }) : null,
+  ].filter((part): part is string => part !== null);
   const moreSummary =
-    [
-      draft.only_if.skip_users.length > 0 ? `Skips ${draft.only_if.skip_users.length}` : null,
-      draft.only_if.only_users.length > 0 ? `Only ${draft.only_if.only_users.length} people` : null,
-      chatTrigger && draft.only_if.shared_chat ? 'Shared Chat' : null,
-      hours ? `${hours.from} to ${hours.to}` : null,
-    ]
-      .filter(Boolean)
-      .join(', ') || (chatTrigger ? 'People to skip or answer, Shared Chat, hours' : 'People to skip or answer, hours');
+    fmt.list(moreParts, 'unit') ||
+    (chatTrigger ? t('rule-editor-summary-people-hours-chat') : t('rule-editor-summary-people-hours'));
   const limits = draft.limits;
-  const paceSummary = [
-    !badge ? `${secondsText(limits.rule_cooldown_seconds)} per chat` : null,
-    !badge ? `${secondsText(limits.user_cooldown_seconds)} per person` : null,
-    `at most ${limits.max_per_hour} an hour`,
-  ]
-    .filter(Boolean)
-    .join(', ');
+  const paceSummary = fmt.list(
+    [
+      !badge ? t('rule-editor-pace-per-chat', { time: secondsText(limits.rule_cooldown_seconds, t) }) : null,
+      !badge ? t('rule-editor-pace-per-person', { time: secondsText(limits.user_cooldown_seconds, t) }) : null,
+      t('rule-editor-pace-per-hour', { count: limits.max_per_hour }),
+    ].filter((part): part is string => part !== null),
+    'unit',
+  );
   const sendAs = accounts.find((a) => a.id === draft.send_as.id) ?? draft.send_as;
 
   return (
@@ -402,22 +418,22 @@ export function RuleEditor({
           className="-ml-1.5 inline-flex items-center gap-0.5 rounded-md px-1 py-0.5 text-[13px] font-medium text-textSecondary transition-colors hover:text-textPrimary"
         >
           <ChevronLeft size={16} />
-          Automations
+          {t('rule-editor-back')}
         </button>
         <div className="mt-3 flex flex-wrap items-start gap-x-4 gap-y-3">
           <div className="min-w-0 flex-1">
             <input
               value={draft.name}
               maxLength={60}
-              aria-label="Name"
+              aria-label={t('rule-editor-name')}
               onChange={(e) => update((r) => ({ ...r, name: e.target.value }))}
-              placeholder={isNew ? 'Name this rule' : 'Untitled rule'}
+              placeholder={isNew ? t('rule-editor-name-placeholder') : t('automations-rule-untitled')}
               className="-mx-2 w-[calc(100%+1rem)] rounded-md bg-transparent px-2 py-0.5 text-[18px] font-semibold text-textPrimary outline-none transition-colors placeholder:text-textMuted hover:bg-textPrimary/[0.05] focus:bg-textPrimary/[0.06] focus:ring-1 focus:ring-accent/40"
             />
             {nameError ? (
               <ErrorLine className="mt-1">{nameError}</ErrorLine>
             ) : (
-              <p className={`mt-0.5 ${HINT}`}>{isNew ? 'New rules start in Test, so you can see what they would do first.' : summary}</p>
+              <p className={`mt-0.5 ${HINT}`}>{isNew ? t('rule-editor-new-rule-note') : summary}</p>
             )}
           </div>
           {isNew ? (
@@ -452,7 +468,7 @@ export function RuleEditor({
               }}
               className={QUIET_BUTTON}
             >
-              Use the saved version
+              {t('rule-editor-use-saved')}
             </button>
           )}
         </div>
@@ -460,17 +476,17 @@ export function RuleEditor({
 
       <WhatChanges ruleId={draft.id} />
 
-      <Block title="When">
-        <RowField label="Trigger">
+      <Block title={t('rule-editor-block-when')}>
+        <RowField label={t('rule-editor-trigger')}>
           <select
             value={when.kind}
-            aria-label="Trigger"
+            aria-label={t('rule-editor-trigger')}
             onChange={(e) => update((r) => withTrigger(r, e.target.value as TriggerKind))}
             className={SELECT}
           >
-            {TRIGGERS.filter((t) => twitchOnly || t.value !== 'badge_drop').map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
+            {TRIGGERS.filter((option) => twitchOnly || option.value !== 'badge_drop').map((option) => (
+              <option key={option.value} value={option.value}>
+                {t(option.labelKey)}
               </option>
             ))}
           </select>
@@ -478,10 +494,10 @@ export function RuleEditor({
 
         {when.kind === 'message' && (
           <>
-            <RowField label="Match">
+            <RowField label={t('rule-editor-match')}>
               <select
                 value={when.text.mode}
-                aria-label="Match"
+                aria-label={t('rule-editor-match')}
                 onChange={(e) =>
                   update((r) => ({ ...r, when: { ...when, text: { ...when.text, mode: e.target.value as AutomationMatchMode } } }))
                 }
@@ -489,16 +505,16 @@ export function RuleEditor({
               >
                 {MODES.map((m) => (
                   <option key={m.value} value={m.value}>
-                    {m.label}
+                    {t(m.labelKey)}
                   </option>
                 ))}
               </select>
             </RowField>
-            <Field label="Words" error={errorAt(errors, 'when.text.pattern')}>
+            <Field label={t('rule-editor-words')} error={errorAt(errors, 'when.text.pattern')}>
               <input
                 value={when.text.pattern}
                 maxLength={200}
-                aria-label="Words"
+                aria-label={t('rule-editor-words')}
                 spellCheck={false}
                 onChange={(e) => update((r) => ({ ...r, when: { ...when, text: { ...when.text, pattern: e.target.value } } }))}
                 placeholder={when.text.mode === 'regex' ? '^!discord\\b' : 'discord'}
@@ -506,8 +522,8 @@ export function RuleEditor({
               />
             </Field>
             <SwitchLine
-              label="Match case"
-              description="Capital letters must match too."
+              label={t('rule-editor-match-case')}
+              description={t('rule-editor-match-case-desc')}
               on={when.text.case_sensitive}
               onChange={() =>
                 update((r) => ({ ...r, when: { ...when, text: { ...when.text, case_sensitive: !when.text.case_sensitive } } }))
@@ -518,20 +534,20 @@ export function RuleEditor({
 
         {when.kind === 'mention' && (
           <SwitchLine
-            label="Replies count"
-            description="A reply to your message counts as a mention."
+            label={t('rule-editor-replies-count')}
+            description={t('rule-editor-replies-count-desc')}
             on={when.replies_too}
             onChange={() => update((r) => ({ ...r, when: { ...when, replies_too: !when.replies_too } }))}
           />
         )}
 
-        {when.kind === 'first_message' && <p className={HINT}>Acts on each person's first message in a chat.</p>}
+        {when.kind === 'first_message' && <p className={HINT}>{t('rule-editor-first-message-note')}</p>}
 
         {when.kind === 'channel_event' && (
           <>
-            <Field label="Events" error={errorAt(errors, 'when.events')}>
+            <Field label={t('rule-editor-events')} error={errorAt(errors, 'when.events')}>
               <SwitchList
-                items={eventItems}
+                items={eventItems.map((item) => ({ id: item.id, label: t(item.labelKey) }))}
                 isOn={(id) => when.events.some((e) => e === id)}
                 onToggle={(id) =>
                   update((r) => ({
@@ -547,13 +563,13 @@ export function RuleEditor({
               />
             </Field>
             {MINIMUMS.filter((m) => when.events.includes(m.event)).map((m) => (
-              <RowField key={m.field} label={m.label}>
+              <RowField key={m.field} label={t(m.labelKey)}>
                 <NumberField
                   value={when[m.field]}
                   min={0}
                   max={1_000_000}
-                  label={m.label}
-                  suffix={m.suffix}
+                  label={t(m.labelKey)}
+                  suffix={t(m.suffixKey)}
                   onChange={(v) => update((r) => ({ ...r, when: withMinimum(when, m.field, v) }))}
                 />
               </RowField>
@@ -586,15 +602,15 @@ export function RuleEditor({
         )}
       </Block>
 
-      <Block title="Only if">
+      <Block title={t('rule-editor-block-only-if')}>
         {badge ? (
-          <p className={HINT}>In your channel, only while you're live. Badge rules always work this way.</p>
+          <p className={HINT}>{t('rule-editor-badge-note')}</p>
         ) : edge ? (
           <EdgeIf ownEvent={ownEvent} draft={draft} errors={errors} addChannel={(login, roomId) => addChannel(login, roomId, 'twitch')} setIf={setIf} />
         ) : (
           <>
-            <Field label="Platforms" hint={platformHint} error={errorAt(errors, 'only_if.platforms')}>
-              <div role="group" aria-label="Platforms">
+            <Field label={t('rule-editor-platforms')} hint={platformHint} error={errorAt(errors, 'only_if.platforms')}>
+              <div role="group" aria-label={t('rule-editor-platforms')}>
                 <SwitchList
                   items={PLATFORM_ITEMS.map((item) => ({ ...item, mark: <ProviderMark provider={item.id} size={16} /> }))}
                   isOn={(id) => platforms.some((p) => p === id)}
@@ -606,16 +622,16 @@ export function RuleEditor({
               </div>
             </Field>
             <div className="space-y-2.5">
-              <RowField label="Where" hint={scopeHint} error={errorAt(errors, 'only_if.channels')}>
+              <RowField label={t('rule-editor-where')} hint={scopeHint} error={errorAt(errors, 'only_if.channels')}>
                 <select
                   value={scope.kind}
-                  aria-label="Where"
+                  aria-label={t('rule-editor-where')}
                   onChange={(e) => setIf({ channels: scopeOf(e.target.value as AutomationChannelScope['kind'], scope) })}
                   className={SELECT}
                 >
                   {SCOPES.filter((s) => s.value !== 'watching' || platforms.includes('twitch')).map((s) => (
                     <option key={s.value} value={s.value}>
-                      {s.label}
+                      {t(s.labelKey)}
                     </option>
                   ))}
                 </select>
@@ -635,7 +651,7 @@ export function RuleEditor({
                             type="button"
                             onClick={() => setIf({ channels: { kind: 'these', list: scope.list.filter((x) => x.id !== c.id) } })}
                             className="rounded p-0.5 text-textMuted transition-colors hover:text-textPrimary"
-                            aria-label={`Remove ${c.name || c.key}`}
+                            aria-label={t('rule-editor-remove-chat', { name: c.name || c.key })}
                           >
                             <X size={13} />
                           </button>
@@ -646,7 +662,7 @@ export function RuleEditor({
                   })}
                   {scope.list.length < MAX_CHATS && (
                     <ChannelPicker
-                      label="Add a channel"
+                      label={t('rule-editor-add-channel')}
                       providers={platforms}
                       // The picker searches only the platforms named here, so the pick is one of them.
                       onPick={(login, id, provider) => addChannel(login, id, provider as AutomationPlatform)}
@@ -655,9 +671,9 @@ export function RuleEditor({
                 </div>
               )}
             </div>
-            <Field label="From" hint="Leave them all off to answer anyone.">
+            <Field label={t('rule-editor-from-roles')} hint={t('rule-editor-from-roles-hint')}>
               <SwitchList
-                items={ROLE_ITEMS}
+                items={ROLE_ITEMS.map((item) => ({ id: item.id, label: t(item.labelKey) }))}
                 isOn={(id) => draft.only_if.roles.some((r) => r === id)}
                 onToggle={(id) => {
                   const role = ROLE_ITEMS.find((item) => item.id === id)?.id;
@@ -667,79 +683,79 @@ export function RuleEditor({
             </Field>
             {twitchOnly && (
               <SwitchLine
-                label="Only while live"
-                description="Only while the stream in that chat is live."
+                label={t('rule-editor-only-live')}
+                description={t('rule-editor-only-live-desc')}
                 on={draft.only_if.only_live}
                 onChange={() => setIf({ only_live: !draft.only_if.only_live })}
               />
             )}
             <SwitchLine
-              label="Only while you're away"
-              description={IS_MOBILE ? 'Set away on the Automations page or with /afk.' : 'Set away on the Automations page, with /afk, or from the tray.'}
+              label={t('rule-editor-only-away')}
+              description={IS_MOBILE ? t('rule-editor-only-away-desc-mobile') : t('rule-editor-only-away-desc')}
               on={draft.only_if.only_away}
               onChange={() => setIf({ only_away: !draft.only_if.only_away })}
             />
             <SwitchLine
-              label="Only in chats you have open"
-              description="Skips chats that only StreamNook is keeping open for rules. Reminders work this way too."
+              label={t('rule-editor-only-open')}
+              description={t('rule-editor-only-open-desc')}
               on={draft.only_if.only_while_open ?? false}
               onChange={() => setIf({ only_while_open: !(draft.only_if.only_while_open ?? false) })}
             />
-            <Disclosure label="More conditions" summary={moreSummary}>
-              <Field label="Skip these people" hint="Names separated by commas.">
+            <Disclosure label={t('rule-editor-more-conditions')} summary={moreSummary}>
+              <Field label={t('rule-editor-skip-people')} hint={t('rule-editor-skip-people-hint')}>
                 <NamesInput
                   values={draft.only_if.skip_users}
-                  label="Skip these people"
+                  label={t('rule-editor-skip-people')}
                   placeholder="nightbot, streamelements"
                   onCommit={(skip_users) => setIf({ skip_users })}
                 />
               </Field>
-              <Field label="Only these people" hint="Leave it empty to answer anyone.">
+              <Field label={t('rule-editor-only-people')} hint={t('rule-editor-only-people-hint')}>
                 <NamesInput
                   values={draft.only_if.only_users}
-                  label="Only these people"
+                  label={t('rule-editor-only-people')}
                   onCommit={(only_users) => setIf({ only_users })}
                 />
               </Field>
               {chatTrigger && (
                 <SwitchLine
-                  label="Shared Chat"
-                  description="Also answer messages from the other channels in a Shared Chat."
+                  label={t('rule-editor-shared-chat')}
+                  description={t('rule-editor-shared-chat-desc')}
                   on={draft.only_if.shared_chat}
                   onChange={() => setIf({ shared_chat: !draft.only_if.shared_chat })}
                 />
               )}
               <SwitchLine
-                label="Only at certain hours"
-                description="In your local time."
+                label={t('rule-editor-hours-toggle')}
+                description={t('rule-editor-hours-toggle-desc')}
                 on={hours !== null}
                 onChange={() => setIf({ hours: hours ? null : { from: '09:00', to: '17:00', days: [] } })}
               />
               {hours && (
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-start gap-3">
-                    <Field label="From" error={errorAt(errors, 'only_if.hours.from')}>
+                    <Field label={t('rule-editor-hours-from')} error={errorAt(errors, 'only_if.hours.from')}>
                       <input
                         type="time"
                         value={hours.from}
-                        aria-label="From"
+                        aria-label={t('rule-editor-hours-from')}
                         onChange={(e) => setIf({ hours: { ...hours, from: e.target.value } })}
                         className={SELECT}
                       />
                     </Field>
-                    <Field label="To" error={errorAt(errors, 'only_if.hours.to')}>
+                    <Field label={t('rule-editor-hours-to')} error={errorAt(errors, 'only_if.hours.to')}>
                       <input
                         type="time"
                         value={hours.to}
-                        aria-label="To"
+                        aria-label={t('rule-editor-hours-to')}
                         onChange={(e) => setIf({ hours: { ...hours, to: e.target.value } })}
                         className={SELECT}
                       />
                     </Field>
                   </div>
-                  <Field label="Days" hint="Leave them all off for every day. A To before From runs past midnight.">
+                  <Field label={t('rule-editor-days')} hint={t('rule-editor-days-hint')}>
                     <SwitchList
-                      items={DAYS}
+                      items={DAYS.map((day) => ({ id: day.id, label: t(day.labelKey) }))}
                       isOn={(id) => hours.days.some((d) => d === id)}
                       onToggle={(id) => {
                         const day = DAYS.find((d) => d.id === id)?.id;
@@ -758,67 +774,67 @@ export function RuleEditor({
             </Disclosure>
           </>
         )}
-        <Disclosure label="Pace and cooldowns" summary={paceSummary}>
+        <Disclosure label={t('rule-editor-pace')} summary={paceSummary}>
           {!badge && (
             <Field
-              label="Chat cooldown"
-              hint="Time between two of its answers in one chat."
+              label={t('rule-editor-chat-cooldown')}
+              hint={t('rule-editor-chat-cooldown-hint')}
               error={errorAt(errors, 'limits.rule_cooldown_seconds')}
             >
               <NumberField
                 value={limits.rule_cooldown_seconds}
                 min={0}
                 max={2_592_000}
-                label="Chat cooldown"
-                suffix="seconds"
+                label={t('rule-editor-chat-cooldown')}
+                suffix={t('rule-editor-unit-seconds')}
                 onChange={(v) => setLimits({ rule_cooldown_seconds: v })}
               />
             </Field>
           )}
           {!badge && (
             <Field
-              label="Person cooldown"
-              hint="Time before it answers the same person again."
+              label={t('rule-editor-person-cooldown')}
+              hint={t('rule-editor-person-cooldown-hint')}
               error={errorAt(errors, 'limits.user_cooldown_seconds')}
             >
               <NumberField
                 value={limits.user_cooldown_seconds}
                 min={0}
                 max={2_592_000}
-                label="Person cooldown"
-                suffix="seconds"
+                label={t('rule-editor-person-cooldown')}
+                suffix={t('rule-editor-unit-seconds')}
                 onChange={(v) => setLimits({ user_cooldown_seconds: v })}
               />
             </Field>
           )}
-          <Field label="Most an hour" error={errorAt(errors, 'limits.max_per_hour')}>
+          <Field label={t('rule-editor-most-an-hour')} error={errorAt(errors, 'limits.max_per_hour')}>
             <NumberField
               value={limits.max_per_hour}
               min={1}
               max={120}
-              label="Most an hour"
-              suffix="times"
+              label={t('rule-editor-most-an-hour')}
+              suffix={t('rule-editor-unit-times')}
               onChange={(v) => setLimits({ max_per_hour: v })}
             />
           </Field>
           <Field
-            label="Longest wait"
-            hint="How long it may wait for a free moment to send before it skips."
+            label={t('rule-editor-longest-wait')}
+            hint={t('rule-editor-longest-wait-hint')}
             error={errorAt(errors, 'limits.max_wait_seconds')}
           >
             <NumberField
               value={limits.max_wait_seconds}
               min={0}
               max={130}
-              label="Longest wait"
-              suffix="seconds"
+              label={t('rule-editor-longest-wait')}
+              suffix={t('rule-editor-unit-seconds')}
               onChange={(v) => setLimits({ max_wait_seconds: v })}
             />
           </Field>
           {hasOutward && (
             <SwitchLine
-              label="Vary repeats"
-              description="Adds an invisible mark so Twitch takes the same line twice in a row."
+              label={t('rule-editor-vary')}
+              description={t('rule-editor-vary-desc')}
               on={draft.vary}
               onChange={() => update((r) => ({ ...r, vary: !r.vary }))}
             />
@@ -826,8 +842,8 @@ export function RuleEditor({
         </Disclosure>
         {(when.kind === 'message' || when.kind === 'mention' || when.kind === 'first_message' || when.kind === 'channel_event') && (
           <Disclosure
-            label="Filter expression"
-            summary={draft.only_if.expression || 'The language of your saved chat filters'}
+            label={t('rule-editor-filter-expression')}
+            summary={draft.only_if.expression || t('rule-editor-filter-expression-summary')}
             defaultOpen={!!draft.only_if.expression}
           >
             <ExpressionField value={draft.only_if.expression} errors={errors} onChange={(expression) => setIf({ expression })} />
@@ -836,13 +852,9 @@ export function RuleEditor({
       </Block>
 
       <Block
-        title="Do"
+        title={t('rule-editor-block-do')}
         rows={false}
-        aside={
-          <CountChip>
-            {draft.actions.length} of {MAX_ACTIONS}
-          </CountChip>
-        }
+        aside={<CountChip>{t('rule-editor-actions-count', { count: draft.actions.length, max: MAX_ACTIONS })}</CountChip>}
       >
         {errorAt(errors, 'actions') && <ErrorLine className="px-1.5">{errorAt(errors, 'actions')}</ErrorLine>}
         {draft.actions.map((a, i) => (
@@ -864,9 +876,9 @@ export function RuleEditor({
         ))}
         {draft.actions.length < MAX_ACTIONS && (
           <div className="px-1 pb-0.5">
-            <MenuButton label="Add a step" items={addItems} align="left" className={QUIET_BUTTON}>
+            <MenuButton label={t('rule-editor-add-step')} items={addItems} align="left" className={QUIET_BUTTON}>
               <Plus size={14} />
-              Add a step
+              {t('rule-editor-add-step')}
               <ChevronDown size={13} />
             </MenuButton>
           </div>
@@ -874,7 +886,7 @@ export function RuleEditor({
       </Block>
 
       {hasOutward && (
-        <Block title="Send as">
+        <Block title={t('rule-editor-block-send-as')}>
           {platform === 'kick' ? (
             <div className="space-y-1">
               <div className="flex items-center gap-2.5">
@@ -882,9 +894,7 @@ export function RuleEditor({
                 <span className="text-[13.5px] font-medium text-textPrimary">{kickAccount?.login || draft.send_as.login || 'Kick'}</span>
               </div>
               <p className={HINT}>
-                {kickAccount
-                  ? 'Your connected Kick account. Its pace and cooldowns count on it.'
-                  : 'Connect your Kick account in Settings to run this rule.'}
+                {kickAccount ? t('rule-editor-kick-connected') : t('rule-editor-kick-connect')}
               </p>
             </div>
           ) : (
@@ -893,12 +903,12 @@ export function RuleEditor({
                 <AccountFace account={sendAs} size={26} />
                 <div className="min-w-0">
                   <div className="truncate text-[13.5px] font-medium text-textPrimary">{sendAs.login}</div>
-                  <p className={HINT}>Its pace and cooldowns count on the account that speaks.</p>
+                  <p className={HINT}>{t('rule-editor-send-as-note')}</p>
                 </div>
               </div>
               <select
                 value={draft.send_as.id}
-                aria-label="Send as"
+                aria-label={t('rule-editor-block-send-as')}
                 onChange={(e) => {
                   const account = accounts.find((a) => a.id === e.target.value);
                   if (account) update((r) => ({ ...r, send_as: accountRef(account) }));
@@ -907,13 +917,12 @@ export function RuleEditor({
               >
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.login}
-                    {a.main ? ' (main account)' : ''}
+                    {a.main ? t('rule-editor-account-main', { login: a.login }) : a.login}
                   </option>
                 ))}
                 {!signedIn && (
                   <option value={draft.send_as.id}>
-                    {draft.send_as.name || draft.send_as.login} (signed out)
+                    {t('rule-editor-account-signed-out', { name: draft.send_as.name || draft.send_as.login })}
                   </option>
                 )}
               </select>
@@ -927,10 +936,10 @@ export function RuleEditor({
           (confirmDelete ? (
             <>
               <button type="button" onClick={remove} className={DANGER_BUTTON}>
-                Delete rule
+                {t('rule-editor-delete-rule')}
               </button>
               <button type="button" onClick={() => setConfirmDelete(false)} className={QUIET_BUTTON}>
-                Keep it
+                {t('rule-editor-keep-it')}
               </button>
             </>
           ) : (
@@ -940,21 +949,21 @@ export function RuleEditor({
               className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] text-error transition-colors hover:bg-error/10"
             >
               <Trash2 size={14} />
-              Delete
+              {t('automations-rule-delete')}
             </button>
           ))}
         {!isNew && !confirmDelete && (
           <button type="button" onClick={() => onDuplicate(draft)} className={GHOST_BUTTON}>
             <Copy size={14} />
-            Duplicate
+            {t('automations-rule-duplicate')}
           </button>
         )}
         <span className="flex-1" />
         <button type="button" onClick={onClose} className={QUIET_BUTTON}>
-          {dirty ? 'Cancel' : 'Close'}
+          {dirty ? t('common-cancel') : t('common-close')}
         </button>
         <button type="button" onClick={save} disabled={saving || !dirty} className={PRIMARY_BUTTON}>
-          {saving ? 'Saving' : 'Save'}
+          {saving ? t('rule-editor-saving') : t('common-save')}
         </button>
       </div>
     </div>

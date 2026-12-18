@@ -3,6 +3,7 @@
 // A freeze only redraws rows already shown, so the owner's pause, the store and the
 // "N new" count never hear about it; only a moved mouse starts one.
 
+import type { TranslateFn } from '../i18n';
 import type { ChatRenderSettings, PauseOn } from '../types';
 
 export type { PauseOn };
@@ -372,8 +373,8 @@ export function hoverBandPx(cfg: HoverPauseConfig, offered: boolean): number {
   return offered && cfg.mode === 'hover' ? HOVER_BAND_PX : 0;
 }
 
-export function hoverPauseText(reason: HoverPauseReason): string {
-  return reason === 'action' ? 'Taking action' : 'Paused on hover';
+export function hoverPauseText(reason: HoverPauseReason, t: TranslateFn): string {
+  return reason === 'action' ? t('hover-pause-taking-action') : t('hover-pause-paused');
 }
 
 /** The drain's timing at `now`: a negative delay starts it part-way, so a

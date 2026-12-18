@@ -1,5 +1,5 @@
 use log::debug;
-use reqwest::header::{HeaderMap, HeaderValue, ACCEPT};
+use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, AUTHORIZATION};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -22,7 +22,7 @@ const GQL_URL: &str = "https://gql.twitch.tv/gql";
 /// level, goal and end time together. The status list trails it: it says "active" for about 8 s
 /// more, can flicker back after that, and its `level` arrives 3 to 13 s late and can bounce. So the
 /// execution says whether a train runs and how far it is, and the status list only what kind it is.
-const LIVE_QUERY: &str = "query HypeTrainLive($channelIDs: [ID!]!, $login: String!) { allActiveHypeTrainStatuses(channelIDs: $channelIDs) { id level hypeTrainType isGoldenKappaTrain isAllTimeHighTrain isTreasureTrain isSharedTrain channel { id } } user(login: $login) { stream { game { id } } channel { hypeTrain { execution { id startedAt expiresAt endedAt isGoldenKappaTrain isTreasureTrain treasureTrainDetails { discountPercentage discountLevelThreshold } sharedHypeTrainDetails { sharedProgress { user { id stream { game { id } } } } } config { primaryHexColor } progress { progression goal total level { value } } } } } } }";
+const LIVE_QUERY: &str = "query HypeTrainLive($channelIDs: [ID!]!, $login: String!) { allActiveHypeTrainStatuses(channelIDs: $channelIDs) { id level hypeTrainType isGoldenKappaTrain isAllTimeHighTrain isTreasureTrain isSharedTrain channel { id } } user(login: $login) { stream { game { id } } channel { hypeTrain { execution { id startedAt expiresAt endedAt isGoldenKappaTrain isTreasureTrain self { isEligibleForRewards } treasureTrainDetails { discountPercentage discountLevelThreshold } sharedHypeTrainDetails { sharedProgress { user { id stream { game { id } } } } } config { primaryHexColor participationConversionRates { source action value } potentialRewards { level value { __typename ... on HypeTrainEmoteReward { emote { id token } } ... on HypeTrainBadgeReward { badge { id setID title description imageURL(size: DOUBLE) } } } } } variantTrainDetails { __typename ... on PromoTrainDetails { sponsorBannerEligibility { shouldShowSponsorLogo sponsor } topGifters { items { edges { node { rank score user { id login displayName } } } } } } } progress { progression goal total level { value } } } } } } }";
 
 /// The stream cards' badges: which of many channels run a train, and its kind.
 const BADGES_QUERY: &str = "query HypeTrainBadges($channelIDs: [ID!]!) { allActiveHypeTrainStatuses(channelIDs: $channelIDs) { id level hypeTrainType isGoldenKappaTrain isAllTimeHighTrain isTreasureTrain isSharedTrain channel { id } } }";
@@ -156,12 +156,60 @@ struct HypeTrainExecution {
     expires_at: Option<String>,
     #[serde(rename = "isTreasureTrain")]
     is_treasure_train: Option<bool>,
+    #[serde(rename = "self")]
+    viewer_self: Option<HypeTrainViewerSelf>,
     #[serde(rename = "treasureTrainDetails")]
     treasure_train_details: Option<TreasureDetails>,
     #[serde(rename = "sharedHypeTrainDetails")]
     shared_hype_train_details: Option<SharedDetails>,
+    #[serde(rename = "variantTrainDetails")]
+    variant_train_details: Option<VariantTrainDetails>,
     config: Option<TrainConfig>,
     progress: Option<HypeTrainProgress>,
+}
+
+#[derive(Debug, Deserialize)]
+struct HypeTrainViewerSelf {
+    #[serde(rename = "isEligibleForRewards")]
+    is_eligible_for_rewards: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+struct VariantTrainDetails {
+    #[serde(rename = "__typename")]
+    typename: Option<String>,
+    #[serde(rename = "topGifters")]
+    top_gifters: Option<TopGiftersContainer>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TopGiftersContainer {
+    items: Option<TopGiftersConnection>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TopGiftersConnection {
+    #[serde(default)]
+    edges: Vec<TopGifterEdge>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TopGifterEdge {
+    node: Option<TopGifterNode>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TopGifterNode {
+    rank: Option<i32>,
+    score: Option<i32>,
+    user: Option<TopGifterUser>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TopGifterUser {
+    login: Option<String>,
+    #[serde(rename = "displayName")]
+    display_name: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -192,6 +240,48 @@ struct SharedUser {
 struct TrainConfig {
     #[serde(rename = "primaryHexColor")]
     primary_hex_color: Option<String>,
+    #[serde(rename = "participationConversionRates", default)]
+    participation_conversion_rates: Vec<ConversionRate>,
+    #[serde(rename = "potentialRewards", default)]
+    potential_rewards: Vec<PotentialReward>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ConversionRate {
+    source: Option<String>,
+    action: Option<String>,
+    value: Option<i32>,
+}
+
+#[derive(Debug, Deserialize)]
+struct PotentialReward {
+    level: Option<i32>,
+    value: Option<PotentialRewardValue>,
+}
+
+#[derive(Debug, Deserialize)]
+struct PotentialRewardValue {
+    #[serde(rename = "__typename")]
+    typename: Option<String>,
+    emote: Option<RewardEmoteNode>,
+    badge: Option<RewardBadgeNode>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RewardEmoteNode {
+    id: Option<String>,
+    token: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RewardBadgeNode {
+    id: Option<String>,
+    #[serde(rename = "setID")]
+    set_id: Option<String>,
+    title: Option<String>,
+    description: Option<String>,
+    #[serde(rename = "imageURL")]
+    image_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -218,12 +308,23 @@ struct GameUser {
     stream: Option<StreamGame>,
 }
 
-/// One raw document to Twitch, anonymously; GraphQL errors are an error.
-async fn post<T: for<'de> Deserialize<'de>>(operation: &str, query: &str, variables: serde_json::Value) -> Result<T, String> {
+/// One raw document to Twitch; attaches OAuth when `token` is provided.
+async fn post_with_token<T: for<'de> Deserialize<'de>>(
+    operation: &str,
+    query: &str,
+    variables: serde_json::Value,
+    token: Option<&str>,
+) -> Result<T, String> {
     let body = serde_json::json!({ "operationName": operation, "query": query, "variables": variables });
+    let mut headers = create_gql_headers();
+    if let Some(tok) = token.map(str::trim).filter(|t| !t.is_empty()) {
+        if let Ok(val) = HeaderValue::from_str(&format!("OAuth {tok}")) {
+            headers.insert(AUTHORIZATION, val);
+        }
+    }
     let response = crate::services::http::client()
         .post(GQL_URL)
-        .headers(create_gql_headers())
+        .headers(headers)
         .json(&body)
         .send()
         .await
@@ -239,9 +340,81 @@ async fn post<T: for<'de> Deserialize<'de>>(operation: &str, query: &str, variab
     parsed.data.ok_or_else(|| format!("{operation}: no data"))
 }
 
+/// One raw document to Twitch, anonymously; GraphQL errors are an error.
+async fn post<T: for<'de> Deserialize<'de>>(operation: &str, query: &str, variables: serde_json::Value) -> Result<T, String> {
+    post_with_token(operation, query, variables, None).await
+}
+
+/// Try with the signed-in Twitch OAuth token so `execution.self.isEligibleForRewards`
+/// populates; fall back to anonymous headers if signed out or if the authed read fails.
+async fn post_maybe_authed<T: for<'de> Deserialize<'de>>(
+    operation: &str,
+    query: &str,
+    variables: serde_json::Value,
+) -> Result<T, String> {
+    if let Ok(token) = crate::services::twitch_service::TwitchService::get_token().await {
+        if !token.trim().is_empty() {
+            match post_with_token(operation, query, variables.clone(), Some(&token)).await {
+                Ok(data) => return Ok(data),
+                Err(err) => {
+                    debug!("[HypeTrain] authed {operation} failed ({err}), falling back to anonymous");
+                }
+            }
+        }
+    }
+    post(operation, query, variables).await
+}
+
 // ============================================================================
 // PUBLIC API STRUCTS (sent to frontend)
 // ============================================================================
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PromoBadgeReward {
+    pub id: String,
+    pub set_id: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub image_url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PromoEmoteReward {
+    pub id: String,
+    pub token: String,
+    pub image_url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PromoLevelReward {
+    pub level: i32,
+    pub unlocked: bool,
+    pub claimed: bool,
+    pub badges: Vec<PromoBadgeReward>,
+    pub emotes: Vec<PromoEmoteReward>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PromoTopGifter {
+    pub rank: i32,
+    pub score: i32,
+    pub login: String,
+    pub display_name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PromoTrainDetails {
+    pub level: i32,
+    pub progression: i32,
+    pub goal: i32,
+    pub gifts_to_next: Option<i32>,
+    pub is_eligible_for_rewards: Option<bool>,
+    pub rewards: Vec<PromoLevelReward>,
+    pub top_gifters: Vec<PromoTopGifter>,
+    pub discount_percent: Option<i32>,
+    pub ends_at: Option<String>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HypeTrainStatus {
@@ -258,6 +431,9 @@ pub struct HypeTrainStatus {
     pub is_golden_kappa: bool,
     /// The kind of train and how the bars draw it.
     pub look: TrainLook,
+    /// Structured Bonus Round / Promo Train leveling details when active.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub promo: Option<PromoTrainDetails>,
 }
 
 impl Default for HypeTrainStatus {
@@ -274,6 +450,7 @@ impl Default for HypeTrainStatus {
             is_level_up: false,
             is_golden_kappa: false,
             look: TrainLook::default(),
+            promo: None,
         }
     }
 }
@@ -359,7 +536,7 @@ pub async fn get_hype_train_status(
     channel_id: String,
     channel_login: String,
 ) -> Result<HypeTrainStatus, String> {
-    let data: LiveData = post(
+    let data: LiveData = post_maybe_authed(
         "HypeTrainLive",
         LIVE_QUERY,
         serde_json::json!({ "channelIDs": [channel_id], "login": channel_login }),
@@ -367,6 +544,137 @@ pub async fn get_hype_train_status(
     .await?;
 
     Ok(status_of(data, &channel_id, &channel_login, now_ms()))
+}
+
+const BONUS_ROUND_DEFAULT_DISCOUNT_PERCENT: i32 = 35;
+
+fn gift_sub_points(rates: &[ConversionRate]) -> Option<i32> {
+    rates
+        .iter()
+        .find(|r| {
+            r.source.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("SUBS"))
+                && r.action.as_deref().is_some_and(|a| a.eq_ignore_ascii_case("TIER_1_GIFTED_SUB"))
+        })
+        .or_else(|| {
+            rates.iter().find(|r| {
+                r.source.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("SUBS"))
+                    && r.action.as_deref().is_some_and(|a| a.to_ascii_uppercase().contains("GIFT"))
+            })
+        })
+        .and_then(|r| r.value)
+        .filter(|&v| v > 0)
+}
+
+fn build_promo_details(
+    exec: &HypeTrainExecution,
+    level: i32,
+    progression: i32,
+    goal: i32,
+) -> PromoTrainDetails {
+    let is_eligible_for_rewards = exec.viewer_self.as_ref().and_then(|s| s.is_eligible_for_rewards);
+    let remaining = (goal - progression).max(0);
+    let gifts_to_next = exec
+        .config
+        .as_ref()
+        .and_then(|c| gift_sub_points(&c.participation_conversion_rates))
+        .map(|per_gift| if remaining == 0 { 0 } else { (remaining + per_gift - 1) / per_gift });
+
+    let mut by_level: std::collections::BTreeMap<i32, (Vec<PromoBadgeReward>, Vec<PromoEmoteReward>)> =
+        std::collections::BTreeMap::new();
+    if let Some(cfg) = exec.config.as_ref() {
+        for item in &cfg.potential_rewards {
+            let Some(reward_level) = item.level.filter(|&l| l >= 1) else { continue };
+            let Some(val) = item.value.as_ref() else { continue };
+            let entry = by_level.entry(reward_level).or_default();
+            match val.typename.as_deref() {
+                Some("HypeTrainBadgeReward") => {
+                    if let Some(badge) = val.badge.as_ref() {
+                        let id = badge.id.clone().unwrap_or_default();
+                        let image_url = badge.image_url.clone().unwrap_or_default();
+                        if !id.is_empty() && !image_url.is_empty() {
+                            entry.0.push(PromoBadgeReward {
+                                id,
+                                set_id: badge.set_id.clone().unwrap_or_default(),
+                                title: badge.title.clone().unwrap_or_default(),
+                                description: badge.description.clone().filter(|d| !d.trim().is_empty()),
+                                image_url,
+                            });
+                        }
+                    }
+                }
+                Some("HypeTrainEmoteReward") => {
+                    if let Some(emote) = val.emote.as_ref() {
+                        let id = emote.id.clone().unwrap_or_default();
+                        let token = emote.token.clone().unwrap_or_default();
+                        if !id.is_empty() && !token.is_empty() {
+                            let image_url =
+                                format!("https://static-cdn.jtvnw.net/emoticons/v2/{id}/default/dark/2.0");
+                            entry.1.push(PromoEmoteReward { id, token, image_url });
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let rewards: Vec<PromoLevelReward> = by_level
+        .into_iter()
+        .map(|(reward_level, (badges, emotes))| {
+            let unlocked = level >= reward_level;
+            let claimed = unlocked && is_eligible_for_rewards == Some(true);
+            PromoLevelReward { level: reward_level, unlocked, claimed, badges, emotes }
+        })
+        .collect();
+
+    let mut top_gifters: Vec<PromoTopGifter> = exec
+        .variant_train_details
+        .as_ref()
+        .and_then(|v| v.top_gifters.as_ref())
+        .and_then(|tg| tg.items.as_ref())
+        .map(|conn| {
+            conn.edges
+                .iter()
+                .filter_map(|edge| {
+                    let node = edge.node.as_ref()?;
+                    let user = node.user.as_ref()?;
+                    let login = user.login.clone().filter(|s| !s.is_empty())?;
+                    let display_name = user
+                        .display_name
+                        .clone()
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or_else(|| login.clone());
+                    Some(PromoTopGifter {
+                        rank: node.rank.unwrap_or(0),
+                        score: node.score.unwrap_or(0),
+                        login,
+                        display_name,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    top_gifters.sort_by_key(|g| g.rank);
+    top_gifters.truncate(5);
+
+    let discount_percent = exec
+        .treasure_train_details
+        .as_ref()
+        .and_then(|d| d.discount_percentage)
+        .filter(|&p| p > 0)
+        .or(Some(BONUS_ROUND_DEFAULT_DISCOUNT_PERCENT));
+
+    PromoTrainDetails {
+        level,
+        progression,
+        goal,
+        gifts_to_next,
+        is_eligible_for_rewards,
+        rewards,
+        top_gifters,
+        discount_percent,
+        ends_at: exec.expires_at.clone(),
+    }
 }
 
 /// The train in one answer. No execution (or an ended one) is no train, whatever the status list
@@ -409,12 +717,24 @@ fn status_of(data: LiveData, channel_id: &str, channel_login: &str, now: i64) ->
     };
     facts.golden_kappa = golden;
     facts.treasure |= exec.is_treasure_train.unwrap_or(false);
+    let is_promo = exec
+        .variant_train_details
+        .as_ref()
+        .and_then(|v| v.typename.as_deref())
+        .is_some_and(|t| t == "PromoTrainDetails")
+        || train_status
+            .as_ref()
+            .and_then(|s| s.hype_train_type.as_deref())
+            .map(str::to_ascii_uppercase)
+            .is_some_and(|t| matches!(t.as_str(), "PROMO" | "PROMO_TRAIN" | "BONUS_ROUND"));
+    facts.promo = is_promo;
     facts.treasure_details = exec
         .treasure_train_details
         .as_ref()
         .and_then(|d| Some((d.discount_percentage?, d.discount_level_threshold.unwrap_or(1))));
     facts.channel_color = exec.config.as_ref().and_then(|c| c.primary_hex_color.as_deref());
     let look = train_look(&facts);
+    let promo = is_promo.then(|| build_promo_details(&exec, level, progress, goal));
 
     debug!(
         "[HypeTrain] {} level {} ({}{}) {}/{} on {}",
@@ -435,6 +755,7 @@ fn status_of(data: LiveData, channel_id: &str, channel_login: &str, now: i64) ->
         expires_at: exec.expires_at,
         is_level_up: false,
         look,
+        promo,
     }
 }
 
@@ -510,5 +831,114 @@ mod tests {
         let early = answer(json!([]), running(2, 0, 2500));
         assert!(early.is_active);
         assert_eq!(early.id, answer(listed(2), running(2, 0, 2500)).id);
+    }
+
+    #[test]
+    fn parses_promo_train_details_rewards_eligibility_gifts_to_next_and_top_gifters() {
+        let mut exec = running(6, 1250, 3000);
+        exec["self"] = json!({ "isEligibleForRewards": false });
+        exec["config"] = json!({
+            "primaryHexColor": "#9146FF",
+            "participationConversionRates": [
+                { "source": "BITS", "action": "CHEER", "value": 1 },
+                { "source": "SUBS", "action": "TIER_1_GIFTED_SUB", "value": 500 }
+            ],
+            "potentialRewards": [
+                {
+                    "level": 1,
+                    "value": {
+                        "__typename": "HypeTrainBadgeReward",
+                        "badge": {
+                            "id": "1",
+                            "setID": "bonus-round-2026",
+                            "title": "Epic Gifter",
+                            "description": "Gifted during Bonus Round",
+                            "imageURL": "https://static-cdn.jtvnw.net/badges/v1/epic/2"
+                        }
+                    }
+                },
+                {
+                    "level": 2,
+                    "value": {
+                        "__typename": "HypeTrainEmoteReward",
+                        "emote": { "id": "305954156", "token": "BonusHype" }
+                    }
+                },
+                {
+                    "level": 6,
+                    "value": {
+                        "__typename": "HypeTrainBadgeReward",
+                        "badge": {
+                            "id": "6",
+                            "setID": "bonus-round-2026",
+                            "title": "Ultra Gifter",
+                            "description": null,
+                            "imageURL": "https://static-cdn.jtvnw.net/badges/v1/ultra/2"
+                        }
+                    }
+                },
+                {
+                    "level": 9,
+                    "value": {
+                        "__typename": "HypeTrainBadgeReward",
+                        "badge": {
+                            "id": "9",
+                            "setID": "bonus-round-2026",
+                            "title": "Ultimate Gifter",
+                            "description": "Reached Level 9",
+                            "imageURL": "https://static-cdn.jtvnw.net/badges/v1/ultimate/2"
+                        }
+                    }
+                }
+            ]
+        });
+        exec["variantTrainDetails"] = json!({
+            "__typename": "PromoTrainDetails",
+            "sponsorBannerEligibility": { "shouldShowSponsorLogo": false, "sponsor": null },
+            "topGifters": {
+                "items": {
+                    "edges": [
+                        { "node": { "rank": 2, "score": 10, "user": { "id": "2", "login": "bob", "displayName": "Bob" } } },
+                        { "node": { "rank": 1, "score": 25, "user": { "id": "1", "login": "alice", "displayName": "Alice" } } }
+                    ]
+                }
+            }
+        });
+
+        let status = answer(listed(6), exec.clone());
+        assert!(status.is_active);
+        assert_eq!(status.look.kind, "promo");
+        assert_eq!(status.look.name, "Bonus Round");
+        let promo = status.promo.expect("promo details parsed");
+        assert_eq!(promo.level, 6);
+        assert_eq!(promo.progression, 1250);
+        assert_eq!(promo.goal, 3000);
+        // 1750 remaining / 500 per gift = ceil(3.5) = 4
+        assert_eq!(promo.gifts_to_next, Some(4));
+        assert_eq!(promo.is_eligible_for_rewards, Some(false));
+        assert_eq!(promo.discount_percent, Some(35));
+        assert_eq!(promo.rewards.len(), 4);
+        assert!(promo.rewards[0].unlocked && !promo.rewards[0].claimed);
+        assert_eq!(promo.rewards[1].emotes[0].image_url, "https://static-cdn.jtvnw.net/emoticons/v2/305954156/default/dark/2.0");
+        assert!(promo.rewards[2].unlocked && !promo.rewards[2].claimed);
+        assert!(!promo.rewards[3].unlocked && !promo.rewards[3].claimed);
+        assert_eq!(promo.top_gifters.len(), 2);
+        assert_eq!(promo.top_gifters[0].login, "alice");
+        assert_eq!(promo.top_gifters[1].login, "bob");
+
+        // When viewer IS eligible, unlocked levels up to 6 are claimed; level 9 stays locked.
+        exec["self"] = json!({ "isEligibleForRewards": true });
+        let eligible = answer(listed(6), exec).promo.expect("eligible promo");
+        assert_eq!(eligible.is_eligible_for_rewards, Some(true));
+        assert!(eligible.rewards[0].claimed);
+        assert!(eligible.rewards[2].claimed);
+        assert!(!eligible.rewards[3].claimed);
+    }
+
+    #[test]
+    fn regular_train_has_no_promo_payload() {
+        let regular = answer(listed(3), running(3, 500, 2000));
+        assert_eq!(regular.look.kind, "regular");
+        assert!(regular.promo.is_none());
     }
 }

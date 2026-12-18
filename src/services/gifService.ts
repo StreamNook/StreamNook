@@ -6,6 +6,7 @@
 // `sendGifMessage` mutation because neither Helix nor IRC can post a GIF.
 
 import { invoke } from '@tauri-apps/api/core';
+import type { TranslateFn } from '../i18n';
 
 export interface GifPickerStatus {
   is_enabled: boolean;
@@ -55,15 +56,11 @@ export function sendGifMessage(
   });
 }
 
-export function gifSendMessage(outcome: SendGifOutcome): string {
+export function gifSendMessage(outcome: SendGifOutcome, t: TranslateFn): string {
   if (outcome.sent) return '';
   const wait = outcome.seconds_until_can_send;
-  if (outcome.error === 'TEMPORARILY_UNAVAILABLE') {
-    return "GIFs didn't go through. Try again in a moment.";
-  }
-  if (outcome.error === 'IntegrityCheckFailed') {
-    return "Twitch's security check didn't pass, so the GIF wasn't sent. Try again in a moment.";
-  }
-  if (wait > 0) return `Slow down a moment, you can send another GIF in ${wait}s.`;
-  return 'That GIF could not be sent.';
+  if (outcome.error === 'TEMPORARILY_UNAVAILABLE') return t('emote-menu-gifs-send-unavailable');
+  if (outcome.error === 'IntegrityCheckFailed') return t('emote-menu-gifs-send-integrity');
+  if (wait > 0) return t('emote-menu-gifs-send-cooldown', { seconds: wait });
+  return t('emote-menu-gifs-send-failed');
 }

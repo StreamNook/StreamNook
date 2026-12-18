@@ -19,6 +19,8 @@
       "provider": "bttv",
       "owner_name": "NightDev",
       "kind_label": "Channel emote",
+      "hover_line": "by NightDev",
+      "hover_detail": "Channel emote · BetterTTV",
       "creators": [
         {
           "role": "uploader",
@@ -36,6 +38,8 @@
       "provider": "bttv",
       "ownerName": "NightDev",
       "kindLabel": "Channel emote",
+      "hoverLine": "by NightDev",
+      "hoverDetail": "Channel emote · BetterTTV",
       "creators": [
         {
           "role": "uploader",
@@ -54,6 +58,8 @@
     "wire": {
       "provider": "bttv",
       "kind_label": "Channel emote",
+      "hover_line": "BetterTTV",
+      "hover_detail": "Channel emote",
       "page_url": "https://betterttv.com/emotes/54fa92ee01e468494b85b553",
       "subtitle": "BetterTTV channel emote",
       "page_label": "Open on BetterTTV",
@@ -75,6 +81,8 @@
       "owner_name": "pokimane",
       "artist_name": "Seabii",
       "kind_label": "Sub emote",
+      "hover_line": "Art by Seabii",
+      "hover_detail": "pokimane · Sub emote",
       "creators": [
         {
           "role": "artist",

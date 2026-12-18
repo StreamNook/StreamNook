@@ -161,9 +161,8 @@ function TwitchChatPane({
       profile_image_url: userInfo?.profile_image_url,
       broadcaster_type: userInfo?.broadcaster_type,
       is_live: answered ? isLive : undefined,
-      is_active: isActive,
     };
-  }, [live?.title, live?.game_name, live?.viewer_count, live?.started_at, isLive, answered, userInfo, channelKey, channelId, channelName, isActive]);
+  }, [live?.title, live?.game_name, live?.viewer_count, live?.started_at, isLive, answered, userInfo, channelKey, channelId, channelName]);
 
   // Hype Train: show this channel's train (Rust polls it once for every surface
   // showing it) and surface its start + each level-up in the combined activity
@@ -191,6 +190,7 @@ function TwitchChatPane({
   return (
     <ChatWidget
       channelOverride={channelOverride}
+      isActive={isActive}
       hypeTrainOverride={paneHypeTrain}
       filterId={filterId}
       onFilterIdChange={onFilterIdChange}
@@ -329,13 +329,13 @@ function ProviderViaChatWidget({
       started_at: meta?.start_time ?? undefined,
       profile_image_url: meta?.profile_pic ?? undefined,
       is_live: meta?.is_live ?? true,
-      is_active: isActive,
     }),
-    [provider, slug, meta, channelId, channelName, channel, isActive],
+    [provider, slug, meta, channelId, channelName, channel],
   );
   return (
     <ChatWidget
       channelOverride={channelOverride}
+      isActive={isActive}
       filterId={filterId}
       onFilterIdChange={onFilterIdChange}
       surfaceId={surfaceId}

@@ -22,6 +22,7 @@ import { FallbackImage } from '../../components/FallbackImage';
 import { ProfilePreviewRow } from '../profile/IdentityParts';
 import { chatAtmosphereId, wornPreviewBadges } from '../profile/identity';
 import type { ChatIdentityBadge, ExternalPickerView, NamedChatColor } from '../../types/profileView';
+import { t as translate, useT } from '../../i18n';
 
 const LIGHT_WARN =
   '[html[data-theme-tone=light]_&]:text-[color-mix(in_srgb,var(--color-warning)_52%,black)]';
@@ -37,6 +38,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
   onClose,
   onManageInEditProfile,
 }) => {
+  const t = useT();
   const [tab, setTab] = useState<'closet' | 'swap'>('closet');
   const [swapQuery, setSwapQuery] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -67,8 +69,11 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
   const activeColorHex = useMemo(() => twitchChatColorHex(ext?.chat_color) ?? '#9146ff', [ext]);
 
   const namedColors = useMemo<readonly NamedChatColor[]>(
-    () => (ext?.named_colors && ext.named_colors.length > 0 ? ext.named_colors : NAMED_TWITCH_CHAT_COLORS),
-    [ext],
+    () =>
+      ext?.named_colors && ext.named_colors.length > 0
+        ? ext.named_colors
+        : NAMED_TWITCH_CHAT_COLORS.map((c) => ({ label: t(c.labelKey), value: c.value, hex: c.hex })),
+    [ext, t],
   );
   const activeIsCustomHex = useMemo(() => {
     const raw = ext?.chat_color?.toLowerCase();
@@ -118,7 +123,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
     } catch (err) {
       usePicksStore.getState().setExt(before);
       if (!isApprovalClosed(err)) {
-        useAppStore.getState().addToast('Could not equip that badge.', 'error');
+        useAppStore.getState().addToast(translate('m-chat-identity-sheet-equip-failed'), 'error');
       }
     } finally {
       setBusyKey(null);
@@ -146,7 +151,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
       applyLocalCosmeticSelection(userId, buildQuickSeventvBadgeSelection(nextId, entry));
     } catch {
       usePicksStore.getState().setExt(before);
-      useAppStore.getState().addToast('Could not switch 7TV badge.', 'error');
+      useAppStore.getState().addToast(translate('m-chat-identity-sheet-badge-failed'), 'error');
     } finally {
       setBusyKey(null);
     }
@@ -174,7 +179,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
       );
     } catch {
       usePicksStore.getState().setExt(before);
-      useAppStore.getState().addToast('Could not switch 7TV paint.', 'error');
+      useAppStore.getState().addToast(translate('m-chat-identity-sheet-paint-failed'), 'error');
     } finally {
       setBusyKey(null);
     }
@@ -193,7 +198,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
       });
     } catch {
       usePicksStore.getState().setExt(before);
-      useAppStore.getState().addToast('Could not change your name color.', 'error');
+      useAppStore.getState().addToast(translate('m-chat-identity-sheet-color-failed'), 'error');
     } finally {
       setBusyKey(null);
     }
@@ -209,7 +214,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
           onManageInEditProfile?.();
         }
       }}
-      title="Closet and badges"
+      title={t('m-chat-identity-sheet-title')}
       maxHeightFraction={0.82}
     >
       <div className="space-y-3 px-4 pb-5">
@@ -223,7 +228,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
 
         <div
           role="tablist"
-          aria-label="Change your look"
+          aria-label={t('m-chat-identity-sheet-look')}
           className="grid grid-cols-2 gap-1 rounded-xl border border-borderSubtle bg-textPrimary/[0.04] p-1"
         >
           <button
@@ -237,7 +242,9 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
                 : 'text-textSecondary'
             }`}
           >
-            Closet{looks.length > 0 ? ` (${looks.length})` : ''}
+            {looks.length > 0
+              ? t('m-chat-identity-sheet-closet-count', { count: looks.length })
+              : t('m-chat-identity-sheet-closet')}
           </button>
           <button
             type="button"
@@ -250,7 +257,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
                 : 'text-textSecondary'
             }`}
           >
-            One at a time
+            {t('m-chat-identity-sheet-one-at-a-time')}
           </button>
         </div>
 
@@ -267,7 +274,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
                 }}
                 className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-borderSubtle bg-textPrimary/[0.03] px-3.5 text-sm font-medium text-textSecondary"
               >
-                <span>Manage in Edit profile</span>
+                <span>{t('m-chat-identity-sheet-manage')}</span>
                 <ArrowSquareOut size={16} aria-hidden />
               </button>
             )}
@@ -284,18 +291,18 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
                 type="text"
                 value={swapQuery}
                 onChange={(e) => setSwapQuery(e.target.value)}
-                placeholder="Search badges and paints..."
-                aria-label="Search badges and paints"
+                placeholder={t('m-chat-identity-sheet-search')}
+                aria-label={t('m-chat-identity-sheet-search-label')}
                 className="min-h-[44px] w-full rounded-xl border border-borderSubtle bg-textPrimary/[0.04] pl-9 pr-3 text-sm text-textPrimary placeholder:text-textMuted focus:border-accent/60 focus:outline-none"
               />
             </div>
 
             <div>
               <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-textMuted">
-                <span>Twitch badge</span>
+                <span>{t('m-chat-identity-sheet-twitch-badge')}</span>
                 {!ext?.drops_signed_in && (
                   <span className={`normal-case font-normal text-warning ${LIGHT_WARN}`}>
-                    Drops sign-in needed
+                    {t('m-chat-identity-sheet-drops-sign-in')}
                   </span>
                 )}
               </div>
@@ -320,16 +327,16 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-textMuted">No matching Twitch badges.</p>
+                <p className="text-xs text-textMuted">{t('m-chat-identity-sheet-no-badges')}</p>
               )}
             </div>
 
             <div>
               <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-textMuted">
-                <span>7TV badge</span>
+                <span>{t('m-chat-identity-sheet-7tv-badge')}</span>
                 {ext && !ext.seventv_signed_in && (
                   <span className={`normal-case font-normal text-warning ${LIGHT_WARN}`}>
-                    Connect 7TV
+                    {t('m-chat-identity-sheet-connect-7tv')}
                   </span>
                 )}
               </div>
@@ -338,7 +345,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
                   type="button"
                   disabled={!ext?.seventv_signed_in || Boolean(busyKey)}
                   onClick={() => void handleQuickSeventvBadge(null)}
-                  aria-label="No 7TV badge"
+                  aria-label={t('m-chat-identity-sheet-no-7tv-badge')}
                   aria-pressed={!wornSeventvBadge}
                   className={`grid min-h-[44px] place-items-center rounded-xl border disabled:opacity-40 ${
                     !wornSeventvBadge
@@ -375,10 +382,10 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
 
             <div>
               <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-textMuted">
-                <span>7TV paint</span>
+                <span>{t('m-chat-identity-sheet-7tv-paint')}</span>
                 {ext && !ext.seventv_signed_in && (
                   <span className={`normal-case font-normal text-warning ${LIGHT_WARN}`}>
-                    Connect 7TV
+                    {t('m-chat-identity-sheet-connect-7tv')}
                   </span>
                 )}
               </div>
@@ -395,7 +402,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
                   }`}
                 >
                   <Prohibit size={16} aria-hidden />
-                  <span>None</span>
+                  <span>{t('common-none')}</span>
                 </button>
                 {filteredPaints.map((paint) => (
                   <button
@@ -423,14 +430,14 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
 
             <div>
               <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-textMuted">
-                <span>Chat color</span>
+                <span>{t('m-chat-identity-sheet-color')}</span>
                 {activeIsCustomHex && ext?.chat_color && (
                   <span className="inline-flex items-center gap-1.5 normal-case text-xs font-medium text-textSecondary">
                     <span
                       className="inline-block h-3 w-3 rounded-full border border-borderSubtle"
                       style={{ backgroundColor: ext.chat_color }}
                     />
-                    Custom {ext.chat_color}
+                    {t('m-chat-identity-sheet-custom-color', { color: ext.chat_color })}
                   </span>
                 )}
               </div>

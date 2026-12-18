@@ -3,6 +3,7 @@ import type { SongMatch } from '../utils/songId';
 import type { ProviderId } from '../types/providers';
 import { kickBadgeImage } from '../utils/kickBadges';
 import type { HeldRowData } from '../stores/automodStore';
+import type { LegendaryPull } from '../utils/legendaryName';
 
 /** The card kind a link's shape all but always gets (Rust `expected_card`), so
  *  its loading card holds exactly that card's room. */
@@ -44,6 +45,8 @@ export interface BackendReplyInfo {
   parent_user_login: string;
   /** The parent author's name as rows show it, stamped by Rust. */
   parent_shown_name?: string;
+  /** The parent author's chat color as their rows wear it, stamped by Rust. */
+  parent_color?: string;
   /** The quoted parent tokenized by Rust with the channel it was said in. */
   parent_segments?: MessageSegment[];
 }
@@ -88,6 +91,8 @@ export interface MessageMetadata {
    *  (Rust `chat_row_view::retained`). Absent when false. */
   retain?: boolean;
   scrollbar_mark?: ScrollbarMarkStamp;
+  /** The emotes an Emote Chest share pulled, rarest first (Rust parses the notice). */
+  legendary_pulls?: LegendaryPull[];
 }
 
 /** Kinds a chat row can be marked with on the scrollbar. Rust stamps every
@@ -203,6 +208,8 @@ export interface ReplyInfo {
   parentUserLogin: string;
   /** The parent author's shown name, when Rust stamped one. */
   parentShownName?: string;
+  /** The parent author's chat color, when Rust has seen them speak. */
+  parentColor?: string;
   /** Rust's segments for the quoted parent, when the row carries them. */
   parentSegments?: MessageSegment[];
 }
@@ -310,6 +317,7 @@ const parseMessageUncached = (raw: string | BackendChatMessage, channelId?: stri
         parentUserId: ri.parent_user_id,
         parentUserLogin: ri.parent_user_login,
         parentShownName: ri.parent_shown_name,
+        parentColor: ri.parent_color,
         parentSegments: ri.parent_segments,
       };
     } else {

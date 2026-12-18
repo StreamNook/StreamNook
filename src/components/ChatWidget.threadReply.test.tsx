@@ -61,14 +61,21 @@ async function mount() {
   };
   return { host, box, type, openThread, button, done };
 }
+const press = (target: Element) => act(async () => {
+  target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+  target.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
 
-it('opening a thread does not turn the box into a reply while it holds other words', async () => {
+it('opening a conversation never turns the box into a reply, empty or not', async () => {
   const previous = useAppStore.getState().currentUser;
   const ui = await mount();
   try {
+    await ui.openThread();
+    expect(ui.host.textContent).toContain('Conversation');
+    expect(ui.host.textContent).not.toContain('Replying to');
     await ui.type('words for something else');
     await ui.openThread();
-    expect(ui.host.textContent).toContain('Reply thread');
     expect(ui.host.textContent).not.toContain('Replying to');
     expect(ui.box.value).toBe('words for something else');
   } finally {
@@ -77,16 +84,32 @@ it('opening a thread does not turn the box into a reply while it holds other wor
   }
 });
 
-it('opening a thread over an empty box starts a reply, and the thread keeps its place after Reply', async () => {
+it("the conversation's Reply starts the reply, keeps the words and closes the conversation", async () => {
   const previous = useAppStore.getState().currentUser;
   const ui = await mount();
   try {
-    await ui.type('');
+    await ui.type('already typed');
     await ui.openThread();
-    expect(ui.host.textContent).toContain('Replying to');
     await act(async () => ui.button('Reply')!.click());
-    expect(ui.host.textContent).toContain('Reply thread');
     expect(ui.host.textContent).toContain('Replying to');
+    expect(ui.host.querySelector('[data-reply-thread]')).toBeNull();
+    expect(ui.box.value).toBe('already typed');
+  } finally {
+    ui.done();
+    useAppStore.setState({ currentUser: previous });
+  }
+});
+
+it('a press outside closes the conversation, a press inside does not', async () => {
+  const previous = useAppStore.getState().currentUser;
+  const ui = await mount();
+  try {
+    await ui.openThread();
+    const drawer = ui.host.querySelector('[data-reply-thread]')!;
+    await press(drawer.querySelector('span')!);
+    expect(ui.host.querySelector('[data-reply-thread]')).not.toBeNull();
+    await press(ui.box);
+    expect(ui.host.querySelector('[data-reply-thread]')).toBeNull();
   } finally {
     ui.done();
     useAppStore.setState({ currentUser: previous });

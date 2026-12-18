@@ -16,6 +16,9 @@
          is a runtime permission, so there is no prompt to handle. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Keeps the loopback HLS relay and WebView audio decoder awake when
+         the screen locks on aggressive OEM Doze/HyperOS builds (SN-853). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Lets the WebView's navigator.connection say whether the phone is on
          cellular or Wi-Fi, so phone Auto starts at a quality cellular carries.
@@ -32,6 +35,18 @@
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <!-- External browser handoff for non-channel Twitch URLs and phone-unsupported
+             share links on Android 11+ (targetSdk 36 package visibility) (SN-872). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="http" />
         </intent>
     </queries>
 
@@ -52,12 +67,11 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:usesCleartextTraffic="${usesCleartextTraffic}">
         <activity
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|density"
-            android:windowSoftInputMode="adjustResize"
-            android:supportsPictureInPicture="true"
-            android:launchMode="singleTask"
+            android:name=".LauncherActivity"
             android:label="@string/main_activity_title"
-            android:name=".MainActivity"
+            android:theme="@style/Theme.stream_nook.Launcher"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|density"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -65,6 +79,15 @@
                 <!-- AndroidTV support -->
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+        </activity>
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|density"
+            android:windowSoftInputMode="adjustResize"
+            android:supportsPictureInPicture="true"
+            android:launchMode="singleTask"
+            android:label="@string/main_activity_title"
+            android:name=".MainActivity"
+            android:exported="true">
             <!-- DEEP LINK PLUGIN. AUTO-GENERATED. DO NOT REMOVE. -->
             
             <!-- DEEP LINK PLUGIN. AUTO-GENERATED. DO NOT REMOVE. -->
@@ -116,6 +139,88 @@
         <receiver
           android:name=".WhisperReplyReceiver"
           android:exported="false" />
+
+        <!-- Home Screen widgets (pure AppWidgetProvider + RemoteViews). -->
+        <receiver
+          android:name=".widgets.EndingSoonestWidgetProvider"
+          android:label="@string/sn_widget_ending_soonest_name"
+          android:exported="true">
+          <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+          </intent-filter>
+          <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/sn_widget_ending_soonest_info" />
+        </receiver>
+
+        <receiver
+          android:name=".widgets.BadgeScheduleWidgetProvider"
+          android:label="@string/sn_widget_schedule_name"
+          android:exported="true">
+          <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+          </intent-filter>
+          <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/sn_widget_schedule_info" />
+        </receiver>
+
+        <receiver
+          android:name=".widgets.EndingSoonRadarWidgetProvider"
+          android:label="@string/sn_widget_radar_name"
+          android:exported="true">
+          <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+          </intent-filter>
+          <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/sn_widget_radar_info" />
+        </receiver>
+
+        <receiver
+          android:name=".widgets.WatchProgressWidgetProvider"
+          android:label="@string/sn_widget_progress_name"
+          android:exported="true">
+          <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+          </intent-filter>
+          <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/sn_widget_progress_info" />
+        </receiver>
+
+        <receiver
+          android:name=".widgets.BadgeShowcaseWidgetProvider"
+          android:label="@string/sn_widget_showcase_name"
+          android:exported="true">
+          <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+          </intent-filter>
+          <meta-data
+            android:name="android.appwidget.provider"
+            android:resource="@xml/sn_widget_showcase_info" />
+        </receiver>
+
+        <!-- Disabled by default; enabled dynamically only while >= 1 widget is placed. -->
+        <receiver
+          android:name=".widgets.WidgetSystemReceiver"
+          android:enabled="false"
+          android:exported="true">
+          <intent-filter>
+            <action android:name="android.intent.action.LOCALE_CHANGED" />
+            <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            <action android:name="android.intent.action.TIME_SET" />
+          </intent-filter>
+        </receiver>
+
+        <activity
+          android:name=".widgets.WidgetConfigActivity"
+          android:theme="@style/Theme.StreamNook.WidgetConfig"
+          android:exported="true">
+          <intent-filter>
+            <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+          </intent-filter>
+        </activity>
 
         <provider
           android:name="androidx.core.content.FileProvider"

@@ -378,8 +378,22 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Player',
     section: 'Latency & Buffering',
     sectionId: 'settings-section-latency',
+    title: 'Stream-bar latency pill',
+    description: 'Shows live latency beside the LIVE button on the player bar with health state and click-to-jump-live. Live delay, latency readout, stream bar stats.'
+  },
+  {
+    tab: 'Player',
+    section: 'Latency & Buffering',
+    sectionId: 'settings-section-latency',
     title: 'Buffer',
     description: 'How much video the player keeps loaded ahead of playback; more is steadier on a shaky connection but adds delay. Previously "Buffer up to a set length".'
+  },
+  {
+    tab: 'Player',
+    section: 'Playback',
+    sectionId: 'settings-section-video-player',
+    title: 'Flip video horizontally',
+    description: 'Mirrors the stream picture left to right without flipping controls or overlays.'
   },
   {
     tab: 'Player',
@@ -405,6 +419,12 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Picture',
     title: 'Title bar auto-hide',
     description: 'The title bar slides away while a stream plays, so the picture fills the window; move the mouse to the top edge to bring it back. Hide title bar while watching, auto-hide top bar, hover toolbar, borderless, distraction-free, edge to edge, without full screen.'
+  },
+  {
+    tab: 'Player',
+    section: 'Picture',
+    title: 'Always show stream info',
+    description: 'Keeps the stream title, tags, action buttons, and bottom player bar visible without hovering the video.'
   },
   {
     tab: 'Player',
@@ -2267,7 +2287,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Moderation',
     section: 'Removed Messages',
     title: 'Action notices',
-    description: 'Add an extra system row to chat when a mod times someone out, bans, or deletes a message (on top of the strikethrough you already see). Previously "Announce mod actions inline".'
+    description: 'Show ban, timeout, and deletion notices inline in chat as an extra system row when a mod times someone out, bans, or deletes a message (on top of the strikethrough you already see). Previously "Announce mod actions inline".'
   },
   {
     tab: 'Moderation',
@@ -3003,6 +3023,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   },
   {
     tab: 'Interface',
+    section: 'Animations',
+    sectionId: 'settings-section-motion',
+    title: 'Leaderboard shimmer',
+    description: 'Animates the gold, silver, and bronze shimmer on the top three channels in the Stats points leaderboard.'
+  },
+  {
+    tab: 'Interface',
     section: 'Window',
     sectionId: 'settings-section-window',
     title: 'Close button',
@@ -3204,8 +3231,27 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Notifications',
     section: 'Notify me about',
+    title: 'Emote drops',
+    description: 'When a new emote you can earn appears, and before one you started closes. Clicking it opens the Emotes tab with what you can earn now.'
+  },
+  {
+    tab: 'Notifications',
+    section: 'Notify me about',
     title: 'New badges',
     description: 'When a new global badge becomes available to earn. Previously "When new badges appear".'
+  },
+  {
+    tab: 'Notifications',
+    section: 'Notify me about',
+    title: 'Ending-soon badges',
+    description: 'Before an earnable badge you do not own closes'
+  },
+  {
+    tab: 'Notifications',
+    section: 'Notify me about',
+    parent: 'Ending-soon badges',
+    title: 'Reminder timing',
+    description: 'When to warn before a badge closes'
   },
   {
     tab: 'Notifications',
@@ -3258,6 +3304,12 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     title: 'Try one',
     parent: 'Predictions',
     description: 'Shows a sample prediction notification. Nothing is bet.'
+  },
+  {
+    tab: 'Notifications',
+    section: 'Notify me about',
+    title: 'Emote Chests',
+    description: 'When you get an Emote Chest to open, within a few minutes and on any device. Clicking it opens your Emote Collection. Legendary Emotes.'
   },
   {
     tab: 'Notifications',

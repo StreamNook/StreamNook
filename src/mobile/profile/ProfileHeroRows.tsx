@@ -8,7 +8,8 @@ import { FallbackImage } from '../../components/FallbackImage';
 import type { PaintV4 } from '../../services/paintStyle';
 import type { AtmosphereView, ProfileBadge } from '../../types/profileView';
 import { AtmosphereChip, PaintChip, SevenTvChip, TapPanel, TapPanelHost } from './IdentityParts';
-import { panelFor, type Panel } from './profileSheetParts';
+import { panelForT, type Panel } from './profileSheetParts';
+import { useT } from '../../i18n';
 
 interface Tap {
   key: string;
@@ -41,6 +42,7 @@ export const ProfileHeroRows: React.FC<{
   holdChips: boolean;
   onBadgeImageFailed: (badge: ProfileBadge) => void;
 }> = ({ login, worn, views, paint, paintColor, atmosphere, seventvUserId, holdStill, holdChips, onBadgeImageFailed }) => {
+  const t = useT();
   const [tap, setTap] = useState<Tap | null>(null);
   const toggle = (next: Tap) => setTap((cur) => (cur?.key === next.key ? null : next));
   const hasMeta = !!login || worn.length > 0 || !!views;
@@ -53,15 +55,15 @@ export const ProfileHeroRows: React.FC<{
           className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1"
           style={holdChips ? { minHeight: META_ROW } : undefined}
         >
-          {login && <span className="max-w-[60%] truncate text-[13px] leading-none text-textMuted">@{login}</span>}
+          {login && <span className="max-w-[60%] truncate text-[13px] leading-none text-textMuted">@{login.replace(/^@+/, '')}</span>}
           {worn.length > 0 && (
             <div className="flex items-center">
               {worn.map((b, i) => (
                 <button
                   key={`${b.id}-${i}`}
                   type="button"
-                  onClick={() => toggle({ key: `badge:${b.id}:${i}`, panel: panelFor('badge', b), art: b })}
-                  aria-label={b.title || b.name || 'Badge'}
+                  onClick={() => toggle({ key: `badge:${b.id}:${i}`, panel: panelForT(t, 'badge', b), art: b })}
+                  aria-label={b.title || b.name || t('m-profile-hero-rows-badge')}
                   className="-my-1 flex h-7 w-7 items-center justify-center"
                 >
                   <FallbackImage
@@ -77,7 +79,7 @@ export const ProfileHeroRows: React.FC<{
             </div>
           )}
           {views && (
-            <span className="inline-flex items-center gap-1 text-[11px] leading-none text-textMuted" aria-label={`${views} profile views`}>
+            <span className="inline-flex items-center gap-1 text-[11px] leading-none text-textMuted" aria-label={t('m-profile-hero-rows-profile-views', { views })}>
               <Eye size={13} className="opacity-80" aria-hidden="true" />
               {views}
             </span>
@@ -105,13 +107,13 @@ export const ProfileHeroRows: React.FC<{
                 paint={paint}
                 color={paintColor}
                 still={holdStill}
-                onTap={() => toggle({ key: 'paint', panel: panelFor('paint', paint), art: null })}
+                onTap={() => toggle({ key: 'paint', panel: panelForT(t, 'paint', paint), art: null })}
               />
             )}
             {atmosphere && (
               <AtmosphereChip
                 atmosphere={atmosphere}
-                onTap={() => toggle({ key: 'atmosphere', panel: panelFor('atmosphere', atmosphere), art: null })}
+                onTap={() => toggle({ key: 'atmosphere', panel: panelForT(t, 'atmosphere', atmosphere), art: null })}
               />
             )}
             {seventvUserId && <SevenTvChip seventvUserId={seventvUserId} />}

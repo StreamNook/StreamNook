@@ -13,10 +13,13 @@ import { CaretDown, Check } from 'phosphor-react';
 import { ProviderMark } from '../../components/ProviderLogo';
 import type { ProviderId } from '../../types/providers';
 import { useMobileNavStore } from '../navStore';
+import { useT } from '../../i18n';
 
 export interface PlatformOption<T extends string> {
   value: T;
   label: string;
+  /** Catalog key shown instead of `label` when the name is words rather than a brand. */
+  labelKey?: string;
   /** The logos that stand for it; "All platforms" wears every one. */
   marks: ProviderId[];
 }
@@ -24,11 +27,14 @@ export interface PlatformOption<T extends string> {
 export interface TitleMenuOption<T extends string> {
   value: T;
   label: string;
+  labelKey?: string;
   marks?: ProviderId[];
   icon?: React.ReactNode;
+  /** Optional tabular count shown before the check slot. */
+  count?: number | null;
 }
 
-export const ALL_PLATFORMS: PlatformOption<'all'> = { value: 'all', label: 'All platforms', marks: ['twitch', 'kick'] };
+export const ALL_PLATFORMS: PlatformOption<'all'> = { value: 'all', label: 'All platforms', labelKey: 'platform-menu-all', marks: ['twitch', 'kick'] };
 export const TWITCH_PLATFORM: PlatformOption<'twitch'> = { value: 'twitch', label: 'Twitch', marks: ['twitch'] };
 export const KICK_PLATFORM: PlatformOption<'kick'> = { value: 'kick', label: 'Kick', marks: ['kick'] };
 
@@ -58,7 +64,8 @@ export function PlatformMenu<T extends string>(props: {
   onChange: (next: T) => void;
   size?: number;
 }) {
-  return <TitleMenu label="Platform" {...props} />;
+  const t = useT();
+  return <TitleMenu label={t('platform-menu-platform')} {...props} />;
 }
 
 const OptionMark: React.FC<{ option: TitleMenuOption<string>; size: number }> = ({ option, size }) =>
@@ -70,6 +77,7 @@ export function TitleMenu<T extends string>({
   onChange,
   label,
   size = 18,
+  showLabel = false,
 }: {
   options: TitleMenuOption<T>[];
   value: T;
@@ -77,7 +85,11 @@ export function TitleMenu<T extends string>({
   /** What it chooses ("Platform", "Layout"), for its button and menu. */
   label: string;
   size?: number;
+  /** Show the chosen option's name beside its icon in the closed capsule,
+   *  reserving the widest option's width so the capsule never jumps. */
+  showLabel?: boolean;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -131,12 +143,31 @@ export function TitleMenu<T extends string>({
           setAnchor({ top: r.bottom + 4, right: Math.max(0, window.innerWidth - r.right) });
           setOpen(true);
         }}
-        className="sn-touch flex items-center justify-center gap-1 px-1 active:opacity-70 transition-opacity"
+        className={
+          showLabel
+            ? 'sn-touch flex items-center justify-center gap-1.5 px-2.5 active:opacity-70 transition-opacity'
+            : 'sn-touch flex items-center justify-center gap-1 px-1 active:opacity-70 transition-opacity'
+        }
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`${label}: ${chosen.label}`}
+        aria-label={`${label}: ${chosen.labelKey ? t(chosen.labelKey) : chosen.label}`}
       >
         <OptionMark option={chosen} size={size} />
+        {showLabel && (
+          <span className="grid text-[14px] leading-none text-textPrimary">
+            {options.map((o) => {
+              const text = o.labelKey ? t(o.labelKey) : o.label;
+              return (
+                <span key={o.value} aria-hidden className="invisible col-start-1 row-start-1 font-semibold whitespace-nowrap">
+                  {text}
+                </span>
+              );
+            })}
+            <span className="col-start-1 row-start-1 text-left font-semibold whitespace-nowrap">
+              {chosen.labelKey ? t(chosen.labelKey) : chosen.label}
+            </span>
+          </span>
+        )}
         <CaretDown size={10} weight="bold" className="text-textSecondary" />
       </button>
       {createPortal(
@@ -179,7 +210,10 @@ export function TitleMenu<T extends string>({
                       <span className="flex w-[30px] shrink-0 items-center justify-center">
                         <OptionMark option={o} size={size} />
                       </span>
-                      <span className="flex-1 truncate">{o.label}</span>
+                      <span className="flex-1 truncate">{o.labelKey ? t(o.labelKey) : o.label}</span>
+                      {o.count != null && (
+                        <span className="shrink-0 text-[12px] tabular-nums text-textMuted">{o.count}</span>
+                      )}
                       {/* The slot stays when empty, so the menu is one width
                           whichever row is chosen. */}
                       <span className="flex w-4 shrink-0 items-center justify-center text-accent">

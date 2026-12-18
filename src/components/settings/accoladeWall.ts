@@ -7,6 +7,7 @@ import { CATALOG, type AccoladeDef, type RuleStat } from '../../utils/accoladeCa
 import { isPalindrome, outOfReachAccolades } from '../../utils/accoladeReach';
 import { memberNumberName } from '../../utils/memberNumberNames';
 import { isStatHidden, type ProfileStatKey } from '../../services/profileVisibility';
+import type { AppFormatter } from '../../i18n/format';
 
 export interface WallInput {
   messages: number;
@@ -43,9 +44,6 @@ export interface AccoladeWall {
   items: WallItem[];
 }
 
-const grouped = new Intl.NumberFormat('en-US');
-const fmt = (v: number): string => grouped.format(Math.round(v));
-
 const HIDING_KEY: Partial<Record<RuleStat, ProfileStatKey>> = {
   messages: 'messages',
   hours: 'hours',
@@ -56,7 +54,8 @@ const HIDING_KEY: Partial<Record<RuleStat, ProfileStatKey>> = {
 
 const TRIPLE = { messages: 1000, hours: 100, drops: 25 };
 
-export function buildAccoladeWall(input: WallInput): AccoladeWall {
+export function buildAccoladeWall(input: WallInput, format: AppFormatter): AccoladeWall {
+  const fmt = (v: number): string => format.number(Math.round(v));
   // The stored set: a season or Cake Day lights only when the server saved it.
   const saved = new Set(input.saved);
 

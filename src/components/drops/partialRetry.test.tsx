@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DropsOverview, PartialCause } from '../../types';
 import { partialNotice, retryDelaySeconds, usePartialRetry, type PartialRetry } from './partialRetry';
+import { t } from '../../i18n';
 
 const out: { r: PartialRetry | null } = { r: null };
 const reload = vi.fn();
@@ -132,9 +133,9 @@ describe('partial reads', () => {
 
 describe('the words', () => {
   it('name what Twitch did not send', () => {
-    expect(partialNotice('inventory', 30)).toBe("Twitch didn't send your drop progress. Trying again in 30 s.");
-    expect(partialNotice('campaigns', 45)).toBe("Twitch didn't send the drops list. Trying again in 45 s.");
-    expect(partialNotice('campaigns', 0)).toBe("Twitch didn't send the drops list. Trying again now.");
+    expect(partialNotice('inventory', 30, t)).toBe("Twitch didn't send your drop progress. Trying again in 30 s.");
+    expect(partialNotice('campaigns', 45, t)).toBe("Twitch didn't send the drops list. Trying again in 45 s.");
+    expect(partialNotice('campaigns', 0, t)).toBe("Twitch didn't send the drops list. Trying again now.");
   });
 });
 

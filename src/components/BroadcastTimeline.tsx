@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { useT } from '../i18n';
 import { formatAgo, formatVodTime } from '../utils/vodProgress';
 import { broadcastScale, formatBehindShort } from '../utils/broadcastScale';
 import { createLiveEdgeTracker } from '../utils/liveEdge';
@@ -73,6 +74,7 @@ function BroadcastTimelineBar({
   pending,
   setPending,
 }: BarProps) {
+  const t = useT();
   const anchorMs = Date.parse(anchorIso);
   const barRef = useRef<HTMLDivElement | null>(null);
   const [state, setState] = useState({ total: 0, pos: 0, tail: 0 });
@@ -372,10 +374,10 @@ function BroadcastTimelineBar({
     const liveZone = rewound ? RECORDING_TAIL_GAP_SECS : LIVE_SNAP_SECS;
     tip =
       behind <= liveZone
-        ? 'LIVE'
+        ? t('broadcast-timeline-live')
         : onMark
-          ? `You left here · ${formatVodTime(at)}`
-          : `${formatVodTime(at)} · ${formatAgo(behind)}`;
+          ? t('broadcast-timeline-left-here', { time: formatVodTime(at) })
+          : `${formatVodTime(at)} · ${formatAgo(behind, t)}`;
     const speed = drag != null ? dragSpeedLabel(dragRate) : '';
     if (speed) tip = `${tip} · ${speed}`;
   }
@@ -385,7 +387,7 @@ function BroadcastTimelineBar({
       ref={barRef}
       className={`sn-timeline${drag != null ? ' sn-timeline--dragging' : ''}`}
       role="slider"
-      aria-label="Broadcast timeline"
+      aria-label={t('broadcast-timeline-label')}
       aria-valuemin={0}
       aria-valuemax={Math.round(total)}
       aria-valuenow={Math.round(pos)}

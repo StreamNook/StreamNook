@@ -21,6 +21,7 @@ import {
   type CosmeticLook,
 } from '../../stores/cosmeticsClosetStore';
 import { usePicksStore } from '../../mobile/profile/picksStore';
+import { t } from '../../i18n';
 
 const keep = { mode: 'keep' } as const;
 const look = (id: string, parts: Partial<CosmeticLook>): CosmeticLook => ({
@@ -111,8 +112,8 @@ it('marks the look you wear, and a press puts another one on', async () => {
 });
 
 it('saves without a name typed, under one that is free', async () => {
-  expect(suggestLookName([look('x', { name: 'Neon' })], ext)).toBe('Neon 2');
-  expect(suggestLookName([], null)).toBe('My look');
+  expect(suggestLookName([look('x', { name: 'Neon' })], ext, t)).toBe('Neon 2');
+  expect(suggestLookName([], null, t)).toBe('My look');
   invoke.mockImplementation(async (cmd, args) =>
     cmd === 'cosmetics_closet_save' ? [(args as { look: CosmeticLook }).look] : undefined,
   );

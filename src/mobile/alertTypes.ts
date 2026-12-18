@@ -20,6 +20,8 @@ export interface AlertType {
   channel: string;
   /** Offered in the setup wizard's Notifications step. */
   setup: boolean;
+  /** Default switch value (matches Rust `Settings::default()`). */
+  default_on?: boolean;
 }
 
 let cached: AlertType[] | null = null;
@@ -62,8 +64,10 @@ export function alertKey(type: AlertType): keyof LiveNotificationSettings | null
   return group === 'live_notifications' && key ? (key as keyof LiveNotificationSettings) : null;
 }
 
-/** Whether a type is switched on in these settings (every switch defaults on). */
+/** Whether a type is switched on in these settings (respects `type.default_on`). */
 export function alertOn(type: AlertType, prefs: Partial<LiveNotificationSettings> | undefined): boolean {
   const key = alertKey(type);
-  return key ? prefs?.[key] !== false : false;
+  if (!key) return false;
+  const saved = prefs?.[key];
+  return typeof saved === 'boolean' ? saved : type.default_on !== false;
 }

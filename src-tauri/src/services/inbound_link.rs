@@ -38,6 +38,33 @@ pub enum InboundLink {
         provider: String,
         id: String,
     },
+    /// A Rewards section: `drops`, `badges` or `emotes` (an Emote drops alert's tap).
+    Rewards {
+        segment: String,
+    },
+}
+
+const REWARDS_SEGMENTS: [&str; 3] = ["drops", "badges", "emotes"];
+
+/// `streamnook://rewards/emotes` or `streamnook:///rewards/emotes`; only a
+/// known section.
+fn rewards_link(url: &url::Url) -> Option<String> {
+    if url.scheme() != "streamnook" {
+        return None;
+    }
+    let mut segments: Vec<String> = url
+        .path_segments()
+        .map(|s| s.filter(|p| !p.is_empty()).map(str::to_ascii_lowercase).collect())
+        .unwrap_or_default();
+    match url.host_str().unwrap_or("") {
+        "" if segments.first().map(String::as_str) == Some("rewards") => {
+            segments.remove(0);
+        }
+        host if host.eq_ignore_ascii_case("rewards") => {}
+        _ => return None,
+    }
+    let segment = segments.first()?;
+    (segments.len() == 1 && REWARDS_SEGMENTS.contains(&segment.as_str())).then(|| segment.clone())
 }
 
 /// A link taken from the slot. `at` is when it was stored, in milliseconds on
@@ -183,7 +210,9 @@ impl PendingLink {
 fn names_a_refused_segment(url: &url::Url) -> bool {
     url.scheme() == "streamnook"
         && url.host_str().is_some_and(|host| {
-            host.eq_ignore_ascii_case("category") || host.eq_ignore_ascii_case("badge")
+            host.eq_ignore_ascii_case("category")
+                || host.eq_ignore_ascii_case("badge")
+                || host.eq_ignore_ascii_case("rewards")
         })
         && url
             .path_segments()
@@ -205,6 +234,9 @@ pub fn route(url: &url::Url) -> Option<InboundLink> {
             provider: category.provider.to_string(),
             id: category.id,
         });
+    }
+    if let Some(segment) = rewards_link(url) {
+        return Some(InboundLink::Rewards { segment });
     }
     if names_a_refused_segment(url) {
         return None;
@@ -418,8 +450,12 @@ mod tests {
             serde_json::to_value(category("509658")).unwrap(),
             links["category"]
         );
+        assert_eq!(
+            serde_json::to_value(InboundLink::Rewards { segment: "emotes".into() }).unwrap(),
+            links["rewards"]
+        );
         let cases = links.as_object().expect("inboundLink is an object");
-        assert_eq!(cases.len(), 4);
+        assert_eq!(cases.len(), 5);
         for (name, case) in cases {
             let read: InboundLink =
                 serde_json::from_value(case.clone()).unwrap_or_else(|e| panic!("{name}: {e}"));

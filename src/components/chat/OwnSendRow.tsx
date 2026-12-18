@@ -5,6 +5,7 @@
 // a moderator turned down offers Put in box only.
 import { memo, useState } from 'react';
 import { WarningCircle } from 'phosphor-react';
+import { useT } from '../../i18n';
 import type { OwnSendState } from '../../services/twitchChat';
 import { putOwnLineInBox, resendOwnLine } from '../../stores/chatConnectionStore';
 
@@ -14,12 +15,13 @@ interface OwnSendRowProps {
 }
 
 function OwnSendRow({ rowId, own }: OwnSendRowProps) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
 
   if (own.state === 'sending') {
     return (
       <div className="px-3 pb-1 text-[11px] leading-snug text-textMuted" aria-live="polite">
-        Sending…
+        {t('own-send-row-sending')}
       </div>
     );
   }
@@ -27,7 +29,7 @@ function OwnSendRow({ rowId, own }: OwnSendRowProps) {
   if (own.state === 'held') {
     return (
       <div className="px-3 pb-1 text-[11px] leading-snug text-textMuted" role="status">
-        Held for moderator review
+        {t('own-send-row-held')}
       </div>
     );
   }
@@ -47,7 +49,9 @@ function OwnSendRow({ rowId, own }: OwnSendRowProps) {
     <div className="flex items-center gap-1.5 px-3 pb-1 text-[12px] leading-snug" role="status">
       <WarningCircle size={12} weight="fill" className="shrink-0 text-warning" aria-hidden />
       <span className="min-w-0 flex-1 text-textSecondary">
-        {refused ? `Not sent: ${own.reason || 'Twitch did not post it'}` : 'May not have posted'}
+        {refused
+          ? t('own-send-row-not-sent', { reason: own.reason || t('own-send-row-not-posted') })
+          : t('own-send-row-may-not-have-posted')}
       </span>
       {refused && !own.putOnly && (
         <button
@@ -56,7 +60,7 @@ function OwnSendRow({ rowId, own }: OwnSendRowProps) {
           onClick={() => void resend()}
           className="shrink-0 px-1 font-semibold text-accent hover:opacity-80 disabled:opacity-50"
         >
-          Resend
+          {t('own-send-row-resend')}
         </button>
       )}
       <button
@@ -64,7 +68,7 @@ function OwnSendRow({ rowId, own }: OwnSendRowProps) {
         onClick={() => putOwnLineInBox(own.channel, rowId)}
         className="shrink-0 px-1 text-textMuted hover:text-textPrimary"
       >
-        {refused ? 'Put in box' : 'Restore'}
+        {refused ? t('own-send-row-put-in-box') : t('own-send-row-restore')}
       </button>
     </div>
   );

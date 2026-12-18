@@ -75,6 +75,14 @@ export interface VideoPlayerSettings {
    *  top and bottom (never its sides, at most 1.5x). Set by a pinch on the
    *  video or the Player switch. Default false. Typed in Rust. */
   zoom_to_fill?: boolean;
+  /** Mirror the video picture left-to-right (`scaleX(-1)` on `<video>` only,
+   *  leaving player controls, overlays, and captions unflipped). Default false.
+   *  Typed in Rust. */
+  flip_video_horizontal?: boolean;
+  /** Desktop only (SN-901): keep stream title, tags, action buttons, and the
+   *  bottom player control bar visible without hovering the video. Default false.
+   *  Typed in Rust. */
+  always_show_stream_info?: boolean;
   /** Phones only (SN-269): on its side, a vertical swipe on the video sets
    *  brightness (left half) or volume (right half). Default true. Typed in Rust. */
   swipe_dials?: boolean;
@@ -119,6 +127,10 @@ export interface VideoPlayerSettings {
    *  through, opening each recording where you left. Only applies while
    *  resume_vod_playback is on. Default false. Typed in Rust. */
   continue_watching_live?: boolean;
+  /** Show the live latency pill next to the LIVE button on the desktop player
+   *  control bar. Click jumps to live; Shift+click or right-click toggles the
+   *  stats overlay. Default true. Typed in Rust. */
+  show_stream_bar_latency?: boolean;
 }
 
 export interface CacheSettings {
@@ -175,7 +187,6 @@ export interface DropsSettings {
   priority_mode?: 'PriorityOnly' | 'EndingSoonest' | 'LowAvailFirst';
   watch_interval_seconds?: number;
   reserve_token_for_current_stream?: boolean; // Reserve one watch token for current stream (default: true)
-  auto_reserve_on_watch?: boolean; // Automatically reserve token when starting a stream (default: true)
   priority_channels?: PriorityChannel[]; // Channels to prioritize for channel points automation
   prefer_favorites?: boolean; // Collect your live favorited channels instead of the priority list (default: false)
   prefer_missing_badges?: boolean; // Work first on campaigns that award a badge you're missing (default: true)
@@ -183,6 +194,7 @@ export interface DropsSettings {
   collect_missing_badges?: boolean; // Collect every watch-based badge you're missing (default: false)
   keep_running_when_closed?: boolean; // With Missing badges on, closing keeps StreamNook in the tray (default: true)
   start_at_login?: boolean; // With both on, start in the tray at sign-in (default: false; this machine only)
+  pause_for_watched_drops?: boolean; // Pause Autopilot while watching a stream that earns its own drops (default: false)
   told_keep_running?: boolean; // Rust-owned: the one-time tray notice was shown
   recovery_settings?: RecoverySettings;
 }
@@ -1394,6 +1406,8 @@ export interface LiveNotificationSettings {
   show_favorite_drops_notifications?: boolean; // Notify on startup when favorited categories have new drops
   show_channel_points_notifications?: boolean;
   show_badge_notifications?: boolean;
+  show_badge_ending_soon_notifications?: boolean;
+  badge_ending_soon_timing?: '24h_and_2h' | '24h' | '2h';
   // Gift subs you RECEIVE. Polled from Twitch's own notification feed, which
   // is the only source for them: EventSub's gift subscription authorizes as
   // the broadcaster, and the push socket's sub-gift topic is channel-scoped.
@@ -1412,6 +1426,10 @@ export interface LiveNotificationSettings {
   // A notification when a prediction opens on a watched channel while
   // StreamNook is not the window in use. Off by default.
   show_prediction_notifications?: boolean;
+  // A notification when Emote Chests arrive (Rust services/legendary_season.rs). Desktop.
+  show_legendary_chest_notifications?: boolean;
+  /** A new emote you can earn appeared, or one you started closes within a day (Rust services/emote_alerts.rs). On by default. */
+  show_emote_drop_notifications?: boolean;
   use_dynamic_island?: boolean;
   use_toast?: boolean;
   // System notifications: Windows / macOS / Linux desktop notifications while
@@ -1441,6 +1459,7 @@ export interface LiveNotificationSettings {
   notice_quality_changed?: boolean;
   notice_stream_restarted?: boolean;
   notice_vod_resumed?: boolean;
+  notice_legendary_chests?: boolean;
 }
 
 export type AutoSwitchMode = 'same_category' | 'followed_streams';
@@ -1649,6 +1668,9 @@ export interface NookPopoutSeed {
   offline?: boolean;
   loadError?: boolean;
   raid?: MultiNookRaid;
+  alwaysOnTop?: boolean;
+  mediaType?: 'live' | 'video' | 'clip';
+  startTimeSecs?: number;
 }
 
 export type NookPopoutAction =
@@ -1656,7 +1678,8 @@ export type NookPopoutAction =
   | { kind: 'retry' }
   | { kind: 'change_quality'; quality: string }
   | { kind: 'add_raid_target' }
-  | { kind: 'dismiss_raid' };
+  | { kind: 'dismiss_raid' }
+  | { kind: 'report_state'; current_time_ms: number | null; volume_pct: number; muted: boolean; paused: boolean };
 
 /** A raid out of a MultiNook tile, as Rust emits it on `multi-nook://raid`
  *  (services/multi_nook_raids.rs). `source_id` is the tile's channel. */
@@ -1760,7 +1783,7 @@ export interface CommandFilter {
   mode: 'prefix' | 'exact';
 }
 
-export type ChatEventCategory = 'subscription' | 'gift' | 'raid' | 'cheer' | 'milestone' | 'follow' | 'announcement';
+export type ChatEventCategory = 'subscription' | 'gift' | 'raid' | 'cheer' | 'milestone' | 'follow' | 'announcement' | 'legendary';
 
 export interface ChatEventSettings {
   // 'cards' (default): the tinted event cards. 'outline': a ring in the event
@@ -2123,6 +2146,9 @@ export interface Settings {
   // Undefined means 'full'. Applied app-wide by MotionScope (data-motion +
   // framer MotionConfig).
   motion_mode?: MotionMode;
+  /** Animate the gold/silver/bronze shimmer on the top three rows of the Stats
+   *  channel points leaderboard (SN-619). Default true. Typed in Rust. */
+  animate_leaderboard?: boolean;
   // Read by the Rust window-event handler.
   close_to_tray?: CloseToTrayMode;
   // Performance mode (Interface > Performance mode): when every window draws
@@ -2618,7 +2644,7 @@ export interface HypeTrainPalette {
  *  Rust (`services/hype_train_kind.rs` `TrainLook`); the apps draw it and pick
  *  no colors of their own. */
 export interface HypeTrainLookData {
-  /** regular | golden_kappa | treasure | mythic | community | pinata */
+  /** regular | golden_kappa | treasure | mythic | community | pinata | promo */
   kind: string;
   /** 'heist': a regular train in Twitch's GTA VI theme. */
   theme: string | null;
@@ -3448,14 +3474,14 @@ export interface DropsStatistics {
   channel_points_history: ChannelPointsClaim[];
 }
 
-export type NotificationType = 'live' | 'whisper' | 'system' | 'update' | 'drops' | 'channel_points' | 'badge' | 'gift_sub' | 'twitch_reward' | 'membership_gift';
+export type NotificationType = 'live' | 'whisper' | 'system' | 'update' | 'drops' | 'channel_points' | 'badge' | 'badge_ending_soon' | 'gift_sub' | 'twitch_reward' | 'membership_gift' | 'legendary' | 'emote_drop';
 
 export interface DynamicIslandNotification {
   id: string;
   type: NotificationType;
   timestamp: number;
   read: boolean;
-  data: LiveNotificationData | WhisperNotificationData | SystemNotificationData | UpdateNotificationData | DropsNotificationData | ChannelPointsNotificationData | BadgeNotificationData | GiftSubNotificationData | TwitchRewardNotificationData | MembershipGiftNotificationData;
+  data: LiveNotificationData | WhisperNotificationData | SystemNotificationData | UpdateNotificationData | DropsNotificationData | ChannelPointsNotificationData | BadgeNotificationData | BadgeEndingSoonNotificationData | GiftSubNotificationData | TwitchRewardNotificationData | MembershipGiftNotificationData | LegendaryChestsNotificationData | EmoteDropNotificationData;
 }
 
 /** One run of a gift-sub sentence. Twitch sends the body as markdown with
@@ -3483,6 +3509,31 @@ export interface MembershipGiftNotificationData {
   billingResumesAt?: string | null;
   /** The sentence Rust built for this gift. */
   bodyPlain?: string;
+}
+
+/** Emote Chests are waiting, or opened results are held (Rust words the line).
+ *  `channel` is the Twitch login a click opens when no Twitch chat is up. */
+export interface LegendaryChestsNotificationData {
+  line: string;
+  channel: string | null;
+}
+
+/** A new limited-time emote drop appeared, or a started one closes within a day. */
+export interface EmoteDropNotificationData {
+  kind: 'new' | 'closing';
+  title: string;
+  body: string;
+  image_url: string;
+  tab: string;
+}
+
+export interface BadgeEndingSoonNotificationData {
+  badgeKey: string;
+  title: string;
+  body: string;
+  imageUrl?: string;
+  leadHours: number;
+  endMs: number;
 }
 
 /** A reward Twitch named for your account (badge earned, drop reward), off
@@ -3888,6 +3939,48 @@ export interface HypeTrainContributor {
   total: number;
 }
 
+export interface PromoBadgeReward {
+  id: string;
+  set_id: string;
+  title: string;
+  description?: string | null;
+  image_url: string;
+}
+
+export interface PromoEmoteReward {
+  id: string;
+  token: string;
+  image_url: string;
+}
+
+export interface PromoLevelReward {
+  level: number;
+  unlocked: boolean;
+  claimed: boolean;
+  badges: PromoBadgeReward[];
+  emotes: PromoEmoteReward[];
+}
+
+export interface PromoTopGifter {
+  rank: number;
+  score: number;
+  login: string;
+  display_name: string;
+}
+
+/** Structured Twitch Bonus Round / Promo Train leveling details (Rust `commands/hype_train.rs`). */
+export interface PromoTrainDetails {
+  level: number;
+  progression: number;
+  goal: number;
+  gifts_to_next: number | null;
+  is_eligible_for_rewards: boolean | null;
+  rewards: PromoLevelReward[];
+  top_gifters: PromoTopGifter[];
+  discount_percent: number | null;
+  ends_at: string | null;
+}
+
 export interface HypeTrainData {
   id: string;
   broadcaster_user_id: string;
@@ -3906,6 +3999,8 @@ export interface HypeTrainData {
   gift_art?: string | null;
   /** The kind of train and how the bar draws it (Rust's watch). */
   look?: HypeTrainLookData;
+  /** Bonus Round / Promo Train gift sub leveling payload when active. */
+  promo?: PromoTrainDetails | null;
 }
 
 /** A chatter's sub in a channel, with its words. Mirrors `SubStanding` in

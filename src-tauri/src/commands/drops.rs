@@ -6,8 +6,10 @@ lazy_static::lazy_static! { static ref HTTP_CLIENT: reqwest::Client = crate::ser
 use crate::models::drops::*;
 use crate::models::settings::AppState;
 use crate::services::drops_auth_service::{DropsAuthService, DropsDeviceCodeInfo};
+use crate::services::i18n::{t, t_args};
 use log::{debug, error, warn};
 use crate::rt::AppHandle;
+use sn_i18n::FluentValue;
 use tauri::{Emitter, Manager, State};
 
 /// The Drops page model (services/drops_overview.rs): campaigns joined with
@@ -72,11 +74,15 @@ pub(crate) async fn build_drops_overview(
             None
         };
         // Campaigns and inventory are independent reads; fetch them together.
+        // Only record a fetch timestamp when campaigns came from the bounded
+        // cached/fresh read (not an unbounded reuse_campaigns snapshot after a
+        // claim), so inventory reconciliation never demotes newly-launched
+        // campaigns against a stale snapshot (SN-725).
         let campaigns = async {
             match cached {
-                Some(campaigns) => Some(campaigns),
-                None => match drops_service.get_all_active_campaigns_cached().await {
-                    Ok(campaigns) => Some(campaigns),
+                Some(campaigns) => Some((campaigns, None)),
+                None => match drops_service.get_all_active_campaigns_cached_with_ts().await {
+                    Ok((campaigns, fetched_at)) => Some((campaigns, Some(fetched_at))),
                     Err(e) => {
                         log::warn!("[Drops] overview: campaign list failed: {}", e);
                         None
@@ -118,9 +124,17 @@ pub(crate) async fn build_drops_overview(
     // empty list there made the next good read announce every campaign).
     let (campaigns_ok, inventory_ok) = (campaigns.is_some(), inventory.is_some());
     let complete = campaigns_ok && inventory_ok;
-    let campaigns = campaigns.unwrap_or_default();
+    let (campaigns, campaigns_fetched_at) = campaigns.unwrap_or_else(|| (Vec::new(), None));
     let build = || {
-        let mut built = drops_overview::overview(&campaigns, progress, inventory, statistics, known, &locked);
+        let mut built = drops_overview::overview_with_campaigns_fetched_at(
+            &campaigns,
+            campaigns_fetched_at,
+            progress,
+            inventory,
+            statistics,
+            known,
+            &locked,
+        );
         built.favorite_games = favorites.clone();
         built.inventory_stale = inventory_stale;
         built
@@ -244,6 +258,8 @@ fn apply_drops_patch(
     current: &DropsSettings,
     patch: serde_json::Map<String, serde_json::Value>,
 ) -> Result<DropsSettings, String> {
+    let touches_priority = patch.contains_key("priority_games");
+    let touches_excluded = patch.contains_key("excluded_games");
     let mut value = serde_json::to_value(current).map_err(|e| e.to_string())?;
     let fields = value
         .as_object_mut()
@@ -251,7 +267,24 @@ fn apply_drops_patch(
     for (key, v) in patch {
         fields.insert(key, v);
     }
-    serde_json::from_value(value).map_err(|e| format!("Invalid drops settings change: {e}"))
+    let mut next: DropsSettings =
+        serde_json::from_value(value).map_err(|e| format!("Invalid drops settings change: {e}"))?;
+    // Keep priority_games and excluded_games mutually exclusive (SN-633):
+    // adding a game to priority removes it from excluded, and vice versa.
+    if touches_priority && !touches_excluded {
+        let prio: std::collections::HashSet<String> =
+            next.priority_games.iter().map(|g| g.to_lowercase()).collect();
+        next.excluded_games.retain(|g| !prio.contains(&g.to_lowercase()));
+    } else if touches_excluded && !touches_priority {
+        let excl: std::collections::HashSet<String> =
+            next.excluded_games.iter().map(|g| g.to_lowercase()).collect();
+        next.priority_games.retain(|g| !excl.contains(&g.to_lowercase()));
+    } else if touches_priority && touches_excluded {
+        let excl: std::collections::HashSet<String> =
+            next.excluded_games.iter().map(|g| g.to_lowercase()).collect();
+        next.priority_games.retain(|g| !excl.contains(&g.to_lowercase()));
+    }
+    Ok(next)
 }
 
 /// The one way drops settings are saved: the drops service, the main settings,
@@ -285,13 +318,13 @@ pub async fn apply_drops_settings(
         app_settings.drops = next.clone();
     }
 
-    // Save to disk through the shared (debounced) settings writer; the state
-    // update above is what the flusher snapshots.
+    // Flush synchronously to disk so toggling automation / channel points
+    // farming off right before exit is never lost to the 2s debounce (SN-534).
     let settings_to_save = {
         let app_settings = state.settings.lock().map_err(|e| e.to_string())?;
         app_settings.clone()
     };
-    crate::commands::settings::write_settings_to_disk(&settings_to_save)?;
+    crate::commands::settings::write_settings_to_disk_sync(&settings_to_save)?;
 
     // Keep the realtime points socket in line with the automation master toggle so
     // the plugin's background earns start (or stop) producing channel-points
@@ -307,7 +340,16 @@ pub async fn apply_drops_settings(
     let _ = app.emit(DROPS_SETTINGS_UPDATED_EVENT, &next);
     state.plugin_host.push_drops_settings();
     #[cfg(desktop)]
-    crate::services::background_mode::on_drops_settings_saved(app, &previous, &next);
+    {
+        if previous.pause_for_watched_drops != next.pause_for_watched_drops {
+            state.watch_heartbeat.wake_follow();
+            let app_clone = app.clone();
+            tauri::async_runtime::spawn(async move {
+                crate::plugin_host::events::push_viewer_watching(&app_clone, false).await;
+            });
+        }
+        crate::services::background_mode::on_drops_settings_saved(app, &previous, &next);
+    }
     #[cfg(not(desktop))]
     let _ = previous;
     Ok(())
@@ -406,7 +448,14 @@ async fn drop_games(state: &State<'_, AppState>) -> Vec<crate::services::game_su
     };
     let mut games: Vec<GameSuggestion> = Vec::new();
     for c in campaigns.iter().filter(|c| !c.game_name.trim().is_empty()) {
-        match games.iter_mut().find(|g| g.name.eq_ignore_ascii_case(&c.game_name)) {
+        let existing = games.iter_mut().find(|g| {
+            if !c.game_id.is_empty() {
+                g.id == c.game_id
+            } else {
+                g.name.eq_ignore_ascii_case(&c.game_name)
+            }
+        });
+        match existing {
             Some(g) => {
                 g.drop_campaigns += 1;
                 if g.box_art_url.is_empty() {
@@ -509,6 +558,7 @@ pub async fn claim_drop(
     );
     // A claimed reward can be a badge; the missing-badges list should drop it now.
     crate::services::badge_standing::collection_may_have_changed(&app_handle);
+    crate::services::emote_standing::rewards_may_have_changed();
     // The claim went through, so the drops count the accolades read has moved.
     crate::services::own_accolades::poke(crate::services::own_accolades::Poke::DropClaim);
     Ok(match outcome {
@@ -1129,12 +1179,12 @@ pub async fn vote_on_poll(
     // cost channel points, not offered here). A second one is refused here
     // rather than sent.
     if crate::services::slash_commands::my_poll_vote(&poll_id).is_some() {
-        return Err("You already voted in this poll".into());
+        return Err(t("rs-drops-poll-already-voted"));
     }
 
     let token = DropsAuthService::get_token()
         .await
-        .map_err(|e| format!("Failed to get token: {}", e))?;
+        .map_err(|e| t_args("rs-drops-poll-token-failed", &[("error", FluentValue::from(e.to_string()))]))?;
 
     let client = HTTP_CLIENT.clone();
 
@@ -1145,13 +1195,13 @@ pub async fn vote_on_poll(
         .header("Authorization", format!("OAuth {}", token))
         .send()
         .await
-        .map_err(|e| format!("Failed to validate token: {}", e))?
+        .map_err(|e| t_args("rs-drops-poll-validate-failed", &[("error", FluentValue::from(e.to_string()))]))?
         .json()
         .await
-        .map_err(|e| format!("Failed to parse token validation: {}", e))?;
+        .map_err(|e| t_args("rs-drops-poll-parse-validation-failed", &[("error", FluentValue::from(e.to_string()))]))?;
     let user_id = validate["user_id"]
         .as_str()
-        .ok_or("Could not resolve voter id from drops token")?
+        .ok_or_else(|| t("rs-drops-poll-voter-id-failed"))?
         .to_string();
 
     // Fresh 32-char hex idempotency key per vote (matches the web client's voteID).
@@ -1183,12 +1233,12 @@ pub async fn vote_on_poll(
         }))
         .send()
         .await
-        .map_err(|e| format!("Failed to send vote request: {}", e))?;
+        .map_err(|e| t_args("rs-drops-poll-send-failed", &[("error", FluentValue::from(e.to_string()))]))?;
 
     let result: serde_json::Value = response
         .json()
         .await
-        .map_err(|e| format!("Failed to parse vote response: {}", e))?;
+        .map_err(|e| t_args("rs-drops-poll-parse-failed", &[("error", FluentValue::from(e.to_string()))]))?;
 
     // Surface a GQL-level error (stale hash, bad token) if present.
     if let Some(errors) = result.get("errors").and_then(|v| v.as_array()) {
@@ -1196,8 +1246,9 @@ pub async fn vote_on_poll(
             let msg = first
                 .get("message")
                 .and_then(|v| v.as_str())
-                .unwrap_or("unknown GQL error");
-            return Err(format!("Vote failed: {}", msg));
+                .map(str::to_string)
+                .unwrap_or_else(|| t("rs-drops-poll-unknown-gql-error"));
+            return Err(t_args("rs-drops-poll-vote-failed", &[("error", FluentValue::from(msg.as_str()))]));
         }
     }
 
@@ -1208,7 +1259,7 @@ pub async fn vote_on_poll(
                 .get("code")
                 .and_then(|v| v.as_str())
                 .unwrap_or("UNKNOWN");
-            return Err(format!("Vote rejected: {}", code));
+            return Err(t_args("rs-drops-poll-vote-rejected", &[("code", FluentValue::from(code))]));
         }
     }
 
@@ -1387,7 +1438,7 @@ fn redemptions_this_stream(reward: &serde_json::Value) -> Option<i32> {
         .map(|v| v as i32)
 }
 
-use crate::services::channel_rewards::{built_in_description, HIGHLIGHTED_MESSAGE_REWARD, SUB_MODE_BYPASS_REWARD};
+use crate::services::channel_rewards::{built_in_description_text, HIGHLIGHTED_MESSAGE_REWARD, SUB_MODE_BYPASS_REWARD};
 
 /// Parse an automatic (built-in) reward from the GQL response
 fn parse_automatic_reward(
@@ -1405,13 +1456,13 @@ fn parse_automatic_reward(
 
     // Convert type to human-readable title for Channel Points rewards only
     let title = match reward_type {
-        "SEND_HIGHLIGHTED_MESSAGE" => "Highlight My Message".to_string(),
-        "SINGLE_MESSAGE_BYPASS_SUB_MODE" => "Send a Message in Sub-Only Mode".to_string(),
-        "RANDOM_SUB_EMOTE_UNLOCK" => "Unlock a Random Sub Emote".to_string(),
-        "CHOSEN_SUB_EMOTE_UNLOCK" => "Choose an Emote to Unlock".to_string(),
-        "CHOSEN_MODIFIED_SUB_EMOTE_UNLOCK" => "Modify a Single Emote".to_string(),
-        "SEND_GIGANTIFIED_EMOTE" => "Gigantify an Emote".to_string(),
-        _ => reward_type.replace('_', " ").to_string(),
+        "SEND_HIGHLIGHTED_MESSAGE" => t("rs-drops-reward-highlight"),
+        "SINGLE_MESSAGE_BYPASS_SUB_MODE" => t("rs-drops-reward-sub-mode"),
+        "RANDOM_SUB_EMOTE_UNLOCK" => t("rs-drops-reward-random-emote"),
+        "CHOSEN_SUB_EMOTE_UNLOCK" => t("rs-drops-reward-choose-emote"),
+        "CHOSEN_MODIFIED_SUB_EMOTE_UNLOCK" => t("rs-drops-reward-modify-emote"),
+        "SEND_GIGANTIFIED_EMOTE" => t("rs-drops-reward-gigantify-emote"),
+        _ => reward_type.replace('_', " "),
     };
 
     // Cost lookup for automatic rewards: streamer's override `cost` if set, else
@@ -1479,7 +1530,7 @@ fn parse_automatic_reward(
         redemptions_redeemed_current_stream: redemptions_this_stream(reward),
         is_sub_only: false,
         is_hidden_for_subs: reward["isHiddenForSubs"].as_bool().unwrap_or(false),
-        description: built_in_description(reward_type).map(str::to_string),
+        description: built_in_description_text(reward_type),
         availability: Default::default(),
         view: Default::default(),
     })
@@ -1659,7 +1710,7 @@ async fn points_context(
     }
     crate::services::twitch_service::TwitchService::gql_public_read(body.clone())
         .await
-        .map_err(|e| format!("Failed to fetch channel rewards: {e}"))
+        .map_err(|e| t_args("rs-drops-fetch-rewards-failed", &[("error", FluentValue::from(e.to_string()))]))
 }
 
 #[tauri::command]
@@ -1782,9 +1833,15 @@ pub async fn redeem_channel_reward(
     const REDEEM_CUSTOM_REWARD_HASH: &str =
         "d56249a7adb4978898ea3412e196688d4ac3cea1c0c2dfd65561d229ea5dcc42";
 
-    let token = DropsAuthService::get_token()
-        .await
-        .map_err(|e| format!("Failed to get token: {}", e))?;
+    let token = DropsAuthService::get_token().await.map_err(|e| {
+        log::warn!(
+            "redeem_channel_reward: no Drops/Android token (channel={}, reward={}): {}",
+            channel_id,
+            reward_id,
+            e
+        );
+        crate::services::channel_rewards::signed_out_text()
+    })?;
 
     let client = HTTP_CLIENT.clone();
 
@@ -1826,21 +1883,47 @@ pub async fn redeem_channel_reward(
         }))
         .send()
         .await
-        .map_err(|e| format!("Failed to redeem reward: {}", e))?;
+        .map_err(|e| t_args("rs-drops-redeem-failed", &[("error", FluentValue::from(e.to_string()))]))?;
 
     let status = response.status();
     let response_text = response
         .text()
         .await
-        .map_err(|e| format!("Failed to read redemption response body: {}", e))?;
+        .map_err(|e| t_args("rs-drops-redeem-read-failed", &[("error", FluentValue::from(e.to_string()))]))?;
 
-    log::info!(
-        "redeem_channel_reward response (status={}, channel={}, reward={}): {}",
-        status,
-        channel_id,
-        reward_id,
-        response_text.chars().take(2000).collect::<String>()
-    );
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        log::warn!(
+            "redeem_channel_reward unauthorized (401, channel={}, reward={}): {}",
+            channel_id,
+            reward_id,
+            response_text.chars().take(500).collect::<String>()
+        );
+        return Ok(crate::models::drops::RedemptionResult {
+            success: false,
+            error_code: Some("UNAUTHENTICATED".to_string()),
+            error_message: Some(crate::services::channel_rewards::signed_out_text()),
+            new_balance: None,
+            unlocked_emote: None,
+        });
+    }
+
+    if !status.is_success() {
+        log::warn!(
+            "redeem_channel_reward non-2xx (status={}, channel={}, reward={}): {}",
+            status,
+            channel_id,
+            reward_id,
+            response_text.chars().take(1000).collect::<String>()
+        );
+    } else {
+        log::info!(
+            "redeem_channel_reward response (status={}, channel={}, reward={}): {}",
+            status,
+            channel_id,
+            reward_id,
+            response_text.chars().take(2000).collect::<String>()
+        );
+    }
 
     let result: serde_json::Value = match serde_json::from_str(&response_text) {
         Ok(v) => v,
@@ -1850,7 +1933,7 @@ pub async fn redeem_channel_reward(
                 e,
                 response_text.chars().take(2000).collect::<String>()
             );
-            return Err(format!("Failed to parse redemption response: {}", e));
+            return Err(t_args("rs-drops-redeem-parse-failed", &[("error", FluentValue::from(e.to_string()))]));
         }
     };
 
@@ -1859,7 +1942,8 @@ pub async fn redeem_channel_reward(
         if !errors.is_empty() {
             let msg = errors[0]["message"]
                 .as_str()
-                .unwrap_or("unknown GraphQL error");
+                .map(str::to_string)
+                .unwrap_or_else(|| t("rs-drops-unknown-graphql-error"));
             let code = errors[0]["extensions"]["code"].as_str().unwrap_or("");
             log::error!(
                 "redeem_channel_reward GraphQL errors: {}",
@@ -1872,7 +1956,7 @@ pub async fn redeem_channel_reward(
                 } else {
                     code.to_string()
                 }),
-                error_message: Some(format!("Twitch GQL error: {}", msg)),
+                error_message: Some(t_args("rs-drops-twitch-gql-error", &[("error", FluentValue::from(msg.as_str()))])),
                 new_balance: None,
                 unlocked_emote: None,
             });
@@ -1898,21 +1982,23 @@ pub async fn redeem_channel_reward(
                     unlocked_emote: None,
                 });
             }
+            log::warn!(
+                "redeem_channel_reward Twitch error (channel={}, reward={}): code={}",
+                channel_id,
+                reward_id,
+                error_code
+            );
             return Ok(crate::models::drops::RedemptionResult {
                 success: false,
                 error_code: Some(error_code.to_string()),
                 error_message: Some(match error_code {
-                    "INSUFFICIENT_POINTS" => "Not enough channel points".to_string(),
-                    "NOT_AVAILABLE" => "Reward is not available".to_string(),
-                    "MAX_PER_STREAM_EXCEEDED" => {
-                        "Maximum redemptions per stream reached".to_string()
-                    }
-                    "MAX_PER_USER_PER_STREAM_EXCEEDED" => {
-                        "You've already redeemed this reward".to_string()
-                    }
-                    "COOLDOWN" => "Reward is on cooldown".to_string(),
-                    "PROPERTIES_MISMATCH" => "The reward changed. Reopen rewards and try again".to_string(),
-                    _ => format!("Redemption failed: {}", error_code),
+                    "INSUFFICIENT_POINTS" => t("rs-drops-err-not-enough-points"),
+                    "NOT_AVAILABLE" => t("rs-drops-err-reward-unavailable"),
+                    "MAX_PER_STREAM_EXCEEDED" => t("rs-drops-err-max-per-stream"),
+                    "MAX_PER_USER_PER_STREAM_EXCEEDED" => t("rs-drops-err-already-redeemed"),
+                    "COOLDOWN" => t("rs-drops-err-cooldown"),
+                    "PROPERTIES_MISMATCH" => t("rs-drops-err-reward-changed"),
+                    _ => t_args("rs-drops-err-redemption-code", &[("code", FluentValue::from(error_code))]),
                 }),
                 new_balance: None,
                 unlocked_emote: None,
@@ -1944,7 +2030,7 @@ pub async fn redeem_channel_reward(
     Ok(crate::models::drops::RedemptionResult {
         success: false,
         error_code: Some("UNKNOWN".to_string()),
-        error_message: Some("Unexpected response from Twitch".to_string()),
+        error_message: Some(t("rs-drops-err-unexpected-response")),
         new_balance: None,
         unlocked_emote: None,
     })
@@ -1963,9 +2049,14 @@ pub async fn send_highlighted_message(
     // Use mobile client ID - less strict integrity requirements than web
     const CLIENT_ID: &str = env!("TWITCH_ANDROID_CLIENT_ID");
 
-    let token = DropsAuthService::get_token()
-        .await
-        .map_err(|e| format!("Failed to get token: {}", e))?;
+    let token = DropsAuthService::get_token().await.map_err(|e| {
+        log::warn!(
+            "send_highlighted_message: no Drops/Android token (channel={}): {}",
+            channel_id,
+            e
+        );
+        crate::services::channel_rewards::signed_out_text()
+    })?;
 
     let client = HTTP_CLIENT.clone();
 
@@ -2001,12 +2092,24 @@ pub async fn send_highlighted_message(
         }))
         .send()
         .await
-        .map_err(|e| format!("Failed to send highlighted message: {}", e))?;
+        .map_err(|e| t_args("rs-drops-highlight-send-failed", &[("error", FluentValue::from(e.to_string()))]))?;
+
+    let status = response.status();
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        log::warn!("send_highlighted_message unauthorized (401, channel={})", channel_id);
+        return Ok(crate::models::drops::RedemptionResult {
+            success: false,
+            error_code: Some("UNAUTHENTICATED".to_string()),
+            error_message: Some(crate::services::channel_rewards::signed_out_text()),
+            new_balance: None,
+            unlocked_emote: None,
+        });
+    }
 
     let result: serde_json::Value = response
         .json()
         .await
-        .map_err(|e| format!("Failed to parse response: {}", e))?;
+        .map_err(|e| t_args("rs-drops-parse-response-failed", &[("error", FluentValue::from(e.to_string()))]))?;
 
     debug!(
         "[SendHighlightedMessage] Response: {}",
@@ -2019,11 +2122,17 @@ pub async fn send_highlighted_message(
             let error_msg = errors
                 .first()
                 .and_then(|e| e["message"].as_str())
-                .unwrap_or("Unknown error");
+                .map(str::to_string)
+                .unwrap_or_else(|| t("rs-drops-unknown-error"));
+            log::warn!(
+                "channel_points_gql error (channel={}): {}",
+                channel_id,
+                error_msg
+            );
             return Ok(crate::models::drops::RedemptionResult {
                 success: false,
                 error_code: Some("GQL_ERROR".to_string()),
-                error_message: Some(error_msg.to_string()),
+                error_message: Some(error_msg),
                 new_balance: None,
                 unlocked_emote: None,
             });
@@ -2050,12 +2159,10 @@ pub async fn send_highlighted_message(
             success: false,
             error_code: Some(error_code.to_string()),
             error_message: Some(match error_code {
-                "INSUFFICIENT_POINTS" => "Not enough channel points".to_string(),
-                "MESSAGE_TOO_LONG" => "Message is too long".to_string(),
-                "RATE_LIMITED" => {
-                    "Please wait before sending another highlighted message".to_string()
-                }
-                _ => format!("Failed to send: {}", error_code),
+                "INSUFFICIENT_POINTS" => t("rs-drops-err-not-enough-points"),
+                "MESSAGE_TOO_LONG" => t("rs-drops-err-message-too-long"),
+                "RATE_LIMITED" => t("rs-drops-err-highlight-rate-limited"),
+                _ => t_args("rs-drops-err-send-code", &[("code", FluentValue::from(error_code))]),
             }),
             new_balance: None,
             unlocked_emote: None,
@@ -2082,7 +2189,7 @@ pub async fn send_highlighted_message(
     Ok(crate::models::drops::RedemptionResult {
         success: false,
         error_code: Some("UNKNOWN".to_string()),
-        error_message: Some("Unexpected response from Twitch".to_string()),
+        error_message: Some(t("rs-drops-err-unexpected-response")),
         new_balance: None,
         unlocked_emote: None,
     })
@@ -2102,31 +2209,32 @@ pub async fn send_sub_mode_message(
     use crate::services::channel_rewards as rewards;
     use crate::services::drops_auth_service::DropsAuthService;
 
-    let refuse = |code: &str, text: &str| crate::models::drops::RedemptionResult {
+    let refuse = |code: &str, text: String| crate::models::drops::RedemptionResult {
         success: false,
         error_code: Some(code.to_string()),
-        error_message: Some(text.to_string()),
+        error_message: Some(text),
         new_balance: None,
         unlocked_emote: None,
     };
     let message = message.trim();
     if message.is_empty() {
-        return Ok(refuse("EMPTY", "Type a message first"));
+        return Ok(refuse("EMPTY", t("rs-drops-err-empty-message")));
     }
     if message.chars().count() > rewards::CHAT_MESSAGE_MAX {
-        return Ok(refuse("TOO_LONG", "That message is longer than 500 characters"));
+        return Ok(refuse("TOO_LONG", t("rs-drops-err-over-500-chars")));
     }
     // Twitch only takes it while chat is sub-only and the viewer cannot
     // already chat there; a stale view never spends.
-    if let Some((code, text)) = rewards::sub_mode_send_refusal(&channel_login) {
+    if let Some((code, text)) = rewards::sub_mode_send_refusal_text(&channel_login) {
         return Ok(refuse(code, text));
     }
 
     // Same client and credential as the other built-in reward redeems.
     const CLIENT_ID: &str = env!("TWITCH_ANDROID_CLIENT_ID");
-    let token = DropsAuthService::get_token()
-        .await
-        .map_err(|e| format!("Failed to get token: {}", e))?;
+    let token = DropsAuthService::get_token().await.map_err(|e| {
+        log::warn!("send_sub_mode_message: no Drops/Android token (channel={}): {}", channel_id, e);
+        crate::services::channel_rewards::signed_out_text()
+    })?;
     // The menu keeps one id per message, so a retry after a lost answer is
     // recognised by Twitch instead of posting and charging twice.
     let transaction_id = rewards::transaction_id_or_new(transaction_id);
@@ -2147,7 +2255,7 @@ pub async fn send_sub_mode_message(
         Ok(r) => r,
         Err(e) => {
             log::warn!("send_sub_mode_message channel={} transport error: {}", channel_id, e);
-            return Ok(refuse("NETWORK", "Couldn't reach Twitch. Check your connection and try again"));
+            return Ok(refuse("NETWORK", t("rs-drops-err-unreachable")));
         }
     };
     let status = response.status().as_u16();
@@ -2155,7 +2263,7 @@ pub async fn send_sub_mode_message(
         Ok(b) => b,
         Err(e) => {
             log::warn!("send_sub_mode_message channel={} status={} unreadable body: {}", channel_id, status, e);
-            return Ok(refuse("NETWORK", "Couldn't reach Twitch. Check your connection and try again"));
+            return Ok(refuse("NETWORK", t("rs-drops-err-unreachable")));
         }
     };
     let parsed: serde_json::Value = serde_json::from_str(&body).unwrap_or(serde_json::Value::Null);
@@ -2190,9 +2298,10 @@ pub async fn unlock_random_emote(
     // Use mobile client ID - less strict integrity requirements
     const CLIENT_ID: &str = env!("TWITCH_ANDROID_CLIENT_ID");
 
-    let token = DropsAuthService::get_token()
-        .await
-        .map_err(|e| format!("Failed to get token: {}", e))?;
+    let token = DropsAuthService::get_token().await.map_err(|e| {
+        log::warn!("unlock_emote: no Drops/Android token (channel={}): {}", channel_id, e);
+        crate::services::channel_rewards::signed_out_text()
+    })?;
 
     let client = HTTP_CLIENT.clone();
 
@@ -2226,12 +2335,24 @@ pub async fn unlock_random_emote(
         }))
         .send()
         .await
-        .map_err(|e| format!("Failed to unlock emote: {}", e))?;
+        .map_err(|e| t_args("rs-drops-unlock-emote-failed", &[("error", FluentValue::from(e.to_string()))]))?;
+
+    let status = response.status();
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        log::warn!("unlock_emote unauthorized (401, channel={})", channel_id);
+        return Ok(crate::models::drops::RedemptionResult {
+            success: false,
+            error_code: Some("UNAUTHENTICATED".to_string()),
+            error_message: Some(crate::services::channel_rewards::signed_out_text()),
+            new_balance: None,
+            unlocked_emote: None,
+        });
+    }
 
     let result: serde_json::Value = response
         .json()
         .await
-        .map_err(|e| format!("Failed to parse response: {}", e))?;
+        .map_err(|e| t_args("rs-drops-parse-response-failed", &[("error", FluentValue::from(e.to_string()))]))?;
 
     debug!(
         "[UnlockRandomEmote] Response: {}",
@@ -2244,11 +2365,17 @@ pub async fn unlock_random_emote(
             let error_msg = errors
                 .first()
                 .and_then(|e| e["message"].as_str())
-                .unwrap_or("Unknown error");
+                .map(str::to_string)
+                .unwrap_or_else(|| t("rs-drops-unknown-error"));
+            log::warn!(
+                "channel_points_gql error (channel={}): {}",
+                channel_id,
+                error_msg
+            );
             return Ok(crate::models::drops::RedemptionResult {
                 success: false,
                 error_code: Some("GQL_ERROR".to_string()),
-                error_message: Some(error_msg.to_string()),
+                error_message: Some(error_msg),
                 new_balance: None,
                 unlocked_emote: None,
             });
@@ -2265,10 +2392,10 @@ pub async fn unlock_random_emote(
             success: false,
             error_code: Some(error_code.to_string()),
             error_message: Some(match error_code {
-                "INSUFFICIENT_POINTS" => "Not enough channel points".to_string(),
-                "NOT_AVAILABLE" => "Emote unlock not available".to_string(),
-                "ALREADY_UNLOCKED" => "You've already unlocked all emotes".to_string(),
-                _ => format!("Failed to unlock: {}", error_code),
+                "INSUFFICIENT_POINTS" => t("rs-drops-err-not-enough-points"),
+                "NOT_AVAILABLE" => t("rs-drops-err-emote-unlock-unavailable"),
+                "ALREADY_UNLOCKED" => t("rs-drops-err-all-emotes-unlocked"),
+                _ => t_args("rs-drops-err-unlock-code", &[("code", FluentValue::from(error_code))]),
             }),
             new_balance: None,
             unlocked_emote: None,
@@ -2286,8 +2413,8 @@ pub async fn unlock_random_emote(
                 let name = emote["token"]
                     .as_str()
                     .or_else(|| emote["name"].as_str())
-                    .unwrap_or("Unknown")
-                    .to_string();
+                    .map(str::to_string)
+                    .unwrap_or_else(|| t("rs-drops-unknown-emote"));
                 // Build emote image URL (Twitch CDN format)
                 let image_url = emote["images"]["url"]
                     .as_str()
@@ -2323,7 +2450,7 @@ pub async fn unlock_random_emote(
     Ok(crate::models::drops::RedemptionResult {
         success: false,
         error_code: Some("UNKNOWN".to_string()),
-        error_message: Some("Unexpected response from Twitch".to_string()),
+        error_message: Some(t("rs-drops-err-unexpected-response")),
         new_balance: None,
         unlocked_emote: None,
     })
@@ -2355,9 +2482,10 @@ pub async fn get_modifiable_emotes(channel_id: String) -> Result<Vec<ModifiableE
     // Use mobile Android client ID
     const CLIENT_ID: &str = env!("TWITCH_ANDROID_CLIENT_ID");
 
-    let token = DropsAuthService::get_token()
-        .await
-        .map_err(|e| format!("Failed to get token: {}", e))?;
+    let token = DropsAuthService::get_token().await.map_err(|e| {
+        log::warn!("get_modifiable_emotes: no Drops/Android token (channel={}): {}", channel_id, e);
+        crate::services::channel_rewards::signed_out_text()
+    })?;
 
     let client = HTTP_CLIENT.clone();
 
@@ -2386,12 +2514,17 @@ pub async fn get_modifiable_emotes(channel_id: String) -> Result<Vec<ModifiableE
         }))
         .send()
         .await
-        .map_err(|e| format!("Failed to fetch modifiable emotes: {}", e))?;
+        .map_err(|e| t_args("rs-drops-fetch-modifiable-failed", &[("error", FluentValue::from(e.to_string()))]))?;
+
+    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+        log::warn!("get_modifiable_emotes unauthorized (401, channel={})", channel_id);
+        return Err(crate::services::channel_rewards::signed_out_text());
+    }
 
     let result: serde_json::Value = response
         .json()
         .await
-        .map_err(|e| format!("Failed to parse response: {}", e))?;
+        .map_err(|e| t_args("rs-drops-parse-response-failed", &[("error", FluentValue::from(e.to_string()))]))?;
 
     debug!(
         "[ChannelPointsContext] Fetching emote variants for channel {}",
@@ -2494,9 +2627,10 @@ pub async fn unlock_modified_emote(
     // Use mobile Android client ID
     const CLIENT_ID: &str = env!("TWITCH_ANDROID_CLIENT_ID");
 
-    let token = DropsAuthService::get_token()
-        .await
-        .map_err(|e| format!("Failed to get token: {}", e))?;
+    let token = DropsAuthService::get_token().await.map_err(|e| {
+        log::warn!("get_modifiable_emotes: no Drops/Android token (channel={}): {}", channel_id, e);
+        crate::services::channel_rewards::signed_out_text()
+    })?;
 
     let client = HTTP_CLIENT.clone();
 
@@ -2535,12 +2669,24 @@ pub async fn unlock_modified_emote(
         }))
         .send()
         .await
-        .map_err(|e| format!("Failed to unlock emote: {}", e))?;
+        .map_err(|e| t_args("rs-drops-unlock-emote-failed", &[("error", FluentValue::from(e.to_string()))]))?;
+
+    let status = response.status();
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        log::warn!("unlock_emote unauthorized (401, channel={})", channel_id);
+        return Ok(crate::models::drops::RedemptionResult {
+            success: false,
+            error_code: Some("UNAUTHENTICATED".to_string()),
+            error_message: Some(crate::services::channel_rewards::signed_out_text()),
+            new_balance: None,
+            unlocked_emote: None,
+        });
+    }
 
     let result: serde_json::Value = response
         .json()
         .await
-        .map_err(|e| format!("Failed to parse response: {}", e))?;
+        .map_err(|e| t_args("rs-drops-parse-response-failed", &[("error", FluentValue::from(e.to_string()))]))?;
 
     debug!(
         "[UnlockModifiedEmote] Response: {}",
@@ -2553,11 +2699,12 @@ pub async fn unlock_modified_emote(
             let error_msg = errors[0]
                 .get("message")
                 .and_then(|m| m.as_str())
-                .unwrap_or("Unknown error");
+                .map(str::to_string)
+                .unwrap_or_else(|| t("rs-drops-unknown-error"));
             return Ok(crate::models::drops::RedemptionResult {
                 success: false,
                 error_code: Some("GQL_ERROR".to_string()),
-                error_message: Some(error_msg.to_string()),
+                error_message: Some(error_msg),
                 new_balance: None,
                 unlocked_emote: None,
             });
@@ -2575,11 +2722,11 @@ pub async fn unlock_modified_emote(
             success: error_code == "EMOTE_ALREADY_ENTITLED", // Already owned counts as success
             error_code: Some(error_code.to_string()),
             error_message: Some(match error_code {
-                "INSUFFICIENT_POINTS" => "Not enough channel points".to_string(),
-                "NOT_AVAILABLE" => "This reward is not available".to_string(),
-                "COOLDOWN" => "Reward is on cooldown".to_string(),
-                "EMOTE_ALREADY_ENTITLED" => "You already own this modified emote!".to_string(),
-                _ => format!("Failed to modify: {}", error_code),
+                "INSUFFICIENT_POINTS" => t("rs-drops-err-not-enough-points"),
+                "NOT_AVAILABLE" => t("rs-drops-err-this-reward-unavailable"),
+                "COOLDOWN" => t("rs-drops-err-cooldown"),
+                "EMOTE_ALREADY_ENTITLED" => t("rs-drops-err-modified-emote-owned"),
+                _ => t_args("rs-drops-err-modify-code", &[("code", FluentValue::from(error_code))]),
             }),
             new_balance: result["data"]["unlockChosenModifiedSubscriberEmote"]["balance"]
                 .as_i64()
@@ -2627,7 +2774,7 @@ pub async fn unlock_modified_emote(
     Ok(crate::models::drops::RedemptionResult {
         success: false,
         error_code: Some("UNKNOWN".to_string()),
-        error_message: Some("Unexpected response from Twitch".to_string()),
+        error_message: Some(t("rs-drops-err-unexpected-response")),
         new_balance: None,
         unlocked_emote: None,
     })
@@ -2646,9 +2793,10 @@ pub async fn unlock_chosen_emote(
     // Use mobile Android client ID
     const CLIENT_ID: &str = env!("TWITCH_ANDROID_CLIENT_ID");
 
-    let token = DropsAuthService::get_token()
-        .await
-        .map_err(|e| format!("Failed to get token: {}", e))?;
+    let token = DropsAuthService::get_token().await.map_err(|e| {
+        log::warn!("get_modifiable_emotes: no Drops/Android token (channel={}): {}", channel_id, e);
+        crate::services::channel_rewards::signed_out_text()
+    })?;
 
     let client = HTTP_CLIENT.clone();
 
@@ -2698,12 +2846,24 @@ pub async fn unlock_chosen_emote(
         .json(&payload)
         .send()
         .await
-        .map_err(|e| format!("Failed to unlock emote: {}", e))?;
+        .map_err(|e| t_args("rs-drops-unlock-emote-failed", &[("error", FluentValue::from(e.to_string()))]))?;
+
+    let status = response.status();
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        log::warn!("unlock_emote unauthorized (401, channel={})", channel_id);
+        return Ok(crate::models::drops::RedemptionResult {
+            success: false,
+            error_code: Some("UNAUTHENTICATED".to_string()),
+            error_message: Some(crate::services::channel_rewards::signed_out_text()),
+            new_balance: None,
+            unlocked_emote: None,
+        });
+    }
 
     let result: serde_json::Value = response
         .json()
         .await
-        .map_err(|e| format!("Failed to parse response: {}", e))?;
+        .map_err(|e| t_args("rs-drops-parse-response-failed", &[("error", FluentValue::from(e.to_string()))]))?;
 
     debug!(
         "[UnlockChosenEmote] Response: {}",
@@ -2716,11 +2876,12 @@ pub async fn unlock_chosen_emote(
             let error_msg = errors[0]
                 .get("message")
                 .and_then(|m| m.as_str())
-                .unwrap_or("Unknown error");
+                .map(str::to_string)
+                .unwrap_or_else(|| t("rs-drops-unknown-error"));
             return Ok(crate::models::drops::RedemptionResult {
                 success: false,
                 error_code: Some("GQL_ERROR".to_string()),
-                error_message: Some(error_msg.to_string()),
+                error_message: Some(error_msg),
                 new_balance: None,
                 unlocked_emote: None,
             });
@@ -2737,11 +2898,11 @@ pub async fn unlock_chosen_emote(
             success: error_code == "EMOTE_ALREADY_ENTITLED", // Already owned counts as success
             error_code: Some(error_code.to_string()),
             error_message: Some(match error_code {
-                "INSUFFICIENT_POINTS" => "Not enough channel points".to_string(),
-                "NOT_AVAILABLE" => "This reward is not available".to_string(),
-                "COOLDOWN" => "Reward is on cooldown".to_string(),
-                "EMOTE_ALREADY_ENTITLED" => "You already own this emote!".to_string(),
-                _ => format!("Failed to unlock: {}", error_code),
+                "INSUFFICIENT_POINTS" => t("rs-drops-err-not-enough-points"),
+                "NOT_AVAILABLE" => t("rs-drops-err-this-reward-unavailable"),
+                "COOLDOWN" => t("rs-drops-err-cooldown"),
+                "EMOTE_ALREADY_ENTITLED" => t("rs-drops-err-emote-owned"),
+                _ => t_args("rs-drops-err-unlock-code", &[("code", FluentValue::from(error_code))]),
             }),
             new_balance: result["data"]["unlockChosenSubscriberEmote"]["balance"]
                 .as_i64()
@@ -2784,7 +2945,7 @@ pub async fn unlock_chosen_emote(
     Ok(crate::models::drops::RedemptionResult {
         success: false,
         error_code: Some("UNKNOWN".to_string()),
-        error_message: Some("Unexpected response from Twitch".to_string()),
+        error_message: Some(t("rs-drops-err-unexpected-response")),
         new_balance: None,
         unlocked_emote: None,
     })

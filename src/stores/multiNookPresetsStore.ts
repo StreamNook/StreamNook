@@ -5,6 +5,7 @@ import { currentNookLayout, usemultiNookStore } from './multiNookStore';
 import { MultiNookLayout, MultiNookPreset, MultiNookPresetChannel, MultiNookPresetIcon, MultiNookSlot } from '../types';
 import { Logger } from '../utils/logger';
 import { makeKey } from '../utils/providerKey';
+import { t as translate } from '../i18n';
 
 export function slotToPresetChannel(slot: MultiNookSlot): MultiNookPresetChannel {
   return {
@@ -105,7 +106,7 @@ export const useMultiNookPresetsStore = create<MultiNookPresetsState>((set, get)
     const now = Date.now();
     const preset: MultiNookPreset = {
       id: newId(),
-      name: name.trim() || 'New preset',
+      name: name.trim() || translate('multi-nook-presets-store-new-preset'),
       channels: dedupeChannels(channels),
       ...(icon ? { icon } : {}),
       ...(layout ? { layout: cloneLayout(layout) } : {}),
@@ -151,7 +152,7 @@ export const useMultiNookPresetsStore = create<MultiNookPresetsState>((set, get)
     const now = Date.now();
     const copy: MultiNookPreset = {
       id: newId(),
-      name: `${src.name} (copy)`,
+      name: translate('multi-nook-presets-store-copy-name', { name: src.name }),
       channels: src.channels.map((ch) => ({ ...ch })),
       ...(src.icon ? { icon: { ...src.icon } } : {}),
       ...(src.layout ? { layout: cloneLayout(src.layout) } : {}),

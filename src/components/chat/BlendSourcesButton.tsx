@@ -7,6 +7,8 @@ import { ProviderMark } from '../ProviderLogo';
 import { PROVIDERS, type ProviderId } from '../../types/providers';
 import type { BlendCompanion, LinkSuggestion } from '../../hooks/useBlendCompanions';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 // The combined chat's one control in the chat header. A mark per linked
 // platform took about 22px each, and with three the header truncated its own
@@ -68,6 +70,8 @@ export function BlendSourcesButton({
   onOpenEditor: () => void;
   onClosePanel: () => void;
 }) {
+  const t = useT();
+  const fmt = useFormat();
   const [menuOpen, setMenuOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -94,12 +98,12 @@ export function BlendSourcesButton({
 
   const found = suggestions.map((s) => s.candidate.provider);
   const label = chatFrom
-    ? `Chat from ${PROVIDERS[chatFrom.provider].label}`
+    ? t('blend-sources-chat-from-platform', { platform: PROVIDERS[chatFrom.provider].label })
     : rows.length
-    ? `Combined chat: ${rows.map((r) => PROVIDERS[r.source.provider].label).join(', ')}`
+    ? t('blend-sources-combined-list', { platforms: fmt.list(rows.map((r) => PROVIDERS[r.source.provider].label)) })
     : found.length
-      ? `Also streaming on ${found.map((p) => PROVIDERS[p].label).join(' and ')}? Take a look`
-      : 'Combine chat from another platform';
+      ? t('blend-sources-take-a-look', { platforms: fmt.list(found.map((p) => PROVIDERS[p].label)) })
+      : t('blend-sources-combine');
 
   const onClick = () => {
     // The bar under the header answers first: the same button puts it away.
@@ -131,7 +135,7 @@ export function BlendSourcesButton({
 
   return (
     <>
-      <Tooltip content={menuOpen || panelOpen ? 'Close' : label} side="bottom">
+      <Tooltip content={menuOpen || panelOpen ? t('common-close') : label} side="bottom">
         <button
           ref={buttonRef}
           type="button"
@@ -167,12 +171,16 @@ export function BlendSourcesButton({
             ref={menuRef}
             onPointerDownCapture={markInside}
             role="menu"
-            aria-label="Combined chat sources"
-            className="glass-flyout fixed z-[calc(var(--sn-z-over-player-lift,0)_+_70)] w-[248px] rounded-xl p-1.5"
-            style={{ left: place.left, top: place.top }}
+            aria-label={t('blend-sources-menu')}
+            className="glass-flyout fixed z-[calc(var(--sn-z-over-player-lift,0)_+_70)] w-[248px] overflow-y-auto custom-scrollbar rounded-xl p-1.5"
+            style={{
+              left: place.left,
+              top: place.top,
+              maxHeight: Math.max(120, window.innerHeight - place.top - 8),
+            }}
           >
             <div className="px-2 pb-1 pt-0.5 text-[10px] font-semibold uppercase tracking-wider text-textMuted">
-              Chat from
+              {t('blend-sources-chat-from')}
             </div>
             {/* One platform's own chat (read it, and send to it as your account
                 there), or every linked chat together. Per streamer: it holds
@@ -193,8 +201,8 @@ export function BlendSourcesButton({
                 ))}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-semibold text-textPrimary">Combined</span>
-                <span className="block truncate text-[11px] text-textMuted">All their chats in one</span>
+                <span className="block truncate text-[13px] font-semibold text-textPrimary">{t('blend-sources-combined')}</span>
+                <span className="block truncate text-[11px] text-textMuted">{t('blend-sources-combined-desc')}</span>
               </span>
               {!chatFrom && <Check size={13} weight="bold" className="shrink-0 text-accent" aria-hidden />}
             </button>
@@ -220,7 +228,9 @@ export function BlendSourcesButton({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] font-semibold text-textPrimary">{c.channelName}</span>
                     <span className="block truncate text-[11px] text-textMuted">
-                      {c.offInSettings ? `${PROVIDERS[c.provider].label} is off in Settings` : `${PROVIDERS[c.provider].label} chat only`}
+                      {c.offInSettings
+                        ? t('blend-sources-off-in-settings', { platform: PROVIDERS[c.provider].label })
+                        : t('blend-sources-chat-only', { platform: PROVIDERS[c.provider].label })}
                     </span>
                   </span>
                   {picked && <Check size={13} weight="bold" className="shrink-0 text-accent" aria-hidden />}
@@ -229,7 +239,7 @@ export function BlendSourcesButton({
             })}
             {!chatFrom && (
               <div className="mt-1 border-t border-white/[0.06] px-2 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-textMuted">
-                In this chat
+                {t('blend-sources-in-this-chat')}
               </div>
             )}
             {(chatFrom ? [] : rows).map((r) => {
@@ -246,7 +256,7 @@ export function BlendSourcesButton({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] font-semibold text-textPrimary">{r.source.channelName}</span>
                     <span className={`block truncate text-[11px] ${r.error ? 'text-warning' : 'text-textMuted'}`}>
-                      {r.offInSettings ? `${meta.label} is off in Settings` : r.error ?? meta.label}
+                      {r.offInSettings ? t('blend-sources-off-in-settings', { platform: meta.label }) : r.error ?? meta.label}
                     </span>
                   </span>
                   <Toggle enabled={r.included} onChange={() => !r.offInSettings && onToggle(r.source)} />
@@ -266,7 +276,7 @@ export function BlendSourcesButton({
                 {suggestions.map((s) => (
                   <ProviderMark key={s.candidate.provider} provider={s.candidate.provider} size={12} />
                 ))}
-                <span className="truncate">Also streaming on {found.map((p) => PROVIDERS[p].label).join(' and ')}?</span>
+                <span className="truncate">{t('blend-sources-also-streaming', { platforms: fmt.list(found.map((p) => PROVIDERS[p].label)) })}</span>
                 {suggestionsUnseen && <span className="ml-auto h-1.5 w-1.5 flex-shrink-0 rounded-full bg-accent" aria-hidden />}
               </button>
             )}
@@ -281,7 +291,7 @@ export function BlendSourcesButton({
               className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] font-medium text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
             >
               <Plus size={11} weight="bold" />
-              Link another channel
+              {t('blend-sources-link-another')}
             </button>
           </div>,
           document.body,

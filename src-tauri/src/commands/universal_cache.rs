@@ -1,3 +1,4 @@
+use crate::services::i18n::t;
 use crate::services::universal_cache_service::{
     assign_badge_metadata_positions, auto_sync_if_stale, cache_item,
     clear_universal_cache, export_manifest_for_github,
@@ -16,7 +17,7 @@ use tauri::command;
 #[command]
 pub async fn open_universal_cache_folder() -> Result<(), String> {
     if cfg!(target_os = "ios") {
-        return Err("Opening folders is not available on iPhone".into());
+        return Err(t("rs-universal-cache-open-folder-ios"));
     }
     // On the blocking pool: resolving the folder checks the disk and may create it.
     let dir = tauri::async_runtime::spawn_blocking(get_universal_cache_dir)

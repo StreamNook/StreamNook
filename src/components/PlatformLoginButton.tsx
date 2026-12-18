@@ -6,12 +6,13 @@
 
 import { ProviderMark } from './ProviderLogo';
 import { PROVIDERS, providerLabel, type ProviderId } from '../types/providers';
+import { useT } from '../i18n';
 
 export function PlatformLoginButton({
   provider,
   onClick,
   busy = false,
-  busyLabel = 'Connecting…',
+  busyLabel,
   label,
   size = 'md',
 }: {
@@ -23,6 +24,7 @@ export function PlatformLoginButton({
   label?: string;
   size?: 'sm' | 'md';
 }) {
+  const t = useT();
   const tint = PROVIDERS[provider].color;
   const wash = (pct: number) => `color-mix(in srgb, ${tint} ${pct}%, transparent)`;
   const small = size === 'sm';
@@ -51,7 +53,9 @@ export function PlatformLoginButton({
       }}
     >
       <ProviderMark provider={provider} size={small ? 13 : 16} />
-      <span>{busy ? busyLabel : (label ?? `Login with ${providerLabel(provider)}`)}</span>
+      <span>{busy
+        ? (busyLabel ?? t('platform-login-button-connecting'))
+        : (label ?? t('platform-login-button-login-with', { platform: providerLabel(provider) }))}</span>
     </button>
   );
 }

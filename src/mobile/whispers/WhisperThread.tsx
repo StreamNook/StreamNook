@@ -17,6 +17,8 @@ import { closeInboxSheet } from '../mentions/mentionInbox';
 import { SevenTvAvatar } from '../../components/SevenTvAvatar';
 import { PinnedChatter } from '../../components/chat/PinnedChatter';
 import { Logger } from '../../utils/logger';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 import type { StoredWhisperMessage } from '../../types';
 import { InboxParts } from '../mentions/InboxParts';
 import {
@@ -100,6 +102,7 @@ const Bubble: React.FC<{ message: StoredWhisperMessage; mine: boolean; status: S
   mine,
   status,
 }) => {
+  const t = useT();
   const fainter = status?.delivery === 'sending' || status?.delivery === 'unknown';
   const refused = status?.delivery === 'not_delivered';
   const rim = refused ? 'inset 0 0 0 1px color-mix(in srgb, var(--color-error) 60%, transparent)' : MINE_RIM;
@@ -112,11 +115,11 @@ const Bubble: React.FC<{ message: StoredWhisperMessage; mine: boolean; status: S
         style={mine ? { boxShadow: `${LIT}, ${rim}` } : THEIRS}
       >
         {message.deleted ? (
-          <span className="italic text-textMuted">{WHISPER_WORDS.deleted}</span>
+          <span className="italic text-textMuted">{t(WHISPER_WORDS.deleted)}</span>
         ) : (
           <>
             <InboxParts parts={message.parts} text={message.message} emote={22} />
-            {message.edited_ms != null && <span className="ml-1.5 text-[11.5px] text-textMuted">({WHISPER_WORDS.edited})</span>}
+            {message.edited_ms != null && <span className="ml-1.5 text-[11.5px] text-textMuted">({t(WHISPER_WORDS.edited)})</span>}
           </>
         )}
       </div>
@@ -129,8 +132,9 @@ const Status: React.FC<{ status: StatusLine; conversationKey: string; messageId:
   status,
   conversationKey,
   messageId,
-}) =>
-  status.actions ? (
+}) => {
+  const t = useT();
+  return status.actions ? (
     <div className="self-end max-w-[78%] flex flex-col items-end gap-0.5 pt-1 pr-1 text-[12.5px] text-right" role="alert">
       <span className="text-textSecondary">
         <WarningCircle size={14} weight="fill" className="inline-block align-[-2px] mr-1.5 text-error" />
@@ -143,7 +147,7 @@ const Status: React.FC<{ status: StatusLine; conversationKey: string; messageId:
           onClick={() => retryWhisper(conversationKey, messageId)}
           className="font-semibold text-accent-on-surface active:opacity-70"
         >
-          {WHISPER_WORDS.retry}
+          {t(WHISPER_WORDS.retry)}
         </button>
         <button
           type="button"
@@ -151,19 +155,22 @@ const Status: React.FC<{ status: StatusLine; conversationKey: string; messageId:
           onClick={() => discardWhisper(conversationKey, messageId)}
           className="text-textMuted active:text-textPrimary"
         >
-          {WHISPER_WORDS.discard}
+          {t(WHISPER_WORDS.discard)}
         </button>
       </span>
     </div>
   ) : (
     <span className="self-end pt-1 pr-1 text-[11.5px] text-textMuted">{status.label}</span>
   );
+};
 
 /** One conversation: the thread, oldest at the top, and the composer, in the
  *  inbox that opened it. In the inbox sheet, the sheet brings the grabber, rides
  *  the keyboard and clears the gesture bar; You > Inbox pads for them itself.
  *  `onBack` returns to the inbox's list (Archive goes there too). */
 export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => void }> = ({ conversationKey, onBack }) => {
+  const t = useT();
+  const fmt = useFormat();
   const revision = useWhispersStore((s) => s.revision);
   const lastUpdate = useWhispersStore((s) => s.lastUpdate);
   const [thread, setThread] = useState<ThreadState | null>(null);
@@ -246,12 +253,12 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
   }, [lastUpdate, conversationKey]);
 
   useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 60_000);
-    return () => window.clearInterval(t);
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
   }, []);
 
   const messages = useMemo(() => thread?.messages ?? [], [thread]);
-  const items = useMemo(() => threadItems(messages, now), [messages, now]);
+  const items = useMemo(() => threadItems(messages, now, t, fmt), [messages, now, t, fmt]);
 
   // Opened at the newest message, kept there as messages arrive unless you
   // scrolled up to read; an older page added above keeps what you were looking at.
@@ -277,11 +284,11 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
   };
 
   const showEarlier = async () => {
-    const t = threadRef.current;
-    if (!t || older === 'loading' || !t.cursor) return;
+    const loadedThread = threadRef.current;
+    if (!loadedThread || older === 'loading' || !loadedThread.cursor) return;
     setOlder('loading');
     try {
-      const p = await loadWhisperPage(conversationKey, t.cursor);
+      const p = await loadWhisperPage(conversationKey, loadedThread.cursor);
       rememberPosition();
       setThread((cur) => (cur ? withOlder(cur, p) : cur));
       setOlder('idle');
@@ -292,8 +299,8 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
   };
 
   const loadFromTwitch = async () => {
-    const t = threadRef.current;
-    if (!t || older === 'loading') return;
+    const loadedThread = threadRef.current;
+    if (!loadedThread || older === 'loading') return;
     setOlder('loading');
     try {
       await loadOlderFromTwitch(conversationKey);
@@ -340,11 +347,11 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
     onBack();
   };
 
-  const name = meta ? shownName(meta) : '';
+  const name = meta ? shownName(meta, t) : '';
   const olderControl = thread?.hasMoreLocal
-    ? { label: WHISPER_WORDS.showEarlier, run: showEarlier }
+    ? { label: t(WHISPER_WORDS.showEarlier), run: showEarlier }
     : thread?.olderOnTwitch
-      ? { label: WHISPER_WORDS.olderOnTwitch, run: loadFromTwitch }
+      ? { label: t(WHISPER_WORDS.olderOnTwitch), run: loadFromTwitch }
       : null;
 
   return (
@@ -355,7 +362,7 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
           type="button"
           onClick={onBack}
           className="sn-touch shrink-0 flex items-center justify-center text-textSecondary -mr-1.5"
-          aria-label="Inbox"
+          aria-label={t('whisper-thread-inbox')}
         >
           <ArrowLeft size={22} />
         </button>
@@ -371,14 +378,16 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
                 login={meta.user_login}
                 color={meta.color ?? undefined}
                 badges={meta.badges}
+                fold
+                badgeClassName="max-w-[40%]"
                 nameClassName="font-bold truncate min-w-0"
               />
             )}
           </span>
-          {meta && liveLine(meta.live) ? (
+          {meta && liveLine(meta.live, t) ? (
             <span className="flex items-center gap-1.5 min-w-0 text-[12.5px] leading-4 text-textSecondary">
               <span className="w-1.5 h-1.5 shrink-0 rounded-full bg-live" aria-hidden />
-              <span className="truncate">{liveLine(meta.live)}</span>
+              <span className="truncate">{liveLine(meta.live, t)}</span>
             </span>
           ) : (
             meta && <span className="truncate text-[12.5px] leading-4 text-textMuted">@{meta.user_login}</span>
@@ -394,14 +403,14 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
             }}
             className="glaze-inset shrink-0 h-10 px-3.5 rounded-[13px] bg-white/[0.06] text-[14px] font-semibold text-textPrimary active:opacity-70"
           >
-            Watch
+            {t('common-watch')}
           </button>
         )}
         {meta && (
           <button
             type="button"
             onClick={() => void archive()}
-            aria-label={WHISPER_WORDS.archive}
+            aria-label={t(WHISPER_WORDS.archive)}
             className="sn-touch shrink-0 w-10 h-10 flex items-center justify-center rounded-[13px] text-textMuted active:text-textPrimary"
           >
             <Archive size={20} />
@@ -425,12 +434,12 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
               disabled={older === 'loading'}
               className="sn-touch px-3 text-[13px] text-textMuted active:text-textPrimary disabled:opacity-60"
             >
-              {older === 'loading' ? WHISPER_WORDS.loadingOlder : olderControl.label}
+              {older === 'loading' ? t(WHISPER_WORDS.loadingOlder) : olderControl.label}
             </button>
-            {older === 'failed' && <span className="text-[12px] text-textMuted">{WHISPER_WORDS.olderFailed}</span>}
+            {older === 'failed' && <span className="text-[12px] text-textMuted">{t(WHISPER_WORDS.olderFailed)}</span>}
           </div>
         )}
-        {loaded && messages.length === 0 && <EmptyNote text={WHISPER_WORDS.threadEmpty} hint={null} />}
+        {loaded && messages.length === 0 && <EmptyNote text={t(WHISPER_WORDS.threadEmpty)} hint={null} />}
         <div className="flex flex-col">
           {items.map((item) =>
             item.kind === 'day' ? (
@@ -488,7 +497,7 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
             }}
             disabled={!meta}
             className={`-ml-2 shrink-0 self-end w-10 h-10 flex items-center justify-center active:opacity-70 disabled:opacity-40 ${emotesOpen ? 'text-accent' : ''}`}
-            aria-label="Emotes and emoji"
+            aria-label={t('whisper-thread-emotes')}
             aria-pressed={emotesOpen}
           >
             <img src={getAppleEmojiUrl(currentSmiley)} alt="" draggable={false} className="h-[22px] w-[22px] object-contain" />
@@ -509,7 +518,7 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
                   void send();
                 }
               }}
-              placeholder={meta ? composerPlaceholder(meta) : ''}
+              placeholder={meta ? composerPlaceholder(meta, t) : ''}
               disabled={!meta}
               rows={1}
               className="flex-1 min-w-0 resize-none bg-transparent py-2 text-[15px] leading-[1.4] text-textPrimary outline-none max-h-[96px] placeholder:text-textMuted"
@@ -523,7 +532,7 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
             disabled={!sendable}
             className="glaze-inset shrink-0 flex items-center justify-center self-end w-10 h-10 rounded-full text-white transition-opacity duration-200 disabled:opacity-40"
             style={{ background: 'color-mix(in srgb, var(--color-accent) 55%, black)' }}
-            aria-label="Send"
+            aria-label={t('whisper-thread-send')}
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />

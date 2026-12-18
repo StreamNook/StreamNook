@@ -8,6 +8,7 @@ import PlatformAccountRows from './PlatformAccountRows';
 import CredentialStorageNotice from './CredentialStorageNotice';
 import { Tooltip } from '../ui/Tooltip';
 import { SevenTvAvatar } from '../SevenTvAvatar';
+import { useT } from '../../i18n';
 
 /**
  * Manage linked Twitch accounts. Two distinct roles, deliberately kept separate
@@ -21,6 +22,7 @@ import { SevenTvAvatar } from '../SevenTvAvatar';
  *     one-click default that does NOT change who you watch as.
  */
 export default function LinkedAccountsSection() {
+  const t = useT();
   const addToast = useAppStore((s) => s.addToast);
   const setActiveAccount = useAppStore((s) => s.setActiveAccount);
   const signOutActiveAccount = useAppStore((s) => s.signOutActiveAccount);
@@ -52,10 +54,10 @@ export default function LinkedAccountsSection() {
     setAdding(true);
     try {
       const account = await addAccount();
-      addToast(`Linked @${account.login}`, 'success');
+      addToast(t('linked-accounts-section-linked', { login: account.login }), 'success');
       await useSendAccountStore.getState().loadAccounts();
     } catch (e) {
-      addToast(typeof e === 'string' ? e : 'Could not link account', 'error');
+      addToast(typeof e === 'string' ? e : t('linked-accounts-section-link-failed'), 'error');
     } finally {
       if (mountedRef.current) setAdding(false);
     }
@@ -65,10 +67,10 @@ export default function LinkedAccountsSection() {
     setRemovingId(userId);
     try {
       await removeAccount(userId);
-      addToast(`Unlinked @${login}`, 'info');
+      addToast(t('linked-accounts-section-unlinked', { login }), 'info');
       await useSendAccountStore.getState().loadAccounts();
     } catch (e) {
-      addToast(typeof e === 'string' ? e : 'Could not unlink account', 'error');
+      addToast(typeof e === 'string' ? e : t('linked-accounts-section-unlink-failed'), 'error');
     } finally {
       if (mountedRef.current) setRemovingId(null);
     }
@@ -119,9 +121,9 @@ export default function LinkedAccountsSection() {
             <User size={16} strokeWidth={2.3} />
           </span>
           <div className="flex min-w-0 flex-col gap-0.5">
-            <h4 className="text-[15px] font-semibold leading-tight text-textPrimary">Accounts</h4>
+            <h4 className="text-[15px] font-semibold leading-tight text-textPrimary">{t('linked-accounts-section-title')}</h4>
             <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-textMuted">
-              watching, chat &amp; linked platforms
+              {t('linked-accounts-section-subtitle')}
             </span>
           </div>
         </div>
@@ -133,12 +135,12 @@ export default function LinkedAccountsSection() {
           {adding ? (
             <>
               <Loader2 size={14} className="animate-spin" />
-              Waiting for sign-in…
+              {t('linked-accounts-section-waiting')}
             </>
           ) : (
             <>
               <UserPlus size={14} />
-              Add account
+              {t('linked-accounts-section-add-account')}
             </>
           )}
         </button>
@@ -146,7 +148,7 @@ export default function LinkedAccountsSection() {
 
       {adding && (
         <p className="text-xs text-textSecondary">
-          A browser window opened. Sign in as the account you want to add, then return here.
+          {t('linked-accounts-section-browser-opened')}
         </p>
       )}
 
@@ -154,7 +156,7 @@ export default function LinkedAccountsSection() {
       {primary && (
         <div className="space-y-1.5">
           <p className="text-[11px] font-medium uppercase tracking-wide text-textMuted">
-            Watching &amp; streaming as
+            {t('linked-accounts-section-watching-as')}
           </p>
           <div className="glaze-inset flex items-center gap-3 rounded-lg px-3 py-2.5 bg-white/[0.03]">
             {avatar(primary)}
@@ -171,7 +173,7 @@ export default function LinkedAccountsSection() {
                   onClick={() => setSignOutConfirm(false)}
                   className="text-[11px] text-textMuted hover:text-textPrimary px-2 py-1 rounded-md hover:bg-white/[0.05] transition-colors"
                 >
-                  Cancel
+                  {t('common-cancel')}
                 </button>
                 <button
                   onClick={() => {
@@ -181,14 +183,14 @@ export default function LinkedAccountsSection() {
                   }}
                   className="text-[11px] font-medium text-red-400 hover:bg-red-500/10 px-2 py-1 rounded-md transition-colors"
                 >
-                  Sign out
+                  {t('common-sign-out')}
                 </button>
               </div>
             ) : (
-              <Tooltip content="Sign out">
+              <Tooltip content={t('common-sign-out')}>
                 <button
                   onClick={() => setSignOutConfirm(true)}
-                  aria-label="Sign out"
+                  aria-label={t('common-sign-out')}
                   className="p-1.5 text-textMuted hover:text-red-400 hover:bg-red-500/10 rounded-md transition-colors flex-shrink-0"
                 >
                   <LogOut size={15} />
@@ -197,8 +199,7 @@ export default function LinkedAccountsSection() {
             )}
           </div>
           <p className="text-xs text-textMuted">
-            The account StreamNook is signed into. Everything you watch and stream runs through it.
-            {multiple && ' Use “Make main” below to switch.'}
+            {multiple ? t('linked-accounts-section-main-note-switch') : t('linked-accounts-section-main-note')}
           </p>
         </div>
       )}
@@ -207,7 +208,7 @@ export default function LinkedAccountsSection() {
       {multiple && (
         <div className="space-y-1.5">
           <p className="text-[11px] font-medium uppercase tracking-wide text-textMuted">
-            Send chat as
+            {t('linked-accounts-section-send-as')}
           </p>
 
           {accounts.map((account) => {
@@ -227,7 +228,7 @@ export default function LinkedAccountsSection() {
                     </span>
                     {isMain && (
                       <span className="text-[10px] font-medium uppercase tracking-wide text-textMuted bg-white/5 px-1.5 py-0.5 rounded flex-shrink-0">
-                        Main
+                        {t('linked-accounts-section-main')}
                       </span>
                     )}
                   </div>
@@ -238,25 +239,25 @@ export default function LinkedAccountsSection() {
                 {isDefault ? (
                   <span className="flex items-center gap-1 text-[11px] font-medium text-accent flex-shrink-0">
                     <Check size={13} />
-                    Default
+                    {t('common-default')}
                   </span>
                 ) : (
                   <button
                     onClick={() => setSendAsId(account.user_id)}
                     className="text-[11px] text-textMuted hover:text-textPrimary px-2 py-1 rounded-md hover:bg-white/[0.05] transition-colors flex-shrink-0"
                   >
-                    Set default
+                    {t('linked-accounts-section-set-default')}
                   </button>
                 )}
 
                 {/* Secondary-only actions: make main, edit identity, unlink. */}
                 {!isMain && (
                   <>
-                    <Tooltip content="Make this the account you watch & stream as">
+                    <Tooltip content={t('linked-accounts-section-make-main-tip')}>
                       <button
                         onClick={() => handleMakeMain(account.user_id)}
                         disabled={switching}
-                        aria-label={`Make @${account.login} your main`}
+                        aria-label={t('linked-accounts-section-make-main-aria', { login: account.login })}
                         className="flex items-center gap-1 text-[11px] text-textMuted hover:text-textPrimary px-2 py-1 rounded-md hover:bg-white/[0.05] transition-colors disabled:cursor-wait disabled:opacity-60 flex-shrink-0"
                       >
                         {switchingId === account.user_id ? (
@@ -264,14 +265,14 @@ export default function LinkedAccountsSection() {
                         ) : (
                           <Star size={13} />
                         )}
-                        Make main
+                        {t('linked-accounts-section-make-main')}
                       </button>
                     </Tooltip>
 
-                    <Tooltip content="Edit identity (7TV cosmetics + badges)">
+                    <Tooltip content={t('linked-accounts-section-edit-identity-tip')}>
                       <button
                         onClick={() => setEditing(account)}
-                        aria-label={`Edit identity for @${account.login}`}
+                        aria-label={t('linked-accounts-section-edit-identity-aria', { login: account.login })}
                         className="p-1.5 text-textMuted hover:text-textPrimary hover:bg-white/[0.05] rounded-md transition-colors flex-shrink-0"
                       >
                         <Palette size={15} />
@@ -281,7 +282,7 @@ export default function LinkedAccountsSection() {
                     <button
                       onClick={() => handleRemove(account.user_id, account.login)}
                       disabled={removingId === account.user_id}
-                      aria-label={`Unlink @${account.login}`}
+                      aria-label={t('linked-accounts-section-unlink-aria', { login: account.login })}
                       className="p-1.5 text-textMuted hover:text-red-400 hover:bg-red-500/10 rounded-md transition-colors disabled:cursor-wait flex-shrink-0"
                     >
                       {removingId === account.user_id ? (
@@ -297,15 +298,14 @@ export default function LinkedAccountsSection() {
           })}
 
           <p className="text-xs text-textMuted">
-            Pick which account your chat messages go out as, or switch per message from the chat box.
-            This doesn&apos;t change who you watch as.
+            {t('linked-accounts-section-send-as-note')}
           </p>
         </div>
       )}
 
       {!multiple && !adding && (
         <p className="text-xs text-textMuted">
-          Add another account to send chat from it or switch which one you watch as.
+          {t('linked-accounts-section-add-another')}
         </p>
       )}
 

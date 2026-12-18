@@ -10,6 +10,7 @@ import {
   isCosmeticsRegistryLoaded,
 } from '../services/supabaseService';
 import { COSMETIC_ASSET_CHAT_BY_SLUG } from './cosmeticAssets';
+import { useT } from '../i18n';
 
 // Paid tiers worth celebrating, highest first (a subscriber payment also grants
 // the supporter badge, so prefer announcing the higher tier). The free default
@@ -24,6 +25,7 @@ const NOTE_DURATION_MS = 7000;
  * observation after the registry loads is a silent baseline.
  */
 export const EntitlementUnlockNote = () => {
+  const t = useT();
   const userId = useAppStore((s) => s.currentUser?.user_id);
 
   const knownSlugsRef = useRef<Set<string> | null>(null);
@@ -106,10 +108,10 @@ export const EntitlementUnlockNote = () => {
               <div className="space-y-1">
                 <p className="text-textPrimary text-xs font-semibold flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-amber-300 flex-shrink-0" />
-                  {unlocked.name} unlocked
+                  {t('entitlement-unlock-note-title', { name: unlocked.name })}
                 </p>
                 <p className="text-textSecondary text-xs leading-relaxed">
-                  Your badge and perks are active now. Thanks for supporting StreamNook.
+                  {t('entitlement-unlock-note-body')}
                 </p>
               </div>
             </div>

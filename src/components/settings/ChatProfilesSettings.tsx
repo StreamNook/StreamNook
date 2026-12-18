@@ -22,6 +22,7 @@ import {
   CHAT_PROFILE_ICONS,
   CHAT_PROFILE_SPACING_MAX,
   CHAT_PROFILE_SPACING_MIN,
+  chatProfileDisplayName,
   getProfilesList,
   summarizeChatProfile,
 } from '../../utils/chatProfiles';
@@ -31,6 +32,7 @@ import { Tooltip } from '../ui/Tooltip';
 import { ChatProfileIconGlyph } from '../chat/ChatProfileIconGlyph';
 import { SettingsRow, SettingsSection } from './_primitives';
 import { sectionIdFromLabel } from './sectionId';
+import { useT, t as translate } from '../../i18n';
 
 const ACCENT_SWATCHES = [
   '#7FE7FF',
@@ -56,6 +58,7 @@ function fromTriBool(val: TriBool): boolean | undefined {
 }
 
 export default function ChatProfilesSettings() {
+  const t = useT();
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const runtimeHydrated = useChatProfileStore((s) => s.hydrated);
@@ -110,7 +113,7 @@ export default function ChatProfilesSettings() {
       const previous = profiles.find((prev) => prev.id === p.id);
       return previous && previous.name.trim().length > 0
         ? { ...p, name: previous.name.trim() }
-        : { ...p, name: 'Untitled Profile' };
+        : { ...p, name: translate('chat-profiles-settings-untitled') };
     });
     const merged: ChatProfilesSettingsShape = {
       active_id: next.active_id !== undefined ? next.active_id : (chatProfiles?.active_id ?? null),
@@ -144,8 +147,9 @@ export default function ChatProfilesSettings() {
   const commitName = (profile: ChatProfile) => {
     if (!nameDraft || nameDraft.id !== profile.id || nameDraft.base !== profile.name) return;
     const trimmed = nameDraft.value.trim();
+    const displayName = chatProfileDisplayName(profile, t);
     setNameDraft(null);
-    if (trimmed.length === 0 || trimmed === profile.name) return;
+    if (trimmed.length === 0 || trimmed === profile.name || trimmed === displayName) return;
     updateProfile(profile.id, (p) => ({ ...p, name: trimmed }));
   };
 
@@ -199,7 +203,7 @@ export default function ChatProfilesSettings() {
     const id = `custom-${Date.now().toString(36)}`;
     const next: ChatProfile = {
       id,
-      name: 'Custom Profile',
+      name: translate('chat-profiles-settings-custom'),
       icon: 'sparkle',
       builtin: false,
       overrides: {},
@@ -213,7 +217,7 @@ export default function ChatProfilesSettings() {
     const copy: ChatProfile = {
       ...source,
       id,
-      name: `${source.name} Copy`,
+      name: translate('chat-profiles-settings-copy-name', { name: chatProfileDisplayName(source, t) }),
       builtin: false,
       overrides: {
         ...source.overrides,
@@ -250,24 +254,24 @@ export default function ChatProfilesSettings() {
 
   const filterPresetOptions = useMemo(
     () => [
-      { value: '', label: 'Same as normal' },
-      { value: 'mod', label: 'Mods only' },
-      { value: 'sub', label: 'Subs only' },
-      { value: 'ascii', label: 'ASCII only' },
+      { value: '', label: t('chat-profiles-settings-same-as-normal') },
+      { value: 'mod', label: t('chat-profiles-settings-mods-only') },
+      { value: 'sub', label: t('chat-profiles-settings-subs-only') },
+      { value: 'ascii', label: t('chat-profiles-settings-ascii-only') },
       ...enabledSavedFilters.map((f) => ({
         value: f.id,
-        label: `Saved: ${f.name || f.expr}`,
+        label: t('chat-profiles-settings-saved-filter', { name: f.name || f.expr }),
       })),
     ],
-    [enabledSavedFilters],
+    [enabledSavedFilters, t],
   );
 
   const autoProfileOptions = useMemo(
     () => [
-      { value: '', label: 'Off' },
-      ...profiles.map((p) => ({ value: p.id, label: p.name })),
+      { value: '', label: t('settings-opt-off') },
+      ...profiles.map((p) => ({ value: p.id, label: chatProfileDisplayName(p, t) })),
     ],
-    [profiles],
+    [profiles, t],
   );
 
   return (
@@ -292,9 +296,9 @@ export default function ChatProfilesSettings() {
               }`}
             >
               <span className="min-w-0">
-                <span className="block font-medium">Default</span>
+                <span className="block font-medium">{t('common-default')}</span>
                 <span className="block truncate text-[11px] text-textMuted">
-                  Your normal chat settings, unchanged
+                  {t('chat-profiles-settings-default-hint')}
                 </span>
               </span>
               {activeId === null && <Check size={14} weight="bold" className="shrink-0" aria-hidden />}
@@ -305,7 +309,7 @@ export default function ChatProfilesSettings() {
               className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-borderSubtle bg-surface/70 px-3 py-2 text-xs font-medium text-textPrimary transition-colors hover:bg-textPrimary/[0.08]"
             >
               <Plus size={13} weight="bold" aria-hidden />
-              <span>New profile</span>
+              <span>{t('chat-profiles-settings-new')}</span>
             </button>
           </div>
 
@@ -316,10 +320,11 @@ export default function ChatProfilesSettings() {
               const ov = profile.overrides ?? {};
               const botsConflict = globalHideBots && ov.hide_bots === false;
               const cmdsConflict = globalHideCommands && ov.hide_commands === false;
+              const profileLabel = chatProfileDisplayName(profile, t);
               const displayedName =
                 nameDraft && nameDraft.id === profile.id && nameDraft.base === profile.name
                   ? nameDraft.value
-                  : profile.name;
+                  : profileLabel;
               const displayedFontSize =
                 fontSizeDraft &&
                 fontSizeDraft.id === profile.id &&
@@ -363,31 +368,31 @@ export default function ChatProfilesSettings() {
                       <span className="min-w-0">
                         <span className="flex items-center gap-1.5">
                           <span className="truncate text-xs font-semibold text-textPrimary">
-                            {profile.name}
+                            {profileLabel}
                           </span>
                           {profile.builtin && (
                             <span className="rounded bg-textPrimary/[0.07] px-1.5 py-0.5 text-[10px] font-medium text-textMuted">
-                              Built-in
+                              {t('chat-profiles-settings-builtin')}
                             </span>
                           )}
                           {isSelected && (
                             <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold text-accent">
-                              {isAuto ? 'Active (Auto)' : 'Active'}
+                              {isAuto ? t('chat-profiles-settings-active-auto') : t('chat-profiles-settings-active')}
                             </span>
                           )}
                         </span>
                         <span className="block truncate text-[11px] text-textMuted">
-                          {summarizeChatProfile(profile, { hideDesktopOnly: IS_MOBILE })}
+                          {summarizeChatProfile(profile, t, { hideDesktopOnly: IS_MOBILE })}
                         </span>
                       </span>
                     </button>
 
                     <div className="flex shrink-0 items-center gap-1">
-                      <Tooltip content={isEditing ? 'Done editing' : 'Edit profile'} side="top">
+                      <Tooltip content={isEditing ? t('chat-profiles-settings-done-editing') : t('chat-profiles-settings-edit-profile')} side="top">
                         <button
                           type="button"
                           onClick={() => openEditor(isEditing ? null : profile.id)}
-                          aria-label={`Edit ${profile.name}`}
+                          aria-label={t('chat-profiles-settings-edit-named', { name: profileLabel })}
                           aria-expanded={isEditing}
                           className={`grid h-7 w-7 place-items-center rounded-lg border text-xs transition-colors ${
                             isEditing
@@ -398,33 +403,33 @@ export default function ChatProfilesSettings() {
                           <PencilSimple size={13} weight="bold" aria-hidden />
                         </button>
                       </Tooltip>
-                      <Tooltip content="Duplicate profile" side="top">
+                      <Tooltip content={t('chat-profiles-settings-duplicate-profile')} side="top">
                         <button
                           type="button"
                           onClick={() => handleDuplicate(profile)}
-                          aria-label={`Duplicate ${profile.name}`}
+                          aria-label={t('chat-profiles-settings-duplicate-named', { name: profileLabel })}
                           className="grid h-7 w-7 place-items-center rounded-lg border border-borderSubtle bg-surface/60 text-textSecondary transition-colors hover:text-textPrimary"
                         >
                           <Copy size={13} weight="bold" aria-hidden />
                         </button>
                       </Tooltip>
                       {profile.builtin ? (
-                        <Tooltip content="Reset to defaults" side="top">
+                        <Tooltip content={t('chat-profiles-settings-reset-to-defaults')} side="top">
                           <button
                             type="button"
                             onClick={() => void handleResetBuiltin(profile.id)}
-                            aria-label={`Reset ${profile.name} to defaults`}
+                            aria-label={t('chat-profiles-settings-reset-named', { name: profileLabel })}
                             className="grid h-7 w-7 place-items-center rounded-lg border border-borderSubtle bg-surface/60 text-textSecondary transition-colors hover:text-textPrimary"
                           >
                             <ArrowCounterClockwise size={13} weight="bold" aria-hidden />
                           </button>
                         </Tooltip>
                       ) : (
-                        <Tooltip content="Delete profile" side="top">
+                        <Tooltip content={t('chat-profiles-settings-delete-profile')} side="top">
                           <button
                             type="button"
                             onClick={() => handleDelete(profile.id)}
-                            aria-label={`Delete ${profile.name}`}
+                            aria-label={t('chat-profiles-settings-delete-named', { name: profileLabel })}
                             className="grid h-7 w-7 place-items-center rounded-lg border border-borderSubtle bg-surface/60 text-textSecondary transition-colors hover:border-red-400/40 hover:text-red-400"
                           >
                             <Trash size={13} weight="bold" aria-hidden />
@@ -438,7 +443,7 @@ export default function ChatProfilesSettings() {
                     <div className="space-y-3 border-t border-borderSubtle bg-surface/35 px-3 py-3 text-xs">
                       <div className="grid gap-3 sm:grid-cols-2">
                         <label className="flex flex-col gap-1">
-                          <span className="text-[11px] font-medium text-textSecondary">Name</span>
+                          <span className="text-[11px] font-medium text-textSecondary">{t('chat-profiles-settings-name')}</span>
                           <input
                             type="text"
                             value={displayedName}
@@ -464,13 +469,13 @@ export default function ChatProfilesSettings() {
                         </label>
 
                         <div className="flex flex-col gap-1">
-                          <span className="text-[11px] font-medium text-textSecondary">Icon & accent</span>
+                          <span className="text-[11px] font-medium text-textSecondary">{t('chat-profiles-settings-icon-accent')}</span>
                           <div className="flex flex-wrap items-center gap-1.5">
                             {CHAT_PROFILE_ICONS.map((iconName) => (
                               <button
                                 key={iconName}
                                 type="button"
-                                aria-label={`Icon ${iconName}`}
+                                aria-label={t('chat-profiles-settings-icon-named', { icon: iconName })}
                                 aria-pressed={profile.icon === iconName}
                                 onClick={() =>
                                   updateProfile(profile.id, (p) => ({ ...p, icon: iconName }))
@@ -487,7 +492,7 @@ export default function ChatProfilesSettings() {
                             <span className="mx-0.5 h-4 w-px bg-borderSubtle" aria-hidden />
                             <button
                               type="button"
-                              aria-label="Default accent color"
+                              aria-label={t('chat-profiles-settings-default-accent')}
                               aria-pressed={!profile.color}
                               onClick={() =>
                                 updateProfile(profile.id, (p) => ({ ...p, color: null }))
@@ -504,7 +509,7 @@ export default function ChatProfilesSettings() {
                               <button
                                 key={hex}
                                 type="button"
-                                aria-label={`Accent ${hex}`}
+                                aria-label={t('chat-profiles-settings-accent-named', { color: hex })}
                                 aria-pressed={profile.color === hex}
                                 onClick={() =>
                                   updateProfile(profile.id, (p) => ({ ...p, color: hex }))
@@ -523,7 +528,7 @@ export default function ChatProfilesSettings() {
 
                       <div className="grid gap-2.5 sm:grid-cols-2">
                         <div className="flex items-center justify-between gap-2 rounded-lg border border-borderSubtle bg-surface/40 px-2.5 py-2">
-                          <span className="text-[11px] font-medium text-textSecondary">Text size</span>
+                          <span className="text-[11px] font-medium text-textSecondary">{t('settings-row-text-size')}</span>
                           <div className="flex items-center gap-1.5">
                             {ov.font_size !== undefined ? (
                               <>
@@ -532,7 +537,7 @@ export default function ChatProfilesSettings() {
                                   min={CHAT_PROFILE_FONT_SIZE_MIN}
                                   max={CHAT_PROFILE_FONT_SIZE_MAX}
                                   value={displayedFontSize}
-                                  aria-label="Profile text size"
+                                  aria-label={t('chat-profiles-settings-text-size-aria')}
                                   onChange={(e) =>
                                     setFontSizeDraft({
                                       id: profile.id,
@@ -559,7 +564,7 @@ export default function ChatProfilesSettings() {
                                   }}
                                   className="text-[11px] text-textMuted hover:text-textPrimary"
                                 >
-                                  Inherit
+                                  {t('chat-profiles-settings-inherit')}
                                 </button>
                               </>
                             ) : (
@@ -572,14 +577,14 @@ export default function ChatProfilesSettings() {
                                 }
                                 className="rounded-md border border-borderSubtle px-2 py-0.5 text-[11px] text-textSecondary hover:text-textPrimary"
                               >
-                                Inherit ({settings.chat_design?.font_size ?? 14}px)
+                                {t('chat-profiles-settings-inherit-px', { px: settings.chat_design?.font_size ?? 14 })}
                               </button>
                             )}
                           </div>
                         </div>
 
                         <div className="flex items-center justify-between gap-2 rounded-lg border border-borderSubtle bg-surface/40 px-2.5 py-2">
-                          <span className="text-[11px] font-medium text-textSecondary">Spacing</span>
+                          <span className="text-[11px] font-medium text-textSecondary">{t('settings-row-spacing')}</span>
                           <div className="flex items-center gap-1.5">
                             {ov.message_spacing !== undefined ? (
                               <>
@@ -588,7 +593,7 @@ export default function ChatProfilesSettings() {
                                   min={CHAT_PROFILE_SPACING_MIN}
                                   max={CHAT_PROFILE_SPACING_MAX}
                                   value={displayedSpacing}
-                                  aria-label="Profile message spacing"
+                                  aria-label={t('chat-profiles-settings-spacing-aria')}
                                   onChange={(e) =>
                                     setSpacingDraft({
                                       id: profile.id,
@@ -615,7 +620,7 @@ export default function ChatProfilesSettings() {
                                   }}
                                   className="text-[11px] text-textMuted hover:text-textPrimary"
                                 >
-                                  Inherit
+                                  {t('chat-profiles-settings-inherit')}
                                 </button>
                               </>
                             ) : (
@@ -628,7 +633,7 @@ export default function ChatProfilesSettings() {
                                 }
                                 className="rounded-md border border-borderSubtle px-2 py-0.5 text-[11px] text-textSecondary hover:text-textPrimary"
                               >
-                                Inherit ({settings.chat_design?.message_spacing ?? 8}px)
+                                {t('chat-profiles-settings-inherit-px', { px: settings.chat_design?.message_spacing ?? 8 })}
                               </button>
                             )}
                           </div>
@@ -636,17 +641,17 @@ export default function ChatProfilesSettings() {
 
                         {(
                           [
-                            ['show_timestamps', 'Timestamps'],
-                            ['show_badges', 'Badges'],
-                            ['show_hype_train', 'Hype Train bar'],
-                            ['hide_shared_chat', 'Hide shared chat'],
-                            ['show_mod_messages', 'Mod action notices'],
-                            ['hide_bots', 'Hide bots'],
-                            ['hide_commands', 'Hide commands'],
+                            ['show_timestamps', t('settings-row-timestamps')],
+                            ['show_badges', t('settings-row-badges')],
+                            ['show_hype_train', t('chat-profiles-settings-field-hype-train-bar')],
+                            ['hide_shared_chat', t('settings-row-hide-shared-chat')],
+                            ['show_mod_messages', t('chat-profiles-settings-field-mod-notices')],
+                            ['hide_bots', t('settings-row-hide-bots')],
+                            ['hide_commands', t('settings-row-hide-commands')],
                             ...(!IS_MOBILE
                               ? ([
-                                  ['mod_line_buttons', 'Mod line buttons'],
-                                  ['mute_highlight_sounds', 'Mute highlight sounds'],
+                                  ['mod_line_buttons', t('chat-profiles-settings-field-mod-line-buttons')],
+                                  ['mute_highlight_sounds', t('chat-profiles-settings-field-mute-highlight-sounds')],
                                 ] as const)
                               : []),
                           ] as const
@@ -659,7 +664,7 @@ export default function ChatProfilesSettings() {
                             <div className="inline-flex rounded-md border border-borderSubtle bg-surface/70 p-0.5">
                               {(['inherit', 'true', 'false'] as const).map((opt) => {
                                 const cur = toTriBool(ov[field]);
-                                const text = opt === 'inherit' ? 'Inherit' : opt === 'true' ? 'On' : 'Off';
+                                const text = opt === 'inherit' ? t('chat-profiles-settings-inherit') : opt === 'true' ? t('common-on') : t('common-off');
                                 return (
                                   <button
                                     key={opt}
@@ -697,11 +702,11 @@ export default function ChatProfilesSettings() {
                             aria-hidden
                           />
                           <span>
-                            {[botsConflict && 'Hide bots', cmdsConflict && 'Hide commands']
-                              .filter(Boolean)
-                              .join(' and ')}{' '}
-                            {botsConflict && cmdsConflict ? 'are' : 'is'} on for every chat under Hidden
-                            Messages, so those messages stay hidden here too.
+                            {botsConflict && cmdsConflict
+                              ? t('chat-profiles-settings-conflict-both')
+                              : botsConflict
+                                ? t('chat-profiles-settings-conflict-bots')
+                                : t('chat-profiles-settings-conflict-commands')}
                           </span>
                         </div>
                       )}
@@ -709,10 +714,10 @@ export default function ChatProfilesSettings() {
                       <div className="grid gap-2.5 sm:grid-cols-2">
                         <div className="flex flex-col gap-1">
                           <span className="text-[11px] font-medium text-textSecondary">
-                            Repeated messages
+                            {t('chat-profiles-settings-repeated-messages')}
                           </span>
                           <Dropdown
-                            ariaLabel="Profile repeated messages"
+                            ariaLabel={t('chat-profiles-settings-repeated-messages-aria')}
                             value={ov.repeat_mode ?? ''}
                             onChange={(v) =>
                               patchOverrides(profile.id, {
@@ -720,20 +725,20 @@ export default function ChatProfilesSettings() {
                               })
                             }
                             options={[
-                              { value: '', label: 'Inherit' },
-                              { value: 'off', label: 'Off' },
-                              { value: 'collapse', label: 'Collapse' },
-                              { value: 'label', label: 'Label' },
+                              { value: '', label: t('chat-profiles-settings-inherit') },
+                              { value: 'off', label: t('settings-opt-off') },
+                              { value: 'collapse', label: t('chat-profiles-settings-collapse') },
+                              { value: 'label', label: t('settings-opt-label') },
                             ]}
                           />
                         </div>
 
                         <div className="flex flex-col gap-1">
                           <span className="text-[11px] font-medium text-textSecondary">
-                            Deleted messages
+                            {t('settings-row-deleted-messages')}
                           </span>
                           <Dropdown
-                            ariaLabel="Profile deleted messages"
+                            ariaLabel={t('chat-profiles-settings-deleted-messages-aria')}
                             value={ov.deleted_message_style ?? ''}
                             onChange={(v) =>
                               patchOverrides(profile.id, {
@@ -742,22 +747,22 @@ export default function ChatProfilesSettings() {
                               })
                             }
                             options={[
-                              { value: '', label: 'Inherit' },
-                              { value: 'strikethrough', label: 'Strikethrough' },
-                              { value: 'hidden', label: 'Hidden' },
-                              { value: 'dimmed', label: 'Dimmed' },
-                              { value: 'italic', label: 'Italic' },
-                              { value: 'keep', label: 'Keep' },
+                              { value: '', label: t('chat-profiles-settings-inherit') },
+                              { value: 'strikethrough', label: t('settings-opt-strikethrough') },
+                              { value: 'hidden', label: t('settings-opt-hidden') },
+                              { value: 'dimmed', label: t('settings-opt-dimmed') },
+                              { value: 'italic', label: t('settings-opt-italic') },
+                              { value: 'keep', label: t('settings-opt-keep') },
                             ]}
                           />
                         </div>
 
                         <div className="flex flex-col gap-1">
                           <span className="text-[11px] font-medium text-textSecondary">
-                            Animated emotes
+                            {t('chat-profiles-settings-animated-emotes')}
                           </span>
                           <Dropdown
-                            ariaLabel="Profile animated emotes"
+                            ariaLabel={t('chat-profiles-settings-animated-emotes-aria')}
                             value={ov.animate_emotes ?? ''}
                             onChange={(v) =>
                               patchOverrides(profile.id, {
@@ -766,20 +771,20 @@ export default function ChatProfilesSettings() {
                               })
                             }
                             options={[
-                              { value: '', label: 'Inherit' },
-                              { value: 'always', label: 'Always' },
-                              { value: 'hover', label: 'On hover' },
-                              { value: 'never', label: 'Never' },
+                              { value: '', label: t('chat-profiles-settings-inherit') },
+                              { value: 'always', label: t('settings-opt-always') },
+                              { value: 'hover', label: t('settings-opt-on-hover') },
+                              { value: 'never', label: t('settings-opt-never') },
                             ]}
                           />
                         </div>
 
                         <div className="flex flex-col gap-1">
                           <span className="text-[11px] font-medium text-textSecondary">
-                            Highlight display
+                            {t('chat-profiles-settings-highlight-display')}
                           </span>
                           <Dropdown
-                            ariaLabel="Profile highlight display"
+                            ariaLabel={t('chat-profiles-settings-highlight-display-aria')}
                             value={ov.highlight_display_style ?? ''}
                             onChange={(v) =>
                               patchOverrides(profile.id, {
@@ -788,21 +793,21 @@ export default function ChatProfilesSettings() {
                               })
                             }
                             options={[
-                              { value: '', label: 'Inherit' },
-                              { value: 'standard', label: 'Standard' },
-                              { value: 'solid', label: 'Solid' },
-                              { value: 'minimal', label: 'Minimal' },
-                              { value: 'none', label: 'None' },
+                              { value: '', label: t('chat-profiles-settings-inherit') },
+                              { value: 'standard', label: t('settings-opt-standard') },
+                              { value: 'solid', label: t('settings-opt-solid') },
+                              { value: 'minimal', label: t('settings-opt-minimal') },
+                              { value: 'none', label: t('settings-opt-none') },
                             ]}
                           />
                         </div>
 
                         <div className="flex flex-col gap-1">
                           <span className="text-[11px] font-medium text-textSecondary">
-                            Emote words
+                            {t('settings-row-emote-words')}
                           </span>
                           <Dropdown
-                            ariaLabel="Profile emote words"
+                            ariaLabel={t('chat-profiles-settings-emote-words-aria')}
                             value={ov.emote_words ?? ''}
                             onChange={(v) =>
                               patchOverrides(profile.id, {
@@ -810,21 +815,21 @@ export default function ChatProfilesSettings() {
                               })
                             }
                             options={[
-                              { value: '', label: 'Inherit' },
-                              { value: 'off', label: 'Off' },
-                              { value: 'under', label: 'Under' },
-                              { value: 'after', label: 'After' },
-                              { value: 'chips', label: 'Chips' },
+                              { value: '', label: t('chat-profiles-settings-inherit') },
+                              { value: 'off', label: t('settings-opt-off') },
+                              { value: 'under', label: t('settings-opt-under') },
+                              { value: 'after', label: t('settings-opt-after') },
+                              { value: 'chips', label: t('settings-opt-chips') },
                             ]}
                           />
                         </div>
 
                         <div className="flex flex-col gap-1">
                           <span className="text-[11px] font-medium text-textSecondary">
-                            Filter preset
+                            {t('chat-profiles-settings-filter-preset')}
                           </span>
                           <Dropdown
-                            ariaLabel="Profile filter preset"
+                            ariaLabel={t('chat-profiles-settings-filter-preset-aria')}
                             value={ov.filter_preset ?? ''}
                             onChange={(v) =>
                               patchOverrides(profile.id, {
@@ -850,7 +855,7 @@ export default function ChatProfilesSettings() {
           description="Switches to a chat profile by itself while OBS, Streamlabs or Prism Live Studio is running, even with Streamer Mode off."
         >
           <Dropdown
-            ariaLabel="Auto-switch when broadcasting"
+            ariaLabel={t('settings-row-auto-switch-when-broadcasting')}
             value={autoProfileId}
             onChange={(v) => persistGroup({ auto_streaming_profile_id: v || null })}
             options={autoProfileOptions}

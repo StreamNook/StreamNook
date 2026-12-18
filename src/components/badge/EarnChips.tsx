@@ -1,7 +1,10 @@
 import { Fragment } from 'react';
 import { Clapperboard, Coins, Dices, Eye, MapPin, Radio, Sparkles, Ticket, type LucideIcon } from 'lucide-react';
 import { earnChipHint, earnChipText, type EarnPath, type EarnStep } from '../../services/badgeStanding';
+import type { EarnChip } from '../../mobile/rewards/rewardsModel';
 import { Tooltip } from '../ui/Tooltip';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 // Drawn icons, one hue per way of earning, for the kinds Twitch has no art for.
 // Subscribing and Bits use Twitch's own badge art when the standing carries it.
@@ -16,40 +19,46 @@ const DRAWN: Record<EarnStep['kind'], { icon: LucideIcon; tint: string }> = {
 };
 
 // Past this many steps the pill shows icons only (each keeps its tooltip), so
-// its width stays bounded however a badge is earned.
+// its width stays bounded however a reward is earned.
 const ICONS_ONLY_FROM = 3;
 
-const StepIcon = ({ step, art }: { step: EarnStep; art?: string }) => {
+const ChipIcon = ({ kind, ticket, art }: { kind: EarnChip['kind']; ticket: boolean; art?: string | null }) => {
   if (art) return <img src={art} alt="" className="w-3.5 h-3.5 object-contain shrink-0" draggable={false} />;
-  const { icon, tint } = DRAWN[step.kind];
-  const Icon = step.kind === 'purchase' && !step.ticket ? Coins : icon;
+  const { icon, tint } = DRAWN[kind] ?? DRAWN.other;
+  const Icon = kind === 'purchase' && !ticket ? Coins : icon;
   return <Icon size={12} className={`shrink-0 ${tint}`} />;
 };
 
+type EarnChipsProps =
+  | { earn: EarnPath; chips?: never; icons?: Record<string, string>; iconsOnly?: boolean }
+  | { chips: EarnChip[]; earn?: never; icons?: never; iconsOnly?: boolean };
+
 /** One pill rather than a chip per step, so several steps stay compact beside a
- *  title and read as one requirement. The classification is Rust's
- *  (badge_earn.rs), and so is the Twitch art (`icons`, by step kind). A random
- *  draw is shown separately with `RandomDrawNote`. */
-export const EarnChips = ({
-  earn,
-  icons,
-  iconsOnly: forceIcons = false,
-}: {
-  earn: EarnPath;
-  icons?: Record<string, string>;
-  iconsOnly?: boolean;
-}) => {
-  if (earn.steps.length === 0) return null;
-  const iconsOnly = forceIcons || earn.steps.length >= ICONS_ONLY_FROM;
+ *  title and read as one requirement. Accepts either Rust's structured
+ *  `EarnPath` (badges) or Rust's pre-worded `EarnChip[]` (shared strip). */
+export const EarnChips = (props: EarnChipsProps) => {
+  const t = useT();
+  const forceIcons = props.iconsOnly ?? false;
+  const chips: EarnChip[] = props.chips
+    ? props.chips
+    : props.earn.steps.map((step) => ({
+        kind: step.kind,
+        ticket: step.kind === 'purchase' ? step.ticket : false,
+        text: earnChipText(step, t),
+        hint: earnChipHint(step, t),
+        icon_url: props.icons?.[step.kind] ?? null,
+      }));
+  if (chips.length === 0) return null;
+  const iconsOnly = forceIcons || chips.length >= ICONS_ONLY_FROM;
   return (
     <span className="glaze-inset glaze-chip bg-white/[0.10] inline-flex items-center gap-1.5 h-[22px] px-2 shrink-0 text-[11px] font-medium leading-none text-textPrimary whitespace-nowrap">
-      {earn.steps.map((step, i) => (
-        <Fragment key={`${step.kind}-${i}`}>
+      {chips.map((chip, i) => (
+        <Fragment key={`${chip.kind}-${i}`}>
           {i > 0 && <span aria-hidden className="w-px h-3 bg-white/15" />}
-          <Tooltip content={earnChipHint(step)} describe>
+          <Tooltip content={chip.hint} describe>
             <span className="inline-flex items-center gap-1">
-              <StepIcon step={step} art={icons?.[step.kind]} />
-              {iconsOnly ? <span className="sr-only">{earnChipText(step)}</span> : earnChipText(step)}
+              <ChipIcon kind={chip.kind} ticket={chip.ticket} art={chip.icon_url} />
+              {iconsOnly ? <span className="sr-only">{chip.text}</span> : chip.text}
             </span>
           </Tooltip>
         </Fragment>
@@ -58,12 +67,30 @@ export const EarnChips = ({
   );
 };
 
-export const ChannelsOnlyNote = ({ channels }: { channels: string[] }) => {
-  if (channels.length === 0) return null;
-  const named = channels.length <= 3;
-  const label = named ? `Only on ${channels.join(', ')}` : `Only on ${channels.length} channels`;
+type ChannelsOnlyNoteProps =
+  | { channels: string[]; note?: never; hint?: never }
+  | { note: string; hint?: string | null; channels?: never };
+
+export const ChannelsOnlyNote = (props: ChannelsOnlyNoteProps) => {
+  const t = useT();
+  const fmt = useFormat();
+  let label: string;
+  let tooltip: string;
+  if (props.channels) {
+    if (props.channels.length === 0) return null;
+    const named = props.channels.length <= 3;
+    const names = fmt.list(props.channels);
+    label = named
+      ? t('reward-earn-only-on', { channels: names })
+      : t('reward-earn-only-on-count', { count: props.channels.length });
+    tooltip = named ? t('reward-earn-counts-only-on', { channels: names }) : fmt.list(props.channels, 'unit');
+  } else {
+    if (!props.note) return null;
+    label = props.note;
+    tooltip = props.hint || props.note;
+  }
   return (
-    <Tooltip content={named ? `Counts only on ${channels.join(', ')}` : channels.join(', ')} describe>
+    <Tooltip content={tooltip} describe>
       <span className="inline-flex items-center gap-1 min-w-0 whitespace-nowrap text-[11px] text-textMuted">
         <Radio size={11} className="shrink-0" />
         <span className="truncate">{label}</span>
@@ -72,10 +99,20 @@ export const ChannelsOnlyNote = ({ channels }: { channels: string[] }) => {
   );
 };
 
-export const RandomDrawNote = ({ of }: { of: number }) => (
-  <Tooltip content={`You get one of ${of} badges, drawn at random`} describe>
-    <span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap text-[11px] text-textMuted">
-      <Dices size={11} className="shrink-0" />1 of {of} at random
-    </span>
-  </Tooltip>
-);
+type RandomDrawNoteProps =
+  | { of: number; note?: never; hint?: never }
+  | { note: string; hint?: string | null; of?: never };
+
+export const RandomDrawNote = (props: RandomDrawNoteProps) => {
+  const t = useT();
+  const label = props.note ?? t('reward-earn-random', { count: props.of! });
+  const tooltip = props.note ? (props.hint || props.note) : t('reward-earn-random-tip-badges', { count: props.of! });
+  return (
+    <Tooltip content={tooltip} describe>
+      <span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap text-[11px] text-textMuted">
+        <Dices size={11} className="shrink-0" />
+        {label}
+      </span>
+    </Tooltip>
+  );
+};

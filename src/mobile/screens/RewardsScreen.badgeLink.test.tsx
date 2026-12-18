@@ -88,7 +88,11 @@ vi.mock('../rewards/MobileEvolution', () => ({ MobileEvolution: () => null }));
 vi.mock('../rewards/BadgeSortMenu', () => ({ BadgeSortMenu: () => null }));
 vi.mock('../rewards/WatchPlaceCards', () => ({ PlaceCategoryCard: () => null, PlaceChannelCard: () => null }));
 vi.mock('../ui/ScreenHeader', () => ({ ScreenHeader: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
-vi.mock('../ui/TitleControls', () => ({ TitleSegments: () => null }));
+vi.mock('../ui/TitleControls', () => ({
+  TitleSegments: () => null,
+  TitleCapsule: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock('../ui/PlatformMenu', () => ({ TitleMenu: () => null }));
 vi.mock('../ui/PullToRefresh', () => ({ PullToRefresh: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock('../ui/SearchField', () => ({ SearchField: () => null }));
 vi.mock('../ui/SettleIn', () => ({
@@ -104,7 +108,8 @@ vi.mock('../../services/watchPlaces', () => ({ resolveWatchPlaces: () => new Pro
 
 import { RewardsScreen } from './RewardsScreen';
 import { useMobileNavStore } from '../navStore';
-import { BADGE_LOAD_FAILED_TEXT, BADGE_NOT_FOUND_TEXT } from '../../utils/badgeLinkOpen';
+import { BADGE_LOAD_FAILED_KEY, BADGE_NOT_FOUND_KEY } from '../../utils/badgeLinkOpen';
+import { t } from '../../i18n';
 
 const tile = (key: string, title: string) => ({
   key,
@@ -236,7 +241,7 @@ describe('a badge link opens at once', () => {
     await settleRead(0, loadedWall([]));
     await settleRefresh(0, true);
     await settleRead(1, loadedWall([]));
-    expect(slot()?.textContent).toBe(BADGE_NOT_FOUND_TEXT);
+    expect(slot()?.textContent).toBe(t(BADGE_NOT_FOUND_KEY));
     expect(tryAgain()).toBeUndefined();
     expect(spies.toast).not.toHaveBeenCalled();
   });
@@ -246,19 +251,19 @@ describe('a badge link opens at once', () => {
     await openLink('clover/3');
     await settleRead(0, OFFLINE);
     await settleRefresh(0, false);
-    expect(slot()?.textContent).toBe(BADGE_LOAD_FAILED_TEXT);
+    expect(slot()?.textContent).toBe(t(BADGE_LOAD_FAILED_KEY));
     expect(tryAgain()).toBeDefined();
     await openLink('other/1');
     await settleRead(1, loadedWall([tile('clover/3', 'Clover')]));
     await settleRefresh(1, false);
-    expect(slot()?.textContent).toBe(BADGE_NOT_FOUND_TEXT);
+    expect(slot()?.textContent).toBe(t(BADGE_NOT_FOUND_KEY));
   });
 
   it('a thrown read fails with Try again, which reads again, keeps focus and fills in place', async () => {
     await mount();
     await openLink('clover/3');
     await failRead(0);
-    expect(slot()?.textContent).toBe(BADGE_LOAD_FAILED_TEXT);
+    expect(slot()?.textContent).toBe(t(BADGE_LOAD_FAILED_KEY));
     const button = await pressTryAgain();
     expect(wall.getBadgeWall).toHaveBeenCalledTimes(2);
     expect(tryAgain()).toBe(button);
@@ -314,7 +319,7 @@ describe('the 6 s limit', () => {
     await tick(5999);
     expect(loadingBody()).toBe(true);
     await tick(1);
-    expect(slot()?.textContent).toBe(BADGE_LOAD_FAILED_TEXT);
+    expect(slot()?.textContent).toBe(t(BADGE_LOAD_FAILED_KEY));
     expect(plainReads()).toBe(0);
     await act(async () => {
       wall.reads[0].resolve(loadedWall([]));
@@ -328,13 +333,13 @@ describe('the 6 s limit', () => {
       wall.reads[1].resolve(loadedWall([]));
     });
     await tick(0);
-    expect(slot()?.textContent).toBe(BADGE_LOAD_FAILED_TEXT);
+    expect(slot()?.textContent).toBe(t(BADGE_LOAD_FAILED_KEY));
     expect(plainReads()).toBe(1);
     await act(async () => {
       useMobileNavStore.getState().openBadgeLink('other/1');
     });
     await tick(6000);
-    expect(slot()?.textContent).toBe(BADGE_LOAD_FAILED_TEXT);
+    expect(slot()?.textContent).toBe(t(BADGE_LOAD_FAILED_KEY));
     await act(async () => {
       wall.reads[2].resolve(loadedWall([tile('other/1', 'Other')]));
     });

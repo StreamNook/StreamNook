@@ -11,6 +11,7 @@ import { Bell, BellOff, Loader2 } from 'lucide-react';
 import { favoriteIdOf } from '../utils/favorites';
 import { streamProvider } from '../utils/streamProvider';
 import { useLiveAlert } from '../hooks/useLiveAlert';
+import { useT } from '../i18n';
 import type { TwitchStream } from '../types';
 
 interface LiveAlertMenuRowProps {
@@ -31,6 +32,7 @@ export function LiveAlertMenuRow({ stream, className }: LiveAlertMenuRowProps) {
 }
 
 function LiveAlertMenuRowButton({ stream, className }: LiveAlertMenuRowProps) {
+  const t = useT();
   const { on, busy, setOn } = useLiveAlert({
     provider: streamProvider(stream),
     userId: stream.user_id,
@@ -49,11 +51,11 @@ function LiveAlertMenuRowButton({ stream, className }: LiveAlertMenuRowProps) {
       className={className}
     >
       {on === false ? <BellOff size={16} /> : <Bell size={16} />}
-      <span className="flex-1 text-left">Live alerts</span>
+      <span className="flex-1 text-left">{t('live-alert-menu-row-title')}</span>
       {/* One fixed slot: the menu's own loading glyph until Rust answers, then
           the value, so the row never changes width. */}
       <span className="inline-flex w-6 justify-end text-xs text-textMuted">
-        {known ? (on ? 'On' : 'Off') : <Loader2 size={12} className="animate-spin" aria-label="Loading" />}
+        {known ? (on ? t('common-on') : t('common-off')) : <Loader2 size={12} className="animate-spin" aria-label={t('live-alert-menu-row-loading')} />}
       </span>
     </button>
   );

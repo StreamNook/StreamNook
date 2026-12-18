@@ -23,6 +23,7 @@ export function makePhoneLinkDeps({ openChannel }: { openChannel: (key: string) 
     // openCategoryLink dismisses every sheet itself.
     closeAppLayers: () => {},
     openCategory: (id) => useMobileNavStore.getState().openCategoryLink(id),
+    openRewards: (segment) => useMobileNavStore.getState().openRewardsSegment(segment),
   };
 }
 

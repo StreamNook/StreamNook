@@ -9,6 +9,9 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use sn_i18n::FluentValue;
+
+use crate::services::i18n::{t, t_args};
 
 const DEVICE_FILE: &str = "automation_device.json";
 /// The longest device name.
@@ -33,17 +36,17 @@ impl Device {
 }
 
 /// The platform word of a default device name.
-pub fn platform_word() -> &'static str {
+pub fn platform_word() -> String {
     if cfg!(target_os = "ios") {
-        "iPhone"
+        "iPhone".to_string()
     } else if cfg!(target_os = "android") {
-        "Android phone"
+        t("rs-store-platform-android")
     } else if cfg!(target_os = "macos") {
-        "Mac"
+        "Mac".to_string()
     } else if cfg!(target_os = "linux") {
-        "Linux PC"
+        t("rs-store-platform-linux")
     } else {
-        "Windows PC"
+        t("rs-store-platform-windows")
     }
 }
 
@@ -58,13 +61,16 @@ pub fn default_name(id: &str) -> String {
 pub fn clean_device_name(name: &str) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() {
-        return Err("Give this device a name".into());
+        return Err(t("rs-store-device-name-empty"));
     }
     if name.chars().count() > MAX_DEVICE_NAME {
-        return Err("Keep the name to 40 characters".into());
+        return Err(t_args(
+            "rs-store-device-name-too-long",
+            &[("max", FluentValue::from(MAX_DEVICE_NAME as i64))],
+        ));
     }
     if name.chars().any(char::is_control) {
-        return Err("Use letters, numbers and spaces".into());
+        return Err(t("rs-store-device-name-chars"));
     }
     Ok(name.to_string())
 }
@@ -164,7 +170,7 @@ mod tests {
         let again = files.load_or_create_device();
         assert_eq!(first, again);
         assert_eq!(first.id.len(), 24);
-        assert!(first.name.starts_with(platform_word()));
+        assert!(first.name.starts_with(&platform_word()));
         assert!(first.name.ends_with(&first.id[20..]));
         let _ = std::fs::remove_dir_all(dir);
     }

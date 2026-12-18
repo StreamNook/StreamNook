@@ -28,6 +28,7 @@ import BadgeSpotlightHost from '../BadgeSpotlightHost';
 import { Tooltip } from '../ui/Tooltip';
 import { useAppStore } from '../../stores/AppStore';
 import { acquireChannel, releaseChannel } from '../../stores/chatConnectionStore';
+import { useT } from '../../i18n';
 import {
   applyTheme,
   applyGlassBlur,
@@ -61,6 +62,7 @@ function readParams() {
 const CHROME_LINGER_MS = 1600;
 
 export default function ChatOverlayWindow() {
+  const t = useT();
   // Hears every mention ping and plays the ones this window claims first.
   useMentionPing();
   const { channel, channelId, channelName } = useMemo(() => readParams(), []);
@@ -263,7 +265,7 @@ export default function ChatOverlayWindow() {
   );
 
   if (!channel) {
-    return <div className="p-3 text-xs text-textSecondary">No channel given.</div>;
+    return <div className="p-3 text-xs text-textSecondary">{t('chat-overlay-window-no-channel')}</div>;
   }
 
   return (
@@ -285,7 +287,7 @@ export default function ChatOverlayWindow() {
         </span>
         <span data-tauri-drag-region className="flex-1" />
         <div ref={controlsRef} className="flex items-center gap-1" data-tauri-drag-region="false">
-          <Tooltip content={`Glass ${opacity}%`} side="bottom">
+          <Tooltip content={t('chat-overlay-window-glass', { percent: opacity })} side="bottom">
             <input
               type="range"
               min={0}
@@ -294,28 +296,28 @@ export default function ChatOverlayWindow() {
               value={opacity}
               onChange={(e) => onOpacity(Number(e.target.value))}
               className="sn-overlay-slider h-1 w-16"
-              aria-label="Overlay opacity"
+              aria-label={t('chat-overlay-window-opacity')}
             />
           </Tooltip>
           <Tooltip
-            content={clickThrough ? 'Clicks pass through to the app behind. Click to stop' : 'Let clicks pass through to the app behind'}
+            content={clickThrough ? t('chat-overlay-window-click-through-on') : t('chat-overlay-window-click-through-off')}
             side="bottom"
           >
             <button
               type="button"
               onClick={() => void applyClickThrough(!clickThrough)}
               className={`sn-overlay-clickthrough glass-button grid h-[22px] w-[22px] place-items-center ${clickThrough ? 'text-accent' : 'text-textSecondary hover:text-textPrimary'}`}
-              aria-label="Toggle click-through"
+              aria-label={t('chat-overlay-window-toggle-click-through')}
             >
               {clickThrough ? <MousePointerBan size={12} /> : <MousePointer2 size={12} />}
             </button>
           </Tooltip>
-          <Tooltip content="Close overlay" side="bottom">
+          <Tooltip content={t('chat-overlay-window-close')} side="bottom">
             <button
               type="button"
               onClick={() => void closeOverlay()}
               className="sn-overlay-close glass-button grid h-[22px] w-[22px] place-items-center text-textSecondary hover:text-error"
-              aria-label="Close overlay"
+              aria-label={t('chat-overlay-window-close')}
             >
               <X size={12} />
             </button>

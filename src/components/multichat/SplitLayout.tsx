@@ -7,6 +7,7 @@ import { useCallback, useRef, type ReactNode } from 'react';
 import { Columns2, Rows2, X } from 'lucide-react';
 import { Dropdown, type DropdownOption } from '../ui/Dropdown';
 import { Tooltip } from '../ui/Tooltip';
+import { useT } from '../../i18n';
 import {
   clampRatio,
   closeLeaf,
@@ -47,6 +48,7 @@ function Node({ node, ...ctx }: SplitLayoutProps & { node: SplitNode }) {
 }
 
 function Branch({ branch, ...ctx }: SplitLayoutProps & { branch: SplitBranch }) {
+  const t = useT();
   const containerRef = useRef<HTMLDivElement>(null);
   const isRow = branch.dir === 'row';
 
@@ -81,7 +83,7 @@ function Branch({ branch, ...ctx }: SplitLayoutProps & { branch: SplitBranch }) 
       <div className="flex min-h-0 min-w-0" style={{ flex: `${branch.ratio} 1 0%` }}>
         <Node node={branch.a} {...ctx} />
       </div>
-      <Tooltip content="Drag to resize, double-click to even out" delay={500}>
+      <Tooltip content={t('split-layout-resize-tip')} delay={500}>
         <div
           role="separator"
           aria-orientation={isRow ? 'vertical' : 'horizontal'}
@@ -104,6 +106,7 @@ function Branch({ branch, ...ctx }: SplitLayoutProps & { branch: SplitBranch }) 
 }
 
 function LeafSlot({ leaf, ...ctx }: SplitLayoutProps & { leaf: SplitLeaf }) {
+  const t = useT();
   const focused = ctx.litLeafIds?.size ? ctx.litLeafIds.has(leaf.id) : ctx.focusedLeafId === leaf.id;
   const pickerOptions: DropdownOption<string>[] = [{ value: FOLLOW, label: ctx.activeLabel }, ...ctx.options];
   return (
@@ -122,35 +125,35 @@ function LeafSlot({ leaf, ...ctx }: SplitLayoutProps & { leaf: SplitLeaf }) {
           onChange={(v) => ctx.onChange(setLeafKey(ctx.tree, leaf.id, v === FOLLOW ? null : String(v)))}
           className="h-[18px] max-w-[60%] px-1.5 text-[11px] text-textSecondary"
           align="left"
-          ariaLabel="Channel for this pane"
+          ariaLabel={t('split-layout-pane-channel')}
         />
         <div className="flex items-center gap-0.5">
-          <Tooltip content="Split right" side="bottom">
+          <Tooltip content={t('split-layout-split-right')} side="bottom">
             <button
               type="button"
               onClick={() => ctx.onChange(splitLeaf(ctx.tree, leaf.id, 'row', null))}
               className="grid h-[18px] w-[18px] place-items-center rounded text-textSecondary transition-colors hover:bg-surface-hover hover:text-textPrimary"
-              aria-label="Split right"
+              aria-label={t('split-layout-split-right')}
             >
               <Columns2 size={12} />
             </button>
           </Tooltip>
-          <Tooltip content="Split down" side="bottom">
+          <Tooltip content={t('split-layout-split-down')} side="bottom">
             <button
               type="button"
               onClick={() => ctx.onChange(splitLeaf(ctx.tree, leaf.id, 'col', null))}
               className="grid h-[18px] w-[18px] place-items-center rounded text-textSecondary transition-colors hover:bg-surface-hover hover:text-textPrimary"
-              aria-label="Split down"
+              aria-label={t('split-layout-split-down')}
             >
               <Rows2 size={12} />
             </button>
           </Tooltip>
-          <Tooltip content="Close pane" side="bottom">
+          <Tooltip content={t('split-layout-close-pane')} side="bottom">
             <button
               type="button"
               onClick={() => ctx.onChange(closeLeaf(ctx.tree, leaf.id))}
               className="grid h-[18px] w-[18px] place-items-center rounded text-textSecondary transition-colors hover:bg-surface-hover hover:text-error"
-              aria-label="Close pane"
+              aria-label={t('split-layout-close-pane')}
             >
               <X size={12} />
             </button>

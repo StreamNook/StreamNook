@@ -146,7 +146,7 @@ describe('VideoPlayer wiring (source pins)', () => {
     const hook = src.indexOf('\n  useLiveTagsWatch();\n');
     const ret = src.indexOf('\n  return (\n', body);
     const overlay = src.indexOf(
-      "{currentStream && showOverlay && !(currentMediaType === 'offline_chat' && streamUrl === 'offline') && (",
+      "{currentStream && overlayVisible && !(currentMediaType === 'offline_chat' && streamUrl === 'offline') && (",
     );
     const line = src.indexOf('<PlayerTagLine />');
     const overlayEnd = src.indexOf('</AnimatePresence>', overlay);

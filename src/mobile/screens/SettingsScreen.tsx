@@ -19,6 +19,7 @@ import {
   Workflow,
 } from 'lucide-react';
 import { useMobileNavStore } from '../navStore';
+import { runBackClaim } from '../../utils/backClaim';
 import { DrillInScreen } from '../ui/DrillInScreen';
 import { findSettingRow, flashSettingRow } from '../../components/settings/settingsNavigation';
 import { setPhoneSettingGlyphs } from '../../components/settings/phoneGlyphs';
@@ -204,7 +205,11 @@ export const SettingsScreen: React.FC = () => {
     >
       <div className="flex items-center gap-1 px-2 py-2 shrink-0 border-b border-borderSubtle">
         <button
-          onClick={closeSettings}
+          type="button"
+          onClick={() => {
+            if (runBackClaim()) return;
+            closeSettings();
+          }}
           className="sn-touch flex items-center justify-center text-textSecondary"
           aria-label={t('settings-back')}
         >
@@ -226,7 +231,7 @@ export const SettingsScreen: React.FC = () => {
             <Panel />
           </Suspense>
         ) : (
-          <div className="py-10 text-center text-sm text-textMuted">Unknown section.</div>
+          <div className="py-10 text-center text-sm text-textMuted">{t('settings-screen-unknown-section')}</div>
         )}
       </motion.div>
     </DrillInScreen>

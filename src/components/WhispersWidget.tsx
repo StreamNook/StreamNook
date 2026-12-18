@@ -55,6 +55,7 @@ import { Logger } from '../utils/logger';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { isImeComposing } from '../utils/imeComposing';
 import { useOutsidePress } from '../hooks/useOutsidePress';
+import { t as translate, useT } from '../i18n';
 
 interface WhispersWidgetProps {
     isOpen: boolean;
@@ -132,6 +133,7 @@ const SELECTED_ROW_STYLE: CSSProperties = {
 const COMPOSER_BAR_STYLE = { borderRadius: 16, '--glaze-frost': '24%' } as CSSProperties;
 
 const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
+    const t = useT();
     const whisperTargetUser = useAppStore((s) => s.whisperTargetUser);
     const clearWhisperTargetUser = useAppStore((s) => s.clearWhisperTargetUser);
     const setProfileModalUser = useAppStore((s) => s.setProfileModalUser);
@@ -390,7 +392,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
             await invoke<number>('whisper_load_older', { key: current.key });
             await fetchOlder(current);
         } catch (e) {
-            setOlderNote(typeof e === 'string' && e.trim() ? e : 'Could not load older messages from Twitch.');
+            setOlderNote(typeof e === 'string' && e.trim() ? e : translate('whispers-widget-older-failed'));
         } finally {
             loadingOlderRef.current = false;
             setLoadingOlder(false);
@@ -407,9 +409,9 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
         if (isRefreshing) return;
         setIsRefreshing(true);
         try {
-            showStatus(syncStatusWords(await invoke<WhisperSyncOutcome>('whisper_sync_now')));
+            showStatus(syncStatusWords(await invoke<WhisperSyncOutcome>('whisper_sync_now'), translate));
         } catch (e) {
-            showStatus(typeof e === 'string' && e.trim() ? `Could not refresh: ${e}` : 'Could not refresh.');
+            showStatus(typeof e === 'string' && e.trim() ? translate('whispers-widget-refresh-failed-reason', { error: e }) : translate('whispers-widget-refresh-failed'));
         } finally {
             setIsRefreshing(false);
         }
@@ -507,7 +509,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
             // was filed (signed out, too long) gets its words back here.
             const filed = pageRef.current?.messages.some((m) => m.is_sent && m.message === text) ?? false;
             if (!filed) {
-                setError(typeof err === 'string' && err.trim() ? err : 'Could not send this whisper.');
+                setError(typeof err === 'string' && err.trim() ? err : translate('whispers-widget-send-failed'));
                 setMessage((m) => (m ? m : text));
             }
         } finally {
@@ -521,7 +523,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
         if (!activeRow) return;
         invoke('whisper_retry', { key: activeRow.key, messageId: m.id }).catch((err) => {
             Logger.warn('[Whispers] retry failed:', err);
-            setError(typeof err === 'string' && err.trim() ? err : 'Could not send this whisper.');
+            setError(typeof err === 'string' && err.trim() ? err : translate('whispers-widget-send-failed'));
         });
     };
 
@@ -570,7 +572,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
             user_id: activeRow.user_id,
             user_name: activeRow.user_name,
             user_login: activeRow.user_login,
-            title: `${activeRow.user_name}'s Profile`,
+            title: translate('whispers-widget-profile-title', { name: activeRow.user_name }),
             viewer_count: 0,
             game_name: '',
             thumbnail_url: activeRow.profile_image_url || '',
@@ -591,7 +593,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
     const over = isOverLimit(message);
     const syncing = isRefreshing || (list?.syncing ?? false);
     const signedOut = list !== null && !list.signed_in;
-    const live = liveLine(activeRow?.live);
+    const live = liveLine(activeRow?.live, t);
     const ease = instant ? { duration: 0 } : { duration: 0.16, ease: 'easeOut' as const };
 
     return (
@@ -621,11 +623,11 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                 {/* Controls sit on the title's cap-height midpoint (items-center
                     on one 60 px row) and read a step quieter than the title. */}
                 <div className="flex h-[60px] shrink-0 items-center gap-3.5 border-b border-borderSubtle pl-[22px] pr-[22px]">
-                    <span className="text-[17px] font-bold leading-none text-textPrimary">Whispers</span>
+                    <span className="text-[17px] font-bold leading-none text-textPrimary">{t('whispers-widget-title')}</span>
                     {totalUnread > 0 && <UnreadCapsule count={totalUnread} />}
                     {!signedOut && (
                         <span className="truncate text-[12.5px] leading-none text-textMuted" aria-live="polite">
-                            {status ?? syncLine(syncing, syncedAt, now)}
+                            {status ?? syncLine(syncing, syncedAt, now, t)}
                         </span>
                     )}
                     <span className="flex-1" />
@@ -635,15 +637,15 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                             type="text"
                             value={listFilter}
                             onChange={(e) => setListFilter(e.target.value)}
-                            placeholder="Search people"
-                            aria-label="Search whispers"
+                            placeholder={t('whispers-widget-search-people')}
+                            aria-label={t('whispers-widget-search')}
                             className="min-w-0 flex-1 bg-transparent text-[13.5px] text-textPrimary outline-none placeholder:text-textMuted"
                         />
                     </label>
-                    <Tooltip content="Refresh from Twitch" side="bottom">
+                    <Tooltip content={t('whispers-widget-refresh')} side="bottom">
                         <button
                             type="button"
-                            aria-label="Refresh from Twitch"
+                            aria-label={t('whispers-widget-refresh')}
                             onClick={handleRefresh}
                             disabled={isRefreshing || signedOut}
                             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary disabled:opacity-50"
@@ -651,10 +653,10 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                             <RefreshCw size={14} className={syncing && !instant ? 'animate-spin' : ''} />
                         </button>
                     </Tooltip>
-                    <Tooltip content="New whisper" side="bottom">
+                    <Tooltip content={t('whispers-widget-new-whisper')} side="bottom">
                         <button
                             type="button"
-                            aria-label="New whisper"
+                            aria-label={t('whispers-widget-new-whisper')}
                             onClick={() => setShowNewConversation(true)}
                             disabled={signedOut}
                             className={`${GLAZE_PILL} flex h-9 w-9 shrink-0 items-center justify-center !p-0 disabled:opacity-50`}
@@ -664,7 +666,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                     </Tooltip>
                     <button
                         type="button"
-                        aria-label="Close"
+                        aria-label={t('common-close')}
                         onClick={handleClose}
                         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
                     >
@@ -677,7 +679,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                         <div className={COMPOSER_STRIP} style={COMPOSER_STRIP_STYLE}>
                             <span className="min-w-0 flex-1 text-[12.5px] leading-[18px] text-textPrimary">{list.session_problem}</span>
                             <button type="button" onClick={signIn} className={`${GLAZE_PILL} h-7 shrink-0 px-3 text-[12.5px]`}>
-                                Sign in
+                                {t('common-sign-in')}
                             </button>
                         </div>
                     </div>
@@ -689,20 +691,20 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                         {signedOut ? (
                             <div className="flex h-full flex-col items-center justify-center p-6 text-center text-textMuted">
                                 <MessageCircle size={40} className="mb-3 text-accent/50 opacity-50" />
-                                <span className="mb-3 text-sm">Sign in to Twitch to see your whispers</span>
+                                <span className="mb-3 text-sm">{t('whispers-widget-signed-out')}</span>
                                 <button type="button" onClick={signIn} className={`${GLAZE_PILL} h-8 px-4 text-[13px]`}>
-                                    Sign in
+                                    {t('common-sign-in')}
                                 </button>
                             </div>
                         ) : rows.length === 0 ? (
                             <div className="flex h-full flex-col items-center justify-center p-6 text-textMuted">
                                 <Users size={40} className="mb-3 text-accent/50 opacity-50" />
                                 <span className="mb-2 text-center text-sm">
-                                    {listFilter.trim() ? 'Nobody by that name' : syncing ? 'Loading your whispers...' : 'No conversations yet'}
+                                    {listFilter.trim() ? t('whispers-widget-no-match') : syncing ? t('whispers-widget-loading') : t('whispers-widget-empty')}
                                 </span>
                                 {!syncing && !listFilter.trim() && (
                                     <button type="button" onClick={() => setShowNewConversation(true)} className="text-sm font-medium text-accent transition-colors">
-                                        Start a new conversation
+                                        {t('whispers-widget-start-conversation')}
                                     </button>
                                 )}
                             </div>
@@ -756,10 +758,10 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                                     <span className="relative top-px text-[11.5px] tabular-nums text-textMuted transition-opacity group-hover:opacity-0 group-focus-within:opacity-0">
                                                         {messageTime(row.last_message_timestamp, now)}
                                                     </span>
-                                                    <Tooltip content="Archive" side="top">
+                                                    <Tooltip content={t('common-archive')} side="top">
                                                         <button
                                                             type="button"
-                                                            aria-label="Archive"
+                                                            aria-label={t('common-archive')}
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
                                                                 archiveConversation(row);
@@ -773,11 +775,11 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                             </div>
                                             <div className="flex min-w-0 items-center gap-2">
                                                 <span className={`min-w-0 flex-1 truncate text-[13px] leading-[18px] ${unread ? 'font-semibold text-textPrimary' : 'text-textMuted'}`}>
-                                                    {row.last_is_sent && <span className="font-normal text-textMuted">You: </span>}
+                                                    {row.last_is_sent && <span className="font-normal text-textMuted">{t('whispers-widget-you')} </span>}
                                                     {row.last_text || row.last_parts.length > 0 ? (
                                                         <WhisperParts parts={row.last_parts} text={row.last_text} emoteClass="mx-px inline-block h-[1.2em] w-auto align-middle" />
                                                     ) : (
-                                                        'No messages yet'
+                                                        t('whispers-widget-no-messages')
                                                     )}
                                                 </span>
                                                 {unread && <UnreadCapsule count={row.unread_count} />}
@@ -796,13 +798,13 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                             <div className="flex h-[78px] shrink-0 items-center gap-3 border-b border-borderSubtle px-[22px]">
                                 <button
                                     type="button"
-                                    aria-label="Back"
+                                    aria-label={t('common-back')}
                                     onClick={() => { setShowNewConversation(false); setSearchQuery(''); setSearchResults([]); }}
                                     className="flex h-9 w-9 items-center justify-center rounded-xl text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
                                 >
                                     <ArrowLeft size={18} />
                                 </button>
-                                <span className="text-[17px] font-bold text-textPrimary">New whisper</span>
+                                <span className="text-[17px] font-bold text-textPrimary">{t('whispers-widget-new-whisper')}</span>
                             </div>
                             <div className="shrink-0 px-[22px] pt-5">
                                 <div className="flex items-center gap-3">
@@ -813,8 +815,8 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                             value={searchQuery}
                                             onChange={(e) => setSearchQuery(e.target.value)}
                                             onKeyDown={(e) => e.key === 'Enter' && !isImeComposing(e) && handleSearch()}
-                                            placeholder="Who do you want to whisper?"
-                                            aria-label="Search for someone"
+                                            placeholder={t('whispers-widget-who')}
+                                            aria-label={t('whispers-widget-search-someone')}
                                             className="min-w-0 flex-1 bg-transparent text-[14px] text-textPrimary outline-none placeholder:text-textMuted"
                                         />
                                     </label>
@@ -825,7 +827,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                         className={`${ACCENT_BUTTON} h-10 px-5`}
                                         style={ACCENT_FILL}
                                     >
-                                        {isSearching ? <Loader2 size={16} className={instant ? '' : 'animate-spin'} /> : 'Search'}
+                                        {isSearching ? <Loader2 size={16} className={instant ? '' : 'animate-spin'} /> : t('common-search')}
                                     </button>
                                 </div>
                             </div>
@@ -848,7 +850,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                         ))}
                                     </div>
                                 ) : searchQuery && !isSearching ? (
-                                    <div className="py-8 text-center text-textMuted">Nobody found by that name</div>
+                                    <div className="py-8 text-center text-textMuted">{t('whispers-widget-nobody-found')}</div>
                                 ) : null}
                             </div>
                         </div>
@@ -862,7 +864,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                 <button
                                     type="button"
                                     onClick={handleProfileClick}
-                                    aria-label={`Open ${activeRow.user_name}'s profile`}
+                                    aria-label={t('whispers-widget-open-profile', { name: activeRow.user_name })}
                                     className="-ml-1.5 flex min-w-0 flex-1 items-center gap-3.5 rounded-xl p-1.5 text-left transition-colors hover:bg-white/[0.04]"
                                 >
                                     <Face row={activeRow} size={48} />
@@ -895,13 +897,13 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                 {activeRow.live && (
                                     <button type="button" onClick={watchLive} className={`${GLAZE_PILL} flex h-9 shrink-0 items-center gap-2 px-3.5 text-[13.5px] font-semibold`}>
                                         <Play size={15} fill="currentColor" aria-hidden />
-                                        Watch
+                                        {t('common-watch')}
                                     </button>
                                 )}
                                 <div className="relative shrink-0" ref={moreRef} onPointerDownCapture={markInsideMore}>
                                     <button
                                         type="button"
-                                        aria-label="More"
+                                        aria-label={t('common-more')}
                                         aria-expanded={showMore}
                                         onClick={() => setShowMore((v) => !v)}
                                         className={`${GLAZE_PILL} flex h-9 w-9 items-center justify-center !p-0`}
@@ -915,14 +917,14 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                                 onClick={() => { setShowMore(false); handleProfileClick(); }}
                                                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] text-textPrimary transition-colors hover:bg-white/[0.06]"
                                             >
-                                                <User size={14} className="text-textSecondary" /> Profile
+                                                <User size={14} className="text-textSecondary" /> {t('whispers-widget-profile')}
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => { setShowMore(false); archiveConversation(activeRow); }}
                                                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] text-textPrimary transition-colors hover:bg-white/[0.06]"
                                             >
-                                                <Archive size={14} className="text-textSecondary" /> Archive
+                                                <Archive size={14} className="text-textSecondary" /> {t('common-archive')}
                                             </button>
                                         </div>
                                     )}
@@ -938,10 +940,10 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                                 <Loader2 size={14} className={instant ? '' : 'animate-spin'} />
                                             ) : (
                                                 <>
-                                                    <span>{olderNote ?? 'Older messages are on Twitch'}</span>
+                                                    <span>{olderNote ?? t('whispers-widget-older-on-twitch')}</span>
                                                     {page.olderOnTwitch && (
                                                         <button type="button" onClick={loadFromTwitch} className={`${GLAZE_PILL} h-7 px-3 text-[12px]`}>
-                                                            Load older
+                                                            {t('whispers-widget-load-older')}
                                                         </button>
                                                     )}
                                                 </>
@@ -960,8 +962,8 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                     ) : page.messages.length === 0 ? (
                                         <div className="flex flex-1 flex-col items-center justify-center text-textMuted">
                                             <MessageCircle size={40} className="mb-3 text-accent/50 opacity-50" />
-                                            <span className="text-sm">No messages yet</span>
-                                            <span className="mt-1 text-xs">Say hi to {activeRow.user_name}</span>
+                                            <span className="text-sm">{t('whispers-widget-no-messages')}</span>
+                                            <span className="mt-1 text-xs">{t('whispers-widget-say-hi', { name: activeRow.user_name })}</span>
                                         </div>
                                     ) : (
                                         <WhisperMessages
@@ -982,7 +984,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                 {error && (
                                     <div className={COMPOSER_STRIP} style={COMPOSER_STRIP_STYLE} role="alert">
                                         <span className="min-w-0 flex-1 text-[12.5px] leading-[18px] text-error">{error}</span>
-                                        <button type="button" onClick={() => setError(null)} aria-label="Dismiss" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-textMuted hover:text-textPrimary">
+                                        <button type="button" onClick={() => setError(null)} aria-label={t('common-dismiss')} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-textMuted hover:text-textPrimary">
                                             <X size={14} />
                                         </button>
                                     </div>
@@ -1008,7 +1010,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                 <div className={`${GLAZE_BANNER} relative flex items-end gap-2.5 py-2 pl-3 pr-2`} style={COMPOSER_BAR_STYLE}>
                                     <button
                                         type="button"
-                                        aria-label="Emotes"
+                                        aria-label={t('whispers-widget-emotes')}
                                         ref={emojiButtonRef}
                                         onClick={() => setShowEmojiPicker(!showEmojiPicker)}
                                         onMouseLeave={smiley.cycleEmoteSmiley}
@@ -1036,8 +1038,8 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                             onFocus={warmSpellcheck}
                                             spellCheck={false}
                                             data-spellcheck={spellcheckEnabled ? 'true' : undefined}
-                                            placeholder={`Whisper ${activeRow.user_name}`}
-                                            aria-label={`Whisper ${activeRow.user_name}`}
+                                            placeholder={t('whispers-widget-whisper-to', { name: activeRow.user_name })}
+                                            aria-label={t('whispers-widget-whisper-to', { name: activeRow.user_name })}
                                             rows={1}
                                             className="min-h-[38px] max-h-[120px] w-full resize-none bg-transparent py-[8.5px] text-[14.5px] leading-[21px] text-textPrimary outline-none placeholder:text-textMuted"
                                             style={{ height: 'auto' }}
@@ -1068,7 +1070,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                     )}
                                     <button
                                         type="button"
-                                        aria-label="Send"
+                                        aria-label={t('whispers-widget-send')}
                                         onClick={() => void handleSend()}
                                         disabled={!message.trim() || isSending || over}
                                         className={`${ACCENT_BUTTON} flex h-[38px] w-[38px] shrink-0 items-center justify-center !p-0 disabled:opacity-40 disabled:cursor-not-allowed`}
@@ -1082,7 +1084,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                     ) : (
                         <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-8 text-textMuted">
                             <MessageCircle size={56} className="mb-4 text-accent opacity-30" />
-                            <span className="mb-6 text-lg font-semibold text-textPrimary">Pick a conversation</span>
+                            <span className="mb-6 text-lg font-semibold text-textPrimary">{t('whispers-widget-pick')}</span>
                             <button
                                 type="button"
                                 onClick={() => setShowNewConversation(true)}
@@ -1090,7 +1092,7 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                 className={`${ACCENT_BUTTON} h-10 px-5 disabled:opacity-50`}
                                 style={ACCENT_FILL}
                             >
-                                New whisper
+                                {t('whispers-widget-new-whisper')}
                             </button>
                         </div>
                     )}

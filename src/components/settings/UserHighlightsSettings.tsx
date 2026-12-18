@@ -1,6 +1,7 @@
 import { EntryInput } from './entryInput';
 import { invoke } from '@tauri-apps/api/core';
 import { Plus, Trash2 } from 'lucide-react';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
 import { IS_MOBILE } from '../../utils/platform';
@@ -23,6 +24,7 @@ async function editUsers(edit: Record<string, unknown>): Promise<HighlightUser[]
 }
 
 const UserHighlightsSettings = () => {
+  const t = useT();
   const users: HighlightUser[] = useAppStore((s) => s.settings.chat_highlights?.users) ?? [];
 
   const addUser = () => void editUsers({ op: 'add' });
@@ -61,13 +63,13 @@ const UserHighlightsSettings = () => {
       <div className="space-y-3">
         {users.length === 0 && (
           <div className="bg-glass/30 rounded-lg px-4 py-6 text-center">
-            <p className="text-sm text-textSecondary mb-3">No user highlights yet.</p>
+            <p className="text-sm text-textSecondary mb-3">{t('user-highlights-settings-empty')}</p>
             <button
               onClick={addUser}
               className="glass-button inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-textPrimary text-sm font-medium"
             >
               <Plus size={14} />
-              Add your first user
+              {t('user-highlights-settings-add-first')}
             </button>
           </div>
         )}
@@ -80,7 +82,7 @@ const UserHighlightsSettings = () => {
                 className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors flex-shrink-0 ${
                   u.enabled ? 'bg-accent' : 'bg-gray-600'
                 }`}
-                aria-label={u.enabled ? 'Disable user highlight' : 'Enable user highlight'}
+                aria-label={u.enabled ? t('user-highlights-settings-disable') : t('user-highlights-settings-enable')}
               >
                 <span
                   className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
@@ -103,13 +105,13 @@ const UserHighlightsSettings = () => {
                 value={u.color}
                 save={saveField(u.id, 'color')}
                 className="w-8 h-8 rounded cursor-pointer bg-transparent border border-borderSubtle"
-                aria-label="Highlight color"
+                aria-label={t('user-highlights-settings-color')}
               />
 
               <button
                 onClick={() => removeUser(u.id)}
                 className="p-1 text-textSecondary hover:text-red-400 transition-colors"
-                aria-label="Delete user highlight"
+                aria-label={t('user-highlights-settings-delete')}
               >
                 <Trash2 size={14} />
               </button>
@@ -123,7 +125,7 @@ const UserHighlightsSettings = () => {
                   onChange={(e) => patchUser(u.id, { hold: e.target.checked })}
                   className="accent-accent"
                 />
-                Keep tinted
+                {t('user-highlights-settings-keep-tinted')}
               </label>
             </div>
 
@@ -134,7 +136,7 @@ const UserHighlightsSettings = () => {
               onSoundChange={(next) => patchUser(u.id, { sound_id: next })}
               onVolumeCommit={saveVolume(u.id)}
               onCooldownSave={saveCooldown(u.id)}
-              labelPrefix="User highlight"
+              labelPrefix={t('user-highlights-settings-label-prefix')}
             />
           </div>
         ))}
@@ -145,7 +147,7 @@ const UserHighlightsSettings = () => {
             className="inline-flex items-center gap-2 px-3 py-1.5 text-textSecondary hover:text-textPrimary text-sm transition-colors"
           >
             <Plus size={14} />
-            Add another user
+            {t('user-highlights-settings-add-another')}
           </button>
         )}
       </div>

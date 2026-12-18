@@ -8,6 +8,7 @@
 // something geometry can decide.
 import React, { useCallback, useRef } from 'react';
 import { hapticStep, hapticTick } from '../ui/haptics';
+import { useT } from '../../i18n';
 
 interface Props {
   /** `x` when chat sits beside the player, `y` when it sits below. */
@@ -35,6 +36,7 @@ export const SplitHandle: React.FC<Props> = ({
   snapAt,
   onReset,
 }) => {
+  const t = useT();
   const snapped = useRef(false);
 
   const apply = useCallback(
@@ -121,7 +123,7 @@ export const SplitHandle: React.FC<Props> = ({
       className={`shrink-0 relative flex items-center justify-center touch-none ${
         horizontal ? 'w-full h-4 cursor-row-resize' : 'h-full w-4 cursor-col-resize'
       }`}
-      aria-label="Resize player and chat, tap to reset"
+      aria-label={t('split-handle-resize')}
     >
       {/* The hit area also has to be bigger than the seam looks, so the finger
           has ~40px to land on while the layout seam stays thin. */}

@@ -246,6 +246,7 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
     @Volatile
     private var overlay: FrameLayout? = null
     private var webView: WebView? = null
+    private var titleView: TextView? = null
 
     // Mobile Chrome's UA at this phone's own WebView version (paired with the
     // userAgentData spoof above), so Twitch's version gate sees a current
@@ -286,6 +287,7 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
                 // watch is restarted rather than left alone, since reusing the
                 // overlay for a different sign-in means a different key.
                 stopStorageWatch()
+                titleView?.text = args.title ?: AppLocale.getString(activity, R.string.sn_login_default_title)
                 webView?.loadUrl(args.url)
                 args.watchStorageKey?.let { startStorageWatch(it) }
                 invoke.resolve()
@@ -429,8 +431,9 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(BAR_DP)
                 )
             }
+            val lctx = AppLocale.context(activity)
             val title = TextView(activity).apply {
-                text = args.title ?: "Sign in to Twitch"
+                text = args.title ?: lctx.getString(R.string.sn_login_default_title)
                 setTextColor(Color.parseColor("#EFEFF1"))
                 textSize = 15f
                 layoutParams = FrameLayout.LayoutParams(
@@ -440,9 +443,12 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
             }
             val close = TextView(activity).apply {
                 text = "✕"
+                contentDescription = lctx.getString(R.string.sn_login_close)
                 setTextColor(Color.parseColor("#EFEFF1"))
                 textSize = 18f
-                setPadding(dp(16), 0, dp(20), 0)
+                gravity = Gravity.CENTER
+                minWidth = dp(48)
+                setPadding(dp(12), 0, dp(12), 0)
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
@@ -458,6 +464,7 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
             }
             bar.addView(title)
             bar.addView(close)
+            titleView = title
 
             root.addView(wv)
             if (args.hidden) {
@@ -479,36 +486,38 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
                 )
             )
 
-            // The activity draws edge to edge and lays out through the display
-            // cutout, and a view handed to addContentView gets none of that
-            // sorted out for it: it lands at the very top of the screen. Left
-            // alone the bar sits exactly on the status bar, so the title runs
-            // into the clock and the close button ends up under the camera
-            // cutout, where it is genuinely hard to hit.
-            //
-            // The bar grows by the top inset and pads its own contents down by
-            // the same amount, so it still reads as one strip that happens to
-            // start behind the status bar rather than a floating band with a
-            // gap above it. The rest keeps the page clear of the gesture bar
-            // and, in landscape, of the cutout.
-            ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-                val bars = insets.getInsets(
-                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-                )
-                bar.layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(BAR_DP) + bars.top
-                )
-                bar.setPadding(0, bars.top, 0, 0)
-                (wv.layoutParams as FrameLayout.LayoutParams).also {
-                    it.topMargin = dp(BAR_DP) + bars.top
-                    wv.layoutParams = it
+            // Apply status-bar + cutout insets synchronously right after attach
+            // (falling back to status_bar_height dimen only when root insets are
+            // null pre-attach) AND listen for live updates on rotation/fold so the
+            // close button never starts hidden under the status bar (SN-583).
+            if (!args.hidden) {
+                val applyBarInsets = { insets: WindowInsetsCompat? ->
+                    val bars = insets?.getInsets(
+                        WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+                    )
+                    val top = if (insets != null) {
+                        bars?.top ?: 0
+                    } else {
+                        val resId = activity.resources.getIdentifier("status_bar_height", "dimen", "android")
+                        if (resId > 0) activity.resources.getDimensionPixelSize(resId) else 0
+                    }
+                    bar.layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(BAR_DP) + top
+                    )
+                    bar.setPadding(0, top, 0, 0)
+                    (wv.layoutParams as FrameLayout.LayoutParams).also {
+                        it.topMargin = dp(BAR_DP) + top
+                        wv.layoutParams = it
+                    }
+                    root.setPadding(bars?.left ?: 0, 0, bars?.right ?: 0, bars?.bottom ?: 0)
                 }
-                view.setPadding(bars.left, 0, bars.right, bars.bottom)
-                insets
+                applyBarInsets(ViewCompat.getRootWindowInsets(activity.window.decorView))
+                ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+                    applyBarInsets(insets)
+                    insets
+                }
+                ViewCompat.requestApplyInsets(root)
             }
-            // This view is added after the activity's first inset pass, so
-            // nothing would dispatch to it without asking.
-            ViewCompat.requestApplyInsets(root)
 
             overlay = root
             webView = wv
@@ -541,7 +550,6 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun getCookies(invoke: Invoke) {
-        CookieManager.getInstance().flush()
         val cookies = CookieManager.getInstance().getCookie("https://www.twitch.tv") ?: ""
         val ret = JSObject()
         ret.put("cookies", cookies)
@@ -553,7 +561,6 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun getCookiesFor(invoke: Invoke) {
         val args = invoke.parseArgs(CookieUrlArgs::class.java)
-        CookieManager.getInstance().flush()
         val cookies = CookieManager.getInstance().getCookie(args.url) ?: ""
         val ret = JSObject()
         ret.put("cookies", cookies)
@@ -614,8 +621,10 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
             val cache = activity.cacheDir.canonicalFile
             var file = java.io.File(args.path).canonicalFile
             if (!file.path.startsWith(cache.path + java.io.File.separator)) {
-                val copy = java.io.File(java.io.File(cache, "shared"), args.name)
-                copy.parentFile?.mkdirs()
+                val sharedDir = java.io.File(cache, "shared")
+                sharedDir.mkdirs()
+                pruneSharedDir(sharedDir)
+                val copy = java.io.File(sharedDir, args.name)
                 file.copyTo(copy, overwrite = true)
                 file = copy
             }
@@ -697,7 +706,7 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
                 layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(10) }
             }
             val label = TextView(activity).apply {
-                text = "Checking with Twitch…"
+                text = AppLocale.getString(activity, R.string.sn_login_checking_twitch)
                 setTextColor(Color.parseColor("#EFEFF1"))
                 textSize = 14f
             }
@@ -1098,15 +1107,38 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun dismiss() {
         stopStorageWatch()
+        CookieManager.getInstance().flush()
         overlay?.let { o ->
             (o.parent as? ViewGroup)?.removeView(o)
         }
         webView?.destroy()
         overlay = null
         webView = null
+        titleView = null
         hiddenMode = false
     }
 
     private fun dp(v: Int): Int =
         (v * activity.resources.displayMetrics.density).toInt()
+
+    companion object {
+        internal fun pruneSharedDir(sharedDir: java.io.File, nowMs: Long = System.currentTimeMillis()) {
+            val files = sharedDir.listFiles()?.filter { it.isFile } ?: return
+            val cutoffMs = nowMs - 24L * 60L * 60L * 1000L
+            val kept = ArrayList<java.io.File>(files.size)
+            for (entry in files) {
+                if (entry.lastModified() < cutoffMs) {
+                    entry.delete()
+                } else {
+                    kept.add(entry)
+                }
+            }
+            if (kept.size > 5) {
+                kept.sortBy { it.lastModified() }
+                for (i in 0 until kept.size - 5) {
+                    kept[i].delete()
+                }
+            }
+        }
+    }
 }

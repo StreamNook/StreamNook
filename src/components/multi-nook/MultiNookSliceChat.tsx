@@ -139,7 +139,6 @@ const SliceChatBody = memo(function SliceChatBody({ slot, headerTucked }: { slot
       started_at: state?.started_at ?? (slot.offline || slot.loadError ? undefined : slot.startedAt),
       // Rust's grid live check until the channel state answers.
       is_live: isTwitch && answered ? live : slot.offline !== true,
-      is_active: isActive,
       header_tucked: headerTucked,
     }),
     [
@@ -161,7 +160,6 @@ const SliceChatBody = memo(function SliceChatBody({ slot, headerTucked }: { slot
       state?.started_at,
       answered,
       live,
-      isActive,
     ],
   );
 
@@ -172,7 +170,7 @@ const SliceChatBody = memo(function SliceChatBody({ slot, headerTucked }: { slot
       animate={{ opacity: 1 }}
       transition={{ duration: 0.18, ease: 'easeOut' }}
     >
-      <ChatWidget channelOverride={channelOverride} />
+      <ChatWidget channelOverride={channelOverride} isActive={isActive} />
     </motion.div>
   );
 });

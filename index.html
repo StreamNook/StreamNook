@@ -11,6 +11,10 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
   <title>StreamNook</title>
+  <!-- Low-specificity dark fallback before CSS loads so a stalled post-update
+       boot never flashes bright white while light/custom themes and transparent
+       overlays override it cleanly (SN-740). -->
+  <style>html,body{background:var(--color-background,#0c0c0d);margin:0}</style>
 </head>
 
 <body>

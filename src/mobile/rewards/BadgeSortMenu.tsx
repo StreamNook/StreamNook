@@ -3,17 +3,19 @@
 import { useRef, useState } from 'react';
 import { CaretDown, Check } from 'phosphor-react';
 import { RewardsPopover } from './RewardsPopover';
+import { useT } from '../../i18n';
 import type { BadgeSort } from './rewardsModel';
 
-const BADGE_SORTS: { id: BadgeSort; label: string }[] = [
-  { id: 'newest', label: 'Newest' },
-  { id: 'available', label: 'Available' },
-  { id: 'soon', label: 'Coming soon' },
-  { id: 'usage', label: 'Most used' },
-  { id: 'oldest', label: 'Oldest' },
+const BADGE_SORTS: { id: BadgeSort; labelKey: string }[] = [
+  { id: 'newest', labelKey: 'm-badge-sort-menu-newest' },
+  { id: 'available', labelKey: 'm-badge-sort-menu-available' },
+  { id: 'soon', labelKey: 'm-badge-sort-menu-soon' },
+  { id: 'usage', labelKey: 'm-badge-sort-menu-usage' },
+  { id: 'oldest', labelKey: 'm-badge-sort-menu-oldest' },
 ];
 
 export function BadgeSortMenu({ sort, onChange }: { sort: BadgeSort; onChange: (sort: BadgeSort) => void }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const pill = useRef<HTMLButtonElement>(null);
   const current = BADGE_SORTS.find((s) => s.id === sort) ?? BADGE_SORTS[0];
@@ -28,10 +30,10 @@ export function BadgeSortMenu({ sort, onChange }: { sort: BadgeSort; onChange: (
         onClick={() => setOpen(true)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Sort badges, ${current.label}`}
+        aria-label={t('m-badge-sort-menu-aria', { sort: t(current.labelKey) })}
         className="chrome-glaze chrome-glaze--flat shrink-0 h-[30px] px-3 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-textSecondary active:opacity-70 transition-opacity"
       >
-        <span>{current.label}</span>
+        <span>{t(current.labelKey)}</span>
         <CaretDown size={10} weight="bold" aria-hidden />
       </button>
       <RewardsPopover
@@ -41,7 +43,7 @@ export function BadgeSortMenu({ sort, onChange }: { sort: BadgeSort; onChange: (
         width={200}
         align="end"
         role="menu"
-        label="Sort badges"
+        label={t('m-badge-sort-menu-label')}
       >
         {BADGE_SORTS.map((s) => {
           const chosen = s.id === sort;
@@ -57,7 +59,7 @@ export function BadgeSortMenu({ sort, onChange }: { sort: BadgeSort; onChange: (
               }}
               className="sn-menu-row"
             >
-              <span className="flex-1 truncate">{s.label}</span>
+              <span className="flex-1 truncate">{t(s.labelKey)}</span>
               {/* The slot stays when empty, so every label keeps one width. */}
               <span className="flex w-4 shrink-0 items-center justify-center text-accent">
                 {chosen && <Check size={16} weight="bold" aria-hidden />}

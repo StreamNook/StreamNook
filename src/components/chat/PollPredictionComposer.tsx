@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Reorder, useDragControls } from 'framer-motion';
 import { ChartBar, ClockCounterClockwise, DotsSixVertical, Trophy, X } from 'phosphor-react';
+import { useT } from '../../i18n';
 import { managerAct, targetOf, type RecentPoll, type StreamManagerView } from '../../services/streamManager';
 import { Tooltip } from '../ui/Tooltip';
 import { BannerStatus, OverlayBanner, ShareRow } from './OverlayBanner';
@@ -66,6 +67,7 @@ function BoxCount({ n, max, always }: { n: number; max: number; always: boolean 
 }
 
 export function PollPredictionComposer({ view, layout, initialKind, fixedKind, onClose, onExpand }: Props) {
+  const t = useT();
   const ch = view.channel_id;
   const key = toolKey(ch, 'builder');
   const entry = useTool(key);
@@ -106,11 +108,13 @@ export function PollPredictionComposer({ view, layout, initialKind, fixedKind, o
   const titleCount = codePoints(d.title.trim());
   const over = titleCount > limits.title || d.choices.some((c) => codePoints(c.text.trim()) > limits.option);
   const problem = !d.title.trim()
-    ? 'Add a question'
+    ? t('poll-prediction-composer-problem-question')
     : filled.length < limits.min
-      ? `Add at least ${limits.min} ${d.kind === 'poll' ? 'choices' : 'outcomes'}`
+      ? t(d.kind === 'poll' ? 'poll-prediction-composer-problem-min-choices' : 'poll-prediction-composer-problem-min-outcomes', {
+          min: limits.min,
+        })
       : over
-        ? 'Shorten what is over its count'
+        ? t('poll-prediction-composer-problem-too-long')
         : null;
 
   const durations = view.limits.durations.filter((x) => x.value >= limits.minSecs && x.value <= limits.maxSecs);
@@ -157,7 +161,6 @@ export function PollPredictionComposer({ view, layout, initialKind, fixedKind, o
     else next();
   };
 
-  const noun = d.kind === 'poll' ? 'poll' : 'prediction';
   const durationLabel = durations.find((x) => x.value === d.seconds)?.label ?? `${d.seconds}s`;
 
   const fields = (
@@ -165,11 +168,11 @@ export function PollPredictionComposer({ view, layout, initialKind, fixedKind, o
       {!fixedKind && (
         <Segmented
           layout={layout}
-          ariaLabel="Poll or prediction"
+          ariaLabel={t('poll-prediction-composer-kind-aria')}
           value={d.kind}
           options={[
-            { value: 'poll', label: 'Poll', icon: <ChartBar size={16} aria-hidden /> },
-            { value: 'prediction', label: 'Prediction', icon: <Trophy size={16} aria-hidden /> },
+            { value: 'poll', label: t('poll-prediction-composer-poll'), icon: <ChartBar size={16} aria-hidden /> },
+            { value: 'prediction', label: t('poll-prediction-composer-prediction'), icon: <Trophy size={16} aria-hidden /> },
           ]}
           onChange={(k) => {
             setPicked(k);
@@ -181,14 +184,14 @@ export function PollPredictionComposer({ view, layout, initialKind, fixedKind, o
       <div>
         <div className="mb-1.5 flex items-center justify-between">
           <label htmlFor={`sn-builder-title-${layout}`} className={LABEL}>
-            {d.kind === 'poll' ? 'Question' : 'Prediction'}
+            {d.kind === 'poll' ? t('poll-prediction-composer-question') : t('poll-prediction-composer-prediction')}
           </label>
           {recents.length > 0 && (
-            <Tooltip content="Reuse a recent one" side="top">
+            <Tooltip content={t('poll-prediction-composer-recent-tip')} side="top">
               <button
                 type="button"
                 onClick={() => setShowRecent((v) => !v)}
-                aria-label="Recent"
+                aria-label={t('poll-prediction-composer-recent')}
                 aria-expanded={showRecent}
                 className="text-textSecondary transition-colors hover:text-textPrimary"
               >
@@ -204,7 +207,9 @@ export function PollPredictionComposer({ view, layout, initialKind, fixedKind, o
             value={d.title}
             onChange={(e) => put({ ...d, title: e.target.value })}
             onKeyDown={(e) => onEnter(e, () => d.choices[0] && focusChoice(d.choices[0].id))}
-            placeholder={d.kind === 'poll' ? 'What should we play next?' : 'Do we win this one?'}
+            placeholder={
+              d.kind === 'poll' ? t('poll-prediction-composer-title-poll-hint') : t('poll-prediction-composer-title-prediction-hint')
+            }
             className={`min-w-0 flex-1 bg-transparent text-textPrimary placeholder-textSecondary outline-none ${big ? 'h-11 text-[15px] font-semibold' : 'h-10 text-sm'}`}
           />
           <BoxCount n={titleCount} max={limits.title} always />
@@ -228,7 +233,7 @@ export function PollPredictionComposer({ view, layout, initialKind, fixedKind, o
 
       <div>
         <div className="mb-1.5 flex items-baseline justify-between">
-          <span className={LABEL}>{d.kind === 'poll' ? 'Choices' : 'Outcomes'}</span>
+          <span className={LABEL}>{d.kind === 'poll' ? t('poll-prediction-composer-choices') : t('poll-prediction-composer-outcomes')}</span>
           <span className="text-[11px] font-semibold tabular-nums text-textSecondary/80">
             {filled.length} / {limits.max}
           </span>
@@ -243,7 +248,7 @@ export function PollPredictionComposer({ view, layout, initialKind, fixedKind, o
               max={limits.option}
               removable={d.choices.length > limits.min && !(i === d.choices.length - 1 && !c.text.trim())}
               instant={instant}
-              onText={(t) => setChoice(c.id, t)}
+              onText={(text) => setChoice(c.id, text)}
               onRemove={() => removeChoice(c.id)}
               onMove={(delta) => {
                 put({ ...d, choices: moveChoice(d.choices, i, delta) });
@@ -256,10 +261,10 @@ export function PollPredictionComposer({ view, layout, initialKind, fixedKind, o
       </div>
 
       <div>
-        <p className={`${LABEL} mb-1.5`}>Runs for</p>
+        <p className={`${LABEL} mb-1.5`}>{t('poll-prediction-composer-runs-for')}</p>
         <Segmented
           layout={layout}
-          ariaLabel="How long it runs"
+          ariaLabel={t('poll-prediction-composer-duration-aria')}
           value={d.seconds}
           options={durations.map((x) => ({ value: x.value, label: x.label }))}
           onChange={(seconds) => put({ ...d, seconds })}
@@ -269,7 +274,7 @@ export function PollPredictionComposer({ view, layout, initialKind, fixedKind, o
       {d.kind === 'poll' && (
         <div>
           <label htmlFor={`sn-builder-points-${layout}`} className={`${LABEL} mb-1.5 block`}>
-            Extra votes with channel points
+            {t('poll-prediction-composer-extra-votes')}
           </label>
           <div className={`${FIELD} flex items-center gap-2`}>
             <ChannelPointsIcon size={14} className="flex-shrink-0 text-accent" />
@@ -280,10 +285,10 @@ export function PollPredictionComposer({ view, layout, initialKind, fixedKind, o
               max={1000000}
               value={d.points || ''}
               onChange={(e) => put({ ...d, points: Math.max(0, Number(e.target.value) || 0) })}
-              placeholder="Off"
+              placeholder={t('common-off')}
               className="h-9 min-w-0 flex-1 bg-transparent text-sm text-textPrimary placeholder-textSecondary outline-none"
             />
-            <span className="flex-shrink-0 text-[11.5px] text-textSecondary">per vote</span>
+            <span className="flex-shrink-0 text-[11.5px] text-textSecondary">{t('poll-prediction-composer-per-vote')}</span>
           </div>
         </div>
       )}
@@ -297,18 +302,24 @@ export function PollPredictionComposer({ view, layout, initialKind, fixedKind, o
 
   const preview = (
     <div className="min-w-0">
-      <p className={`${LABEL} mb-1.5`}>Preview</p>
+      <p className={`${LABEL} mb-1.5`}>{t('common-preview')}</p>
       <div className="pointer-events-none opacity-95">
         <OverlayBanner
           icon={d.kind === 'poll' ? <ChartBar size={16} className="text-accent-on-surface" /> : <Trophy size={16} className="text-accent-on-surface" />}
-          kind={d.kind === 'poll' ? 'Poll' : 'Prediction'}
-          title={d.title.trim() || (d.kind === 'poll' ? 'Your question' : 'Your prediction')}
+          kind={d.kind === 'poll' ? t('poll-prediction-composer-poll') : t('poll-prediction-composer-prediction')}
+          title={
+            d.title.trim() ||
+            (d.kind === 'poll' ? t('poll-prediction-composer-preview-poll') : t('poll-prediction-composer-preview-prediction'))
+          }
           isExpanded
           onToggleExpanded={() => {}}
           badges={<BannerStatus>{durationLabel}</BannerStatus>}
         >
           <div className="space-y-2 px-3 pb-3">
-            {(filled.length ? filled : ['Option 1', 'Option 2']).map((o, i) => (
+            {(filled.length
+              ? filled
+              : [t('poll-prediction-composer-option', { n: 1 }), t('poll-prediction-composer-option', { n: 2 })]
+            ).map((o, i) => (
               <div key={i} className="block">
                 <ShareRow title={o} percent={0} />
               </div>
@@ -320,13 +331,13 @@ export function PollPredictionComposer({ view, layout, initialKind, fixedKind, o
   );
 
   const footer = (
-    <FooterRow layout={layout} hints={[['Enter', 'start'], ['Esc', 'close']]}>
+    <FooterRow layout={layout} hints={[['Enter', t('manager-kit-hint-start')], ['Esc', t('manager-kit-hint-close')]]}>
       <MainButton
         layout={layout}
         phase={entry.phase}
-        label={`Start ${noun}`}
-        working="Starting"
-        done="Started"
+        label={d.kind === 'poll' ? t('poll-prediction-composer-start-poll') : t('poll-prediction-composer-start-prediction')}
+        working={t('manager-kit-starting')}
+        done={t('manager-kit-started')}
         onClick={() => void start()}
         disabled={!!problem}
       />
@@ -337,7 +348,7 @@ export function PollPredictionComposer({ view, layout, initialKind, fixedKind, o
     <FormShell
       layout={layout}
       frame={{
-        title: d.kind === 'poll' ? 'Start a poll' : 'Start a prediction',
+        title: d.kind === 'poll' ? t('poll-prediction-composer-title-poll') : t('poll-prediction-composer-title-prediction'),
         icon: d.kind === 'poll' ? <ChartBar size={16} /> : <Trophy size={16} />,
         onClose,
         onExpand: onExpand ? () => onExpand(d.kind) : undefined,
@@ -385,6 +396,7 @@ function ChoiceRow({
   onMove: (delta: number) => void;
   onEnter: (e: ReactKeyboardEvent) => void;
 }) {
+  const t = useT();
   const controls = useDragControls();
   const n = codePoints(choice.text.trim());
   return (
@@ -417,8 +429,8 @@ function ChoiceRow({
             }
             onEnter(e);
           }}
-          placeholder={`Option ${index + 1}`}
-          aria-label={`Option ${index + 1} of ${count}`}
+          placeholder={t('poll-prediction-composer-option', { n: index + 1 })}
+          aria-label={t('poll-prediction-composer-option-of', { n: index + 1, total: count })}
           className="h-9 min-w-0 flex-1 bg-transparent text-sm text-textPrimary placeholder-textSecondary outline-none"
         />
         <BoxCount n={n} max={max} always={false} />
@@ -427,7 +439,7 @@ function ChoiceRow({
         type="button"
         onClick={onRemove}
         disabled={!removable}
-        aria-label={`Remove option ${index + 1}`}
+        aria-label={t('poll-prediction-composer-remove-option', { n: index + 1 })}
         className="grid h-7 w-6 flex-shrink-0 place-items-center rounded-full text-textSecondary transition-colors hover:text-error disabled:invisible"
       >
         <X size={13} />

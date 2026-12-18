@@ -3,13 +3,14 @@ import { X } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import { switchActiveChatProfile } from '../../stores/chatProfileStore';
 import {
-  LOCAL_VIEW_LABEL,
+  LOCAL_VIEW_LABEL_KEY,
   useActiveLocalViews,
   useLocalChatViewStore,
   type RustLocalView,
 } from '../../stores/localChatViewStore';
 import { useChatProfileControl } from './chatProfileContextStore';
 import { ChatProfileIconGlyph } from './ChatProfileIconGlyph';
+import { useT } from '../../i18n';
 
 export interface ChatFilterStripProps {
   channelKey: string | null;
@@ -26,6 +27,7 @@ export default function ChatFilterStrip({
   onFilterIdChange,
   headerTucked = false,
 }: ChatFilterStripProps) {
+  const t = useT();
   const activeViews = useActiveLocalViews(channelKey, surfaceId);
   const toggleView = useLocalChatViewStore((s) => s.toggleView);
   const clearViews = useLocalChatViewStore((s) => s.clearViews);
@@ -73,7 +75,7 @@ export default function ChatFilterStrip({
           type="button"
           data-chat-profile-strip-chip=""
           onClick={handleResetProfile}
-          aria-label={`Reset ${profile.name} profile`}
+          aria-label={t('chat-filter-strip-reset-profile', { name: profile.name })}
           className="inline-flex max-w-[160px] items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2 py-0.5 text-[11px] font-medium text-accent transition-colors hover:bg-accent/20"
         >
           <ChatProfileIconGlyph
@@ -94,10 +96,10 @@ export default function ChatFilterStrip({
           key={view}
           type="button"
           onClick={() => channelKey && toggleView(channelKey, view, surfaceId)}
-          aria-label={`Remove ${LOCAL_VIEW_LABEL[view]} filter`}
+          aria-label={t('chat-filter-strip-remove-filter', { name: t(LOCAL_VIEW_LABEL_KEY[view]) })}
           className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2 py-0.5 text-[11px] font-medium text-accent transition-colors hover:bg-accent/20"
         >
-          <span>{LOCAL_VIEW_LABEL[view]}</span>
+          <span>{t(LOCAL_VIEW_LABEL_KEY[view])}</span>
           <X size={10} weight="bold" aria-hidden />
         </button>
       ))}
@@ -105,7 +107,7 @@ export default function ChatFilterStrip({
         <button
           type="button"
           onClick={() => onFilterIdChange(null)}
-          aria-label={`Remove ${savedLabel} filter`}
+          aria-label={t('chat-filter-strip-remove-filter', { name: savedLabel })}
           className="inline-flex max-w-[160px] items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2 py-0.5 text-[11px] font-medium text-accent transition-colors hover:bg-accent/20"
         >
           <span className="truncate">{savedLabel}</span>
@@ -118,7 +120,7 @@ export default function ChatFilterStrip({
           onClick={handleClearAll}
           className="ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-textSecondary transition-colors hover:bg-textPrimary/[0.06] hover:text-textPrimary"
         >
-          Clear
+          {t('common-clear')}
         </button>
       )}
     </div>

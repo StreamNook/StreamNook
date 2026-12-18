@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { motion } from 'framer-motion';
 import { Tooltip } from '../ui/Tooltip';
+import { usePrimitiveT } from './_primitives';
 import { setSectionInView } from './sectionInView';
 
 interface SectionNavProps {
@@ -41,6 +42,7 @@ function scrollerOf(el: HTMLElement): HTMLElement | null {
 }
 
 export default function SectionNav({ containerRef, tabKey, hidden = false, minSections = 4, stickyTop, selectedId, onSelect }: SectionNavProps) {
+  const pt = usePrimitiveT();
   const [entries, setEntries] = useState<Entry[]>([]);
   const [spiedId, setActiveId] = useState<string | null>(null);
   const tabs = onSelect != null;
@@ -195,7 +197,7 @@ export default function SectionNav({ containerRef, tabKey, hidden = false, minSe
 
   return (
     <nav
-      aria-label={tabs ? 'Settings sections' : 'Sections on this page'}
+      aria-label={tabs ? pt('section-nav-settings-sections', 'Settings sections') : pt('section-nav-page-sections', 'Sections on this page')}
       // As tabs the host decides when the rail fits; as a jump list it shows
       // from 1120 px.
       className={`sn-section-rail sticky top-6 w-[168px] flex-shrink-0 self-start ${tabs ? 'block' : 'hidden min-[1120px]:block'}`}

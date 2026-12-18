@@ -29,8 +29,8 @@ use log::{debug, warn};
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use tokio::sync::RwLock;
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::sync::RwLock;
 
 /// A complete, fresh collection is re-read after this long.
 const COMPLETE_TTL_MS: i64 = 10 * 60 * 1000;
@@ -159,17 +159,17 @@ pub struct BadgeStanding {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
-struct Cached {
-    user_id: String,
+pub(crate) struct Cached {
+    pub(crate) user_id: String,
     #[serde(default)]
-    login: String,
-    ids: Vec<String>,
-    state: CollectionState,
+    pub(crate) login: String,
+    pub(crate) ids: Vec<String>,
+    pub(crate) state: CollectionState,
     #[serde(default)]
-    reason: Option<String>,
-    fetched_at_ms: i64,
+    pub(crate) reason: Option<String>,
+    pub(crate) fetched_at_ms: i64,
     #[serde(default)]
-    stale: bool,
+    pub(crate) stale: bool,
 }
 
 impl Cached {
@@ -185,6 +185,21 @@ impl Cached {
 
 static COLLECTION: Lazy<RwLock<Option<Cached>>> = Lazy::new(|| RwLock::new(None));
 static REFRESHING: AtomicBool = AtomicBool::new(false);
+static ACCOUNT_EPOCH: AtomicU64 = AtomicU64::new(0);
+static REFRESH_AGAIN: AtomicBool = AtomicBool::new(false);
+/// `(user id, badges missing now)` from the last standing built, for the
+/// Rewards menu's count.
+static MISSING_NOW_COUNT: std::sync::Mutex<Option<(String, u32)>> = std::sync::Mutex::new(None);
+
+/// How many badges the last standing for `user_id` listed as earnable now.
+pub fn cached_missing_count(user_id: &str) -> Option<u32> {
+    MISSING_NOW_COUNT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .filter(|(owner, _)| owner == user_id)
+        .map(|(_, n)| *n)
+}
 /// `fetched_at_ms` of the last collection the id-drift check logged for, so it
 /// logs once per read rather than once per request.
 static DRIFT_CHECKED_AT: AtomicI64 = AtomicI64::new(0);
@@ -208,9 +223,22 @@ fn collection_path() -> Option<std::path::PathBuf> {
 }
 
 fn read_persisted() -> Option<Cached> {
-    let raw = std::fs::read(collection_path()?).ok()?;
-    let cached: Cached = serde_json::from_slice(&raw).ok()?;
-    (cached.state == CollectionState::Complete && !cached.user_id.is_empty()).then_some(cached)
+    let path = collection_path()?;
+    let raw = std::fs::read(&path).ok()?;
+    let mut cached: Cached = serde_json::from_slice(&raw).ok()?;
+    if cached.state != CollectionState::Complete || cached.user_id.is_empty() {
+        return None;
+    }
+    if cached.fetched_at_ms <= 0 {
+        if let Ok(meta) = std::fs::metadata(&path) {
+            if let Ok(modified) = meta.modified() {
+                if let Ok(dur) = modified.duration_since(std::time::UNIX_EPOCH) {
+                    cached.fetched_at_ms = dur.as_millis() as i64;
+                }
+            }
+        }
+    }
+    Some(cached)
 }
 
 /// Written to a temp file and renamed, so a crash mid-write can never leave a
@@ -219,14 +247,62 @@ fn persist(cached: &Cached) {
     let Some(path) = collection_path() else {
         return;
     };
-    let tmp = path.with_extension("json.tmp");
     let result = serde_json::to_vec(cached)
         .map_err(|e| e.to_string())
-        .and_then(|bytes| std::fs::write(&tmp, bytes).map_err(|e| e.to_string()))
-        .and_then(|_| std::fs::rename(&tmp, &path).map_err(|e| e.to_string()));
+        .and_then(|bytes| {
+            crate::services::token_vault::write_file_atomic(&path, &bytes)
+                .map_err(|e| e.to_string())
+        });
     if let Err(e) = result {
         warn!("[BadgeStanding] Could not save the badge collection: {}", e);
     }
+}
+
+pub fn account_changed() {
+    ACCOUNT_EPOCH.fetch_add(1, Ordering::AcqRel);
+    {
+        let mut g = COLLECTION.write().unwrap_or_else(|e| e.into_inner());
+        *g = None;
+    }
+    {
+        let mut g = MISSING_NOW_COUNT.lock().unwrap_or_else(|e| e.into_inner());
+        *g = None;
+    }
+    {
+        let mut g = TOKEN_IDENTITY.lock().unwrap_or_else(|e| e.into_inner());
+        *g = None;
+    }
+    if AccountStore::primary().is_none() {
+        if let Some(path) = collection_path() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    if REFRESHING.load(Ordering::Acquire) {
+        REFRESH_AGAIN.store(true, Ordering::Release);
+    }
+}
+
+pub(crate) fn cached_collection_for_user(user_id: &str) -> Option<Cached> {
+    if let Some(c) = COLLECTION.read().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        if c.user_id == user_id {
+            return Some(c.clone());
+        }
+    }
+    read_persisted().filter(|c| c.user_id == user_id)
+}
+
+pub(crate) fn persist_anon_collection(user_id: &str, login: &str, ids: Vec<String>, now_ms: i64) {
+    let fresh = Cached {
+        user_id: user_id.to_string(),
+        login: login.to_string(),
+        ids,
+        state: CollectionState::Complete,
+        reason: None,
+        fetched_at_ms: now_ms,
+        stale: false,
+    };
+    persist(&fresh);
+    *COLLECTION.write().unwrap_or_else(|e| e.into_inner()) = Some(fresh);
 }
 
 /// The cached collection: memory first, then the file a previous run left.
@@ -234,8 +310,9 @@ fn persist(cached: &Cached) {
 /// not known yet), whichever account was last read, which the refresh then
 /// confirms or replaces. Loading from disk seeds memory as stale.
 async fn cached_for(user_id: Option<&str>) -> Option<Cached> {
+    let epoch = ACCOUNT_EPOCH.load(Ordering::Acquire);
     let matches = |c: &Cached| user_id.map(|u| c.user_id == u).unwrap_or(true);
-    if let Some(c) = COLLECTION.read().await.as_ref() {
+    if let Some(c) = COLLECTION.read().unwrap_or_else(|e| e.into_inner()).as_ref() {
         if matches(c) {
             return Some(c.clone());
         }
@@ -248,7 +325,10 @@ async fn cached_for(user_id: Option<&str>) -> Option<Cached> {
     from_disk.stale = true;
     // Seed at fetched_at 0 so the first request after a launch refreshes.
     from_disk.fetched_at_ms = 0;
-    let mut slot = COLLECTION.write().await;
+    if ACCOUNT_EPOCH.load(Ordering::Acquire) != epoch {
+        return None;
+    }
+    let mut slot = COLLECTION.write().unwrap_or_else(|e| e.into_inner());
     if slot.as_ref().map(|c| !matches(c)).unwrap_or(true) {
         *slot = Some(from_disk.clone());
     }
@@ -365,11 +445,15 @@ async fn signed_in_identity() -> Identity {
 /// Read the collection from Twitch and store the outcome. Runs as one spawned
 /// task; the caller never awaits it.
 async fn refresh() {
+    let epoch = ACCOUNT_EPOCH.load(Ordering::Acquire);
     let now = now_ms();
     let (user_id, login) = match signed_in_identity().await {
         Identity::SignedIn { user_id, login } => (user_id, login),
         Identity::SignedOut => {
-            *COLLECTION.write().await = Some(Cached {
+            if ACCOUNT_EPOCH.load(Ordering::Acquire) != epoch {
+                return;
+            }
+            *COLLECTION.write().unwrap_or_else(|e| e.into_inner()) = Some(Cached {
                 user_id: String::new(),
                 login: String::new(),
                 ids: Vec::new(),
@@ -382,7 +466,10 @@ async fn refresh() {
         }
         Identity::Unknown(error) => {
             warn!("[BadgeStanding] Could not tell who is signed in: {}", error);
-            let mut slot = COLLECTION.write().await;
+            if ACCOUNT_EPOCH.load(Ordering::Acquire) != epoch {
+                return;
+            }
+            let mut slot = COLLECTION.write().unwrap_or_else(|e| e.into_inner());
             if let Some(prev) = slot.as_mut() {
                 prev.fetched_at_ms = now;
                 prev.stale = true;
@@ -408,6 +495,9 @@ async fn refresh() {
 
     let next = match service.earned_badge_collection(&user_id, &login).await {
         Ok(ids) => {
+            if ACCOUNT_EPOCH.load(Ordering::Acquire) != epoch {
+                return;
+            }
             let fresh = Cached {
                 user_id: user_id.clone(),
                 login: login.clone(),
@@ -418,7 +508,12 @@ async fn refresh() {
                 stale: false,
             };
             let to_save = fresh.clone();
-            let _ = tokio::task::spawn_blocking(move || persist(&to_save)).await;
+            let _ = tokio::task::spawn_blocking(move || {
+                if ACCOUNT_EPOCH.load(Ordering::Acquire) == epoch {
+                    persist(&to_save);
+                }
+            })
+            .await;
             fresh
         }
         Err(error) => {
@@ -449,7 +544,10 @@ async fn refresh() {
         }
     };
 
-    *COLLECTION.write().await = Some(next);
+    if ACCOUNT_EPOCH.load(Ordering::Acquire) != epoch {
+        return;
+    }
+    *COLLECTION.write().unwrap_or_else(|e| e.into_inner()) = Some(next);
 }
 
 /// A global badge from the catalogue.
@@ -515,17 +613,26 @@ pub(crate) async fn load_catalogue() -> Vec<CatalogueBadge> {
     without_gone(all, &gone_keys().await)
 }
 
-async fn load_twitch_catalogue() -> Vec<CatalogueBadge> {
-    let response = match crate::commands::badges::get_cached_global_badges().await {
-        Ok(Some(r)) if !r.data.is_empty() => Some(r),
-        // Nothing cached yet (first run): fetch it once. This shares the
-        // global-badges lock with the overlay's own fetch, so the two collapse
-        // into one Helix call.
-        _ => crate::commands::badges::fetch_global_badges().await.ok(),
-    };
-    let Some(response) = response else {
+pub(crate) async fn load_catalogue_cached() -> Vec<CatalogueBadge> {
+    let all = load_twitch_catalogue_cached();
+    without_gone(all, &gone_keys().await)
+}
+
+pub(crate) fn load_twitch_catalogue_cached() -> Vec<CatalogueBadge> {
+    let Some(entry) = universal_cache_service::peek_cached_entry("global_badges")
+        .ok()
+        .flatten()
+    else {
         return Vec::new();
     };
+    let Ok(cached) = serde_json::from_value::<crate::commands::badges::CachedBadgesData>(entry.data)
+    else {
+        return Vec::new();
+    };
+    catalogue_from_response(cached.badges)
+}
+
+fn catalogue_from_response(response: crate::commands::badges::HelixBadgesResponse) -> Vec<CatalogueBadge> {
     response
         .data
         .into_iter()
@@ -545,6 +652,20 @@ async fn load_twitch_catalogue() -> Vec<CatalogueBadge> {
             })
         })
         .collect()
+}
+
+async fn load_twitch_catalogue() -> Vec<CatalogueBadge> {
+    let response = match crate::commands::badges::get_cached_global_badges().await {
+        Ok(Some(r)) if !r.data.is_empty() => Some(r),
+        // Nothing cached yet (first run): fetch it once. This shares the
+        // global-badges lock with the overlay's own fetch, so the two collapse
+        // into one Helix call.
+        _ => crate::commands::badges::fetch_global_badges().await.ok(),
+    };
+    let Some(response) = response else {
+        return Vec::new();
+    };
+    catalogue_from_response(response)
 }
 
 fn metadata_key(set_id: &str, version: &str) -> String {
@@ -618,7 +739,7 @@ fn earn_icons(catalogue: &[CatalogueBadge]) -> HashMap<String, String> {
 /// awards it. Only ever fills a badge whose own metadata has no window: a
 /// window the relay pushed or the copy states always wins.
 #[derive(Clone, Debug)]
-struct CampaignFill {
+pub(crate) struct CampaignFill {
     runs: Vec<WindowRun>,
     earn: crate::services::badge_earn::EarnPath,
     category: Option<String>,
@@ -628,6 +749,13 @@ struct CampaignFill {
 /// A drop's push can be missed (an Android worker that never saved it, a
 /// relay history that has moved on), and without a window the badge never
 /// reads as earnable, though Twitch's own Drops list says it is.
+pub(crate) fn campaign_fills_pub(
+    catalogue: &[CatalogueBadge],
+    campaigns: &[crate::models::drops::DropCampaign],
+) -> HashMap<String, CampaignFill> {
+    campaign_fills(catalogue, campaigns)
+}
+
 fn campaign_fills(
     catalogue: &[CatalogueBadge],
     campaigns: &[crate::models::drops::DropCampaign],
@@ -714,6 +842,233 @@ fn campaign_fills(
         }
     }
     fills
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct ResolvedBadge {
+    pub key: String,
+    pub badge: CatalogueBadge,
+    pub window: Option<badge_window::ResolvedWindow>,
+    pub earn: crate::services::badge_earn::EarnPath,
+    pub category: Option<String>,
+    pub evolves_from: Option<String>,
+    pub viewer_eligible: bool,
+    pub owned: bool,
+    pub added: Option<AddedDate>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct ResolvedCatalogue {
+    pub user_id: Option<String>,
+    pub login: Option<String>,
+    pub signed_in: bool,
+    pub collection_state: CollectionState,
+    pub stale: bool,
+    pub catalogue_ready: bool,
+    pub owned: HashSet<String>,
+    pub badges: Vec<ResolvedBadge>,
+    pub next_change_ms: Option<i64>,
+    pub now_ms: i64,
+}
+
+pub(crate) fn resolve_catalogue_with(
+    user_id: Option<String>,
+    login: Option<String>,
+    signed_in: bool,
+    collection: Option<&Cached>,
+    catalogue: &[CatalogueBadge],
+    metadata: &HashMap<String, BadgeMeta>,
+    fills: &HashMap<String, CampaignFill>,
+    added_map: &HashMap<String, AddedDate>,
+    now_ms: i64,
+) -> ResolvedCatalogue {
+    let catalogue_ready = !catalogue.is_empty() && !metadata.is_empty();
+    let (collection_state, owned, stale) = if !signed_in {
+        (CollectionState::Unavailable, HashSet::new(), false)
+    } else if let Some(c) = collection {
+        let is_stale = c.stale || (c.fetched_at_ms > 0 && now_ms - c.fetched_at_ms > 24 * 3_600_000);
+        (
+            c.state,
+            c.ids.iter().cloned().collect::<HashSet<String>>(),
+            is_stale,
+        )
+    } else {
+        (CollectionState::Partial, HashSet::new(), true)
+    };
+
+    use crate::services::drops_overview::badge_key;
+    let mut titles: HashMap<String, bool> = HashMap::new();
+    for b in catalogue {
+        *titles.entry(badge_key(&b.title)).or_default() |= owned.contains(&b.key());
+    }
+
+    let mut next_change_ms: Option<i64> = None;
+    let mut badges = Vec::with_capacity(catalogue.len());
+
+    for badge in catalogue {
+        let key = badge.key();
+        let meta = metadata.get(&key);
+        let enrichment = meta.and_then(|m| m.enrichment.as_ref());
+        let more_info = meta.and_then(|m| m.more_info.as_deref());
+
+        let window = meta
+            .and_then(BadgeMeta::window)
+            .or_else(|| {
+                fills.get(&key).map(|f| badge_window::ResolvedWindow {
+                    runs: f.runs.clone(),
+                    source: badge_window::WindowSource::Campaign,
+                    year_inferred: false,
+                })
+            });
+
+        if let Some(ref w) = window {
+            if let Some(t) = badge_window::next_boundary_after(&w.runs, now_ms) {
+                next_change_ms = Some(next_change_ms.map_or(t, |c| c.min(t)));
+            }
+        }
+
+        let evolves_from = crate::services::badge_earn::evolves_from(enrichment, more_info);
+        let foreign = enrichment
+            .and_then(|e| string_field(e, "headline"))
+            .map(|h| badge_key(&h))
+            .is_some_and(|h| h != badge_key(&badge.title) && titles.contains_key(&h));
+        let mut earn = if foreign {
+            crate::services::badge_earn::earn_path(None, None)
+        } else {
+            crate::services::badge_earn::earn_path(enrichment, more_info)
+        };
+        let mut category = enrichment
+            .and_then(|e| e.get("requirement"))
+            .and_then(|r| string_field(r, "category"))
+            .or_else(|| enrichment.and_then(|e| string_field(e, "category")));
+
+        if let Some(fill) = fills.get(&key) {
+            let says_nothing = earn
+                .steps
+                .iter()
+                .all(|s| matches!(s, crate::services::badge_earn::EarnStep::Other));
+            if says_nothing {
+                earn = fill.earn.clone();
+            }
+            if category.is_none() {
+                category = fill.category.clone();
+            }
+        }
+
+        let non_viewer_only = !earn.steps.is_empty()
+            && earn.steps.iter().all(|s| {
+                matches!(
+                    s,
+                    crate::services::badge_earn::EarnStep::Attend
+                        | crate::services::badge_earn::EarnStep::Create
+                )
+            });
+        let own_enrichment = (!foreign).then_some(enrichment).flatten();
+        let copy_unobtainable = fills.get(&key).is_none() && {
+            let combined = format!(
+                "{} {} {}",
+                more_info.unwrap_or(""),
+                own_enrichment
+                    .and_then(|e| string_field(e, "headline"))
+                    .unwrap_or_default(),
+                own_enrichment
+                    .and_then(|e| string_field(e, "description"))
+                    .unwrap_or_default()
+            )
+            .to_lowercase();
+            combined.contains("no longer available")
+                || combined.contains("no longer obtainable")
+                || combined.contains("unobtainable")
+                || combined.contains("has been retired")
+        };
+        let missing_base = collection_state == CollectionState::Complete
+            && evolves_from
+                .as_deref()
+                .is_some_and(|base| titles.get(&badge_key(base)) == Some(&false));
+        let viewer_eligible = !non_viewer_only && !copy_unobtainable && !missing_base;
+
+        let is_owned = owned.contains(&key);
+        let added = added_map.get(&key).cloned();
+
+        badges.push(ResolvedBadge {
+            key,
+            badge: badge.clone(),
+            window,
+            earn,
+            category,
+            evolves_from,
+            viewer_eligible,
+            owned: is_owned,
+            added,
+        });
+    }
+
+    ResolvedCatalogue {
+        user_id,
+        login,
+        signed_in,
+        collection_state,
+        stale,
+        catalogue_ready,
+        owned,
+        badges,
+        next_change_ms,
+        now_ms,
+    }
+}
+
+pub(crate) async fn resolved_catalogue(
+    _app: Option<&crate::rt::AppHandle>,
+    now_ms: i64,
+) -> ResolvedCatalogue {
+    let primary = AccountStore::primary();
+    let (signed_in, user_id, login) = match primary {
+        Some(a) if !a.user_id.is_empty() => (true, Some(a.user_id), Some(a.login)),
+        _ => (false, None, None),
+    };
+    let catalogue = std::sync::Arc::new(load_catalogue_cached().await);
+    let mut campaigns = crate::services::drops_service::cached_campaigns_snapshot();
+    if campaigns.is_empty() {
+        campaigns = crate::services::badge_reminders::read_campaigns_copy();
+    }
+    let uid_for_blocking = user_id.clone();
+    let cat_for_blocking = std::sync::Arc::clone(&catalogue);
+    tokio::task::spawn_blocking(move || {
+        let collection = uid_for_blocking
+            .as_deref()
+            .and_then(cached_collection_for_user);
+        let metadata = load_metadata(&cat_for_blocking);
+        let fills = campaign_fills(&cat_for_blocking, &campaigns);
+        let (added_map, _) = added_dates(&cat_for_blocking);
+        resolve_catalogue_with(
+            uid_for_blocking,
+            login,
+            signed_in,
+            collection.as_ref(),
+            &cat_for_blocking,
+            &metadata,
+            &fills,
+            &added_map,
+            now_ms,
+        )
+    })
+    .await
+    .unwrap_or_else(|_| ResolvedCatalogue {
+        user_id,
+        login: None,
+        signed_in,
+        collection_state: if signed_in {
+            CollectionState::Partial
+        } else {
+            CollectionState::Unavailable
+        },
+        stale: signed_in,
+        catalogue_ready: false,
+        owned: HashSet::new(),
+        badges: Vec::new(),
+        next_change_ms: None,
+        now_ms,
+    })
 }
 
 /// Everything a standing contains, from already-loaded inputs. Pure, so the
@@ -822,6 +1177,34 @@ fn build_standing_with(
                 if category.is_none() {
                     category = fill.category.clone();
                 }
+            }
+            // Do not count unobtainable or non-viewer-only badges (in-person
+            // attendance, creator/partner-only applications, or copy explicitly
+            // marking the badge retired / no longer available) as "missing" (SN-633).
+            let non_viewer_only = !earn.steps.is_empty()
+                && earn.steps.iter().all(|s| {
+                    matches!(
+                        s,
+                        crate::services::badge_earn::EarnStep::Attend
+                            | crate::services::badge_earn::EarnStep::Create
+                    )
+                });
+            let own_enrichment = (!foreign).then_some(enrichment).flatten();
+            let copy_unobtainable = fills.get(&key).is_none() && {
+                let combined = format!(
+                    "{} {} {}",
+                    more_info.unwrap_or(""),
+                    own_enrichment.and_then(|e| string_field(e, "headline")).unwrap_or_default(),
+                    own_enrichment.and_then(|e| string_field(e, "description")).unwrap_or_default()
+                )
+                .to_lowercase();
+                combined.contains("no longer available")
+                    || combined.contains("no longer obtainable")
+                    || combined.contains("unobtainable")
+                    || combined.contains("has been retired")
+            };
+            if non_viewer_only || copy_unobtainable {
+                continue;
             }
             missing_now.push(MissingBadge {
                 key: key.clone(),
@@ -1142,9 +1525,17 @@ fn refresh_stale_catalogue(app: &crate::rt::AppHandle) {
 pub async fn get_standing(app: &crate::rt::AppHandle, force: bool) -> BadgeStanding {
     if force {
         refresh_stale_catalogue(app);
+        // Trigger a background relay latest.json refresh without blocking the
+        // cache-first standing read; ingest_badges broadcasts badge-standing-changed
+        // when new drops or earn windows arrive (SN-855).
+        let feed_app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            crate::services::badge_feed::refresh_now(&feed_app).await;
+        });
     }
     let now = now_ms();
     let primary = AccountStore::primary();
+    let owner_id = primary.as_ref().map(|a| a.user_id.clone()).filter(|u| !u.is_empty());
     let cached = cached_for(primary.as_ref().map(|a| a.user_id.as_str())).await;
 
     let due = force || cached.as_ref().map(|c| c.is_due(now)).unwrap_or(true);
@@ -1155,10 +1546,30 @@ pub async fn get_standing(app: &crate::rt::AppHandle, force: bool) -> BadgeStand
     {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
-            let _guard = RefreshGuard;
-            refresh().await;
-            use tauri::Emitter;
-            let _ = app.emit("badge-standing-changed", ());
+            loop {
+                {
+                    let _guard = RefreshGuard;
+                    loop {
+                        refresh().await;
+                        if !REFRESH_AGAIN.swap(false, Ordering::AcqRel) {
+                            break;
+                        }
+                    }
+                    use tauri::Emitter;
+                    let _ = app.emit("badge-standing-changed", ());
+                    #[cfg(desktop)]
+                    crate::services::badge_reminders::spawn_run(&app);
+                }
+                if !REFRESH_AGAIN.swap(false, Ordering::AcqRel) {
+                    break;
+                }
+                if REFRESHING
+                    .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                    .is_err()
+                {
+                    break;
+                }
+            }
         });
     }
     let refreshing = REFRESHING.load(Ordering::Acquire);
@@ -1206,6 +1617,9 @@ pub async fn get_standing(app: &crate::rt::AppHandle, force: bool) -> BadgeStand
 
     match standing {
         Ok(mut s) => {
+            if let Some(owner) = owner_id {
+                *MISSING_NOW_COUNT.lock().unwrap_or_else(|e| e.into_inner()) = Some((owner, s.missing_now.len() as u32));
+            }
             s.hidden = hidden;
             debug!(
                 "[BadgeStanding] {} windows, {} badges ordered, {} with sharp art, {} missing now, built in {} ms",

@@ -24,6 +24,7 @@ val keystoreProperties = Properties().apply {
     }
 }
 val hasReleaseKeystore = keystoreProperties.getProperty("storeFile") != null
+val isSideBySideTestApp = System.getenv("SN_TEST_APP") == "1"
 
 android {
     compileSdk = 36
@@ -54,6 +55,14 @@ android {
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        if (isSideBySideTestApp) {
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+        }
+    }
+    if (isSideBySideTestApp) {
+        sourceSets.getByName("debug").res.srcDir("src/sideBySideTest/res")
+        sourceSets.getByName("release").res.srcDir("src/sideBySideTest/res")
     }
     signingConfigs {
         if (hasReleaseKeystore) {
@@ -82,6 +91,7 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 *fileTree(".") { include("**/*.pro") }
                     .plus(getDefaultProguardFile("proguard-android-optimize.txt"))
@@ -140,6 +150,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.8.0")
     implementation("androidx.media3:media3-ui:1.8.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")
 }
@@ -150,6 +161,6 @@ apply(from = "tauri.build.gradle.kts")
 // (google-services.json is committed, but a stripped clone or a fork without a
 // Firebase project must still build), so the plugin only applies when it can
 // possibly work. Without it push stays dormant and the poll lane delivers.
-if (file("google-services.json").exists()) {
+if (file("google-services.json").exists() && !isSideBySideTestApp) {
     apply(plugin = "com.google.gms.google-services")
 }

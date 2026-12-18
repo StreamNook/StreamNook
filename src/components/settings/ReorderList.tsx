@@ -23,6 +23,7 @@ import { Reorder, useDragControls, type DragControls } from 'framer-motion';
 import { ArrowsDownUp, DotsSixVertical } from 'phosphor-react';
 import { Tooltip } from '../ui/Tooltip';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { useT } from '../../i18n';
 import { claimBack } from '../../utils/backClaim';
 import { IS_MOBILE } from '../../utils/platform';
 import { armPostDragClickGuard } from './postDragClickGuard';
@@ -41,7 +42,7 @@ const INSTANT = { duration: 0 } as const;
 const LIFT = { scale: 1.02, boxShadow: '0 10px 28px rgba(0,0,0,0.38)' };
 const LIFT_INSTANT = { boxShadow: '0 10px 28px rgba(0,0,0,0.38)' };
 
-const HOW_TO = `Space picks up, arrow keys move, Space drops, Escape cancels. ${IS_MOBILE ? 'Tap' : 'Click'} two handles to swap.`;
+const HOW_TO_KEY = IS_MOBILE ? 'reorder-list-how-to-tap' : 'reorder-list-how-to-click';
 
 export interface ReorderListProps {
   /** The rows in the order to draw while no gesture is active. */
@@ -88,6 +89,7 @@ interface RowProps {
 /** One row, with its own drag controls: `DragControls.start()` starts every
  *  item subscribed to it, so a list-wide object would lift every row. */
 function ReorderRow(p: RowProps) {
+  const t = useT();
   const controls = useDragControls();
   return (
     <Reorder.Item
@@ -107,11 +109,15 @@ function ReorderRow(p: RowProps) {
         p.lifted ? 'chrome-glaze shadow-[0_10px_28px_rgba(0,0,0,0.38)]' : ''
       } ${p.picked || p.selected ? 'ring-2 ring-accent/70' : ''} ${p.selected ? 'bg-accent/[0.08]' : ''}`}
     >
-      <Tooltip content="Drag, or click to swap" describe>
+      <Tooltip content={t('reorder-list-grip-tooltip')} describe>
         <button
           type="button"
           ref={(el) => p.registerGrip(p.id, el)}
-          aria-label={p.swapWith ? `Swap with ${p.swapWith}` : `Move ${p.label}, position ${p.position} of ${p.total}`}
+          aria-label={
+            p.swapWith
+              ? t('reorder-list-grip-swap-with', { name: p.swapWith })
+              : t('reorder-list-grip-move', { name: p.label, position: p.position, total: p.total })
+          }
           aria-describedby={p.describedBy}
           onPointerDown={(e) => p.onGripPointerDown(controls, e)}
           onClick={(e) => p.onGripClick(p.id, e)}
@@ -160,6 +166,7 @@ export function ReorderList({
   onIntent,
   onLiveOrder,
 }: ReorderListProps) {
+  const t = useT();
   const [rs, setRs] = useState<ReorderState>(() => initialReorderState(order));
   const stateRef = useRef(rs);
   // The order a drop or swap just drew, held until the editor's order moves
@@ -200,7 +207,7 @@ export function ReorderList({
     }
     const said = result.announce;
     if (said) {
-      const text = announceText(said, labelOf, result.state.order.length);
+      const text = announceText(said, labelOf, result.state.order.length, t);
       setLive((l) => ({ text, seq: l.seq + 1 }));
     }
     return result.state;
@@ -431,7 +438,7 @@ export function ReorderList({
         ))}
       </Reorder.Group>
       <span id={describedBy} className="sr-only">
-        {HOW_TO}
+        {t(HOW_TO_KEY)}
       </span>
       <span className="sr-only" aria-live="polite">
         {live.text ? <span key={live.seq}>{live.text}</span> : null}

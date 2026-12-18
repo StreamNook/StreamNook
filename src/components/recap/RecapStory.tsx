@@ -9,6 +9,7 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
+import { useT } from '../../i18n';
 import { useLayerOverHomeOpen } from '../../stores/layerOverHome';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { usePerformanceQuiet } from '../../utils/lowPower';
@@ -35,7 +36,6 @@ import {
 const EASE = [0.2, 0.8, 0.2, 1] as const;
 /** Desktop shares by copying the image, saving it to Downloads, or copying the link. */
 const DESKTOP_SHARE: readonly ShareAction[] = ['copy', 'save', 'link'];
-const INTRO_HINT = 'Click or press → for the next card';
 /** About 9:16, never wider than 480 px, and shorter windows shrink it. */
 const COLUMN_STYLE = {
   width: 'min(480px, calc(100vw - 32px), calc((100vh - 72px) * 9 / 16))',
@@ -59,6 +59,7 @@ export interface RecapStoryProps {
 }
 
 export default function RecapStory({ year, homeVisible, changelogOpen }: RecapStoryProps) {
+  const t = useT();
   const closeRecapStory = useAppStore((s) => s.closeRecapStory);
   const setRecapAudioHeld = useAppStore((s) => s.setRecapAudioHeld);
   const openClipModal = useAppStore((s) => s.openClipModal);
@@ -122,7 +123,7 @@ export default function RecapStory({ year, homeVisible, changelogOpen }: RecapSt
   const card = story !== null && index < storyCards.length ? storyCards[index] : null;
   const onShareCard = story !== null && index === storyCards.length;
   const emoteGranted = story !== null && (story.share.emote === 'granted' || grantedYears.has(story.year));
-  const stateCopy = shown !== null && shown.state !== 'ready' ? recapStateCopy(shown.state, requested) : null;
+  const stateCopy = shown !== null && shown.state !== 'ready' ? recapStateCopy(shown.state, requested, t) : null;
   const instant = motionOff || quiet;
   const fade = { duration: instant ? 0 : 0.2, ease: EASE };
   const cardKey = `${requested}:${story ? index : (shown?.state ?? 'loading')}`;
@@ -255,7 +256,7 @@ export default function RecapStory({ year, homeVisible, changelogOpen }: RecapSt
       data-sn-owns-keys=""
       role="dialog"
       aria-modal="true"
-      aria-label={`Twitch Recap ${requested}`}
+      aria-label={t('recap-story-aria', { year: String(requested) })}
       tabIndex={-1}
       onPointerDownCapture={markInside}
       className="fixed inset-x-0 bottom-0 top-[40px] z-[100] flex items-center justify-center outline-none"
@@ -285,13 +286,13 @@ export default function RecapStory({ year, homeVisible, changelogOpen }: RecapSt
             <span aria-hidden className="shrink-0" style={{ color: TWITCH_PURPLE }}>
               <TwitchGlyph size={16} />
             </span>
-            <span className="shrink-0 text-sm font-semibold text-textPrimary">Recap</span>
+            <span className="shrink-0 text-sm font-semibold text-textPrimary">{t('recap-story-title')}</span>
             <div className="min-w-0 flex-1">
               {years.length > 1 && <RecapYearChips years={years} selected={requested} onPick={pickYear} />}
             </div>
             <button
               type="button"
-              aria-label="Close Recap"
+              aria-label={t('recap-story-close')}
               onClick={close}
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-textSecondary transition-colors hover:bg-white/[0.08] hover:text-textPrimary"
             >
@@ -328,7 +329,7 @@ export default function RecapStory({ year, homeVisible, changelogOpen }: RecapSt
                     aria-hidden
                     className="h-6 w-6 animate-spin rounded-full border-2 border-textSecondary/30 border-t-accent"
                   />
-                  <p className="text-sm text-textSecondary">Rounding up your year…</p>
+                  <p className="text-sm text-textSecondary">{t('recap-story-loading')}</p>
                 </div>
               )
             ) : onShareCard ? (
@@ -337,7 +338,7 @@ export default function RecapStory({ year, homeVisible, changelogOpen }: RecapSt
               <RecapCardView
                 card={card}
                 story={story}
-                hint={index === 0 ? INTRO_HINT : undefined}
+                hint={index === 0 ? t('recap-story-intro-hint') : undefined}
                 onMediaError={onMediaError}
                 onOpenClip={openClip}
                 onPlayingChange={setRecapAudioHeld}

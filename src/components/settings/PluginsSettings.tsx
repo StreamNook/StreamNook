@@ -40,6 +40,7 @@ import {
   SourceInfo,
 } from '../../types/plugins';
 import { Logger } from '../../utils/logger';
+import { t as translate, useT, type TranslateFn } from '../../i18n';
 
 /**
  * Friendly name for an `<os>-<arch>` platform key.
@@ -49,12 +50,12 @@ import { Logger } from '../../utils/logger';
  * raw key rather than inventing a name, so an unexpected platform still reads
  * as something rather than as nothing.
  */
-function osName(platformKey: string): string {
+function osName(platformKey: string, t: TranslateFn): string {
   const os = platformKey.split('-')[0];
   if (os === 'linux') return 'Linux';
   if (os === 'macos') return 'macOS';
   if (os === 'windows') return 'Windows';
-  return platformKey || 'this system';
+  return platformKey || t('plugins-settings-this-system');
 }
 
 // Canonical bevel recipe lives in globals.css as --bevel-tile.
@@ -146,6 +147,7 @@ const marketplaceCache: {
 };
 
 const PluginsSettings = () => {
+  const t = useT();
   const addToast = useAppStore((s) => s.addToast);
   // Settings panels contributed by loaded ui plugins (the in-process
   // equivalent of a process plugin's host-rendered panel).
@@ -305,7 +307,7 @@ const PluginsSettings = () => {
       const plugin = await invoke<PluginInfo>('plugins_install_local', {
         dir: localDir.trim(),
       });
-      addToast(`Registered ${plugin.name} from folder (disabled until you enable it)`, 'success');
+      addToast(translate('plugins-settings-registered', { name: plugin.name }), 'success');
       setLocalDir('');
       await refresh();
     } catch (err) {
@@ -320,7 +322,7 @@ const PluginsSettings = () => {
     setBusy(true);
     try {
       const source = await invoke<SourceInfo>('plugins_add_source', { url: confirmSourceUrl });
-      addToast(`Added source "${source.name}" (key ${source.fingerprint})`, 'success');
+      addToast(translate('plugins-settings-source-added', { name: source.name, key: source.fingerprint }), 'success');
       setNewSourceUrl('');
       setShowAddSource(false);
       await refresh();
@@ -346,16 +348,16 @@ const PluginsSettings = () => {
     <div className="flex flex-col gap-5">
       <OverlayTabs
         tabs={[
-          { id: 'discover', label: 'Discover' },
-          { id: 'installed', label: 'Installed', count: plugins.length || undefined },
-          { id: 'sources', label: 'Sources' },
+          { id: 'discover', label: t('plugins-settings-tab-discover') },
+          { id: 'installed', label: t('plugins-settings-tab-installed'), count: plugins.length || undefined },
+          { id: 'sources', label: t('plugins-settings-tab-sources') },
         ]}
         value={tab}
         onChange={setTab}
       />
       {tab === 'discover' && (
         <OverlayControls>
-          <OverlaySearch value={search} onChange={setSearch} placeholder="Search plugins" />
+          <OverlaySearch value={search} onChange={setSearch} placeholder={t('plugins-settings-search')} />
         </OverlayControls>
       )}
 
@@ -367,28 +369,26 @@ const PluginsSettings = () => {
             {otherPlatformOnly > 0 ? (
               <>
                 <h2 className="text-[16px] font-semibold text-textPrimary">
-                  Nothing built for {osName(platformKey)} yet
+                  {t('plugins-settings-none-for-os-title', { os: osName(platformKey, t) })}
                 </h2>
                 <p className="mt-1.5 max-w-[400px] text-[13px] leading-relaxed text-textSecondary">
-                  Your sources loaded fine. {otherPlatformOnly === 1 ? 'The one plugin' : `All ${otherPlatformOnly} plugins`}{' '}
-                  in them {otherPlatformOnly === 1 ? 'ships' : 'ship'} builds for other systems
-                  only. They will appear here once a {osName(platformKey)} build is published.
+                  {t('plugins-settings-none-for-os-body', { count: otherPlatformOnly, os: osName(platformKey, t) })}
                 </p>
               </>
             ) : (
               <>
-                <h2 className="text-[16px] font-semibold text-textPrimary">No plugins to show</h2>
+                <h2 className="text-[16px] font-semibold text-textPrimary">{t('plugins-settings-empty-title')}</h2>
                 <p className="mt-1.5 max-w-[400px] text-[13px] leading-relaxed text-textSecondary">
                   {sourcesReached === 0
-                    ? 'None of your sources could be reached. Check your connection, or add a source under Sources.'
-                    : 'Approved plugins from your sources appear here. Add a source under Sources to see more.'}
+                    ? t('plugins-settings-empty-unreachable')
+                    : t('plugins-settings-empty-hint')}
                 </p>
               </>
             )}
           </div>
         ) : filteredCatalog.length === 0 ? (
           <p className="py-12 text-center text-[13px] text-textSecondary">
-            No plugins match your search.
+            {t('plugins-settings-no-match')}
           </p>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -430,7 +430,7 @@ const PluginsSettings = () => {
                         sizeClass="h-5 w-5 rounded"
                         glyphSize={10}
                       />
-                      <span className="truncate">by {entry.author.name}</span>
+                      <span className="truncate">{t('plugins-settings-by', { author: entry.author.name })}</span>
                     </span>
                   </div>
                   <div className="mt-2.5 flex items-center gap-1.5">
@@ -462,12 +462,12 @@ const PluginsSettings = () => {
                         className="glass-button px-2.5 py-1 text-[11px] font-medium text-textPrimary disabled:cursor-default disabled:text-textMuted"
                       >
                         {entry.needs_app
-                          ? `Needs StreamNook ${entry.needs_app}`
+                          ? t('plugins-settings-needs-app', { version: entry.needs_app })
                           : isBusy
-                            ? installProgressLabel(progress[entry.id])
+                            ? installProgressLabel(progress[entry.id], t)
                             : hasUpdate
-                              ? 'Update'
-                              : 'Get'}
+                              ? t('plugins-settings-update')
+                              : t('plugins-settings-get')}
                       </button>
                     )}
                   </div>
@@ -482,13 +482,13 @@ const PluginsSettings = () => {
         (plugins.length === 0 ? (
         <div className="flex flex-col items-center py-10 text-center">
           <PuzzlePiece size={40} className="mb-4 text-accent-on-surface opacity-60" />
-          <h2 className="text-[16px] font-semibold text-textPrimary">Nothing installed yet.</h2>
+          <h2 className="text-[16px] font-semibold text-textPrimary">{t('plugins-settings-installed-empty-title')}</h2>
           <p className="mt-1.5 max-w-[400px] text-[13px] leading-relaxed text-textSecondary">
-            Find plugins in Discover.
+            {t('plugins-settings-installed-empty-hint')}
           </p>
           <div className="mt-5 flex gap-2">
-            <Chip label="Open Discover" emphasis onClick={() => setTab('discover')} />
-            <Chip label="Manage sources" onClick={() => setTab('sources')} />
+            <Chip label={t('plugins-settings-open-discover')} emphasis onClick={() => setTab('discover')} />
+            <Chip label={t('plugins-settings-manage-sources')} onClick={() => setTab('sources')} />
           </div>
         </div>
       ) : (
@@ -500,9 +500,9 @@ const PluginsSettings = () => {
         >
           {pendingUpdates.length >= 2 && (
             <div className="glass-panel flex items-center justify-between gap-3 rounded-lg px-4 py-3">
-              <span className="text-[13px] text-textPrimary">{`${pendingUpdates.length} plugins have updates`}</span>
+              <span className="text-[13px] text-textPrimary">{t('plugins-settings-updates-available', { count: pendingUpdates.length })}</span>
               <Chip
-                label="Update all"
+                label={t('plugins-settings-update-all')}
                 emphasis
                 disabled={pendingUpdates.some((u) => updating.includes(u.entry.id))}
                 onClick={() => void updateAll()}
@@ -543,7 +543,7 @@ const PluginsSettings = () => {
                       <TierBadge tier={plugin.tier} />
                       {plugin.source === 'local-dev' && (
                         <span className="rounded bg-textPrimary/[0.08] px-1.5 py-0.5 text-[11px] font-medium text-textSecondary">
-                          Dev
+                          {t('plugins-settings-dev')}
                         </span>
                       )}
                     </div>
@@ -551,7 +551,7 @@ const PluginsSettings = () => {
                       <PluginStatusLine plugin={plugin} />
                     </div>
                     <p className="mt-0.5 truncate text-[12px] text-textMuted">
-                      v{plugin.version} by {plugin.author}
+                      {t('plugins-settings-version-by', { version: plugin.version, author: plugin.author })}
                     </p>
                   </div>
                   <div className="-mt-0.5 flex flex-shrink-0 items-center gap-0.5">
@@ -566,11 +566,11 @@ const PluginsSettings = () => {
                         }}
                         className="flex flex-shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
                       >
-                        Settings
+                        {t('common-settings')}
                       </button>
                     )}
                     <IconAction
-                      hint={isExpanded ? 'Hide details' : 'Details'}
+                      hint={isExpanded ? t('plugins-settings-hide-details') : t('plugins-settings-details')}
                       active={isExpanded}
                       onClick={() => {
                         setExpanded(isExpanded ? null : plugin.id);
@@ -586,7 +586,7 @@ const PluginsSettings = () => {
                       </motion.span>
                     </IconAction>
                     <IconAction
-                      hint="Uninstall"
+                      hint={t('plugins-settings-uninstall')}
                       danger
                       onClick={() => setConfirmUninstall(plugin.id)}
                     >
@@ -600,7 +600,7 @@ const PluginsSettings = () => {
 
                 {updateNeedsApp && !updateMatch && (
                   <div className="mt-2.5 border-t border-white/[0.06] pt-2.5 text-[12px] text-textSecondary">
-                    {`Needs StreamNook ${updateNeedsApp}`}
+                    {t('plugins-settings-needs-app', { version: updateNeedsApp })}
                   </div>
                 )}
 
@@ -616,14 +616,14 @@ const PluginsSettings = () => {
                 )}
                 {!updateMatch && updatedTo[plugin.id] === plugin.version && (
                   <div className="mt-2.5 flex items-center gap-2 border-t border-white/[0.06] pt-2.5 text-[12px] text-textSecondary">
-                    <span>Updated to {plugin.version}</span>
+                    <span>{t('plugins-settings-updated-to', { version: plugin.version })}</span>
                     <span className="text-textMuted">·</span>
                     <button
                       type="button"
                       onClick={() => openChanges(plugin.id, plugin.name)}
                       className="font-medium text-textSecondary transition-colors hover:text-textPrimary"
                     >
-                      What's new
+                      {t('plugins-settings-whats-new')}
                     </button>
                   </div>
                 )}
@@ -641,16 +641,16 @@ const PluginsSettings = () => {
                 <Reveal open={confirmUninstall === plugin.id}>
                   <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2">
                     <span className="text-[12px] text-textPrimary">
-                      {uninstallCopy(plugin)}
+                      {uninstallCopy(plugin, t)}
                     </span>
                     <div className="flex flex-shrink-0 gap-2">
-                      <Chip label="Cancel" onClick={() => setConfirmUninstall(null)} />
+                      <Chip label={t('common-cancel')} onClick={() => setConfirmUninstall(null)} />
                       <button
                         type="button"
                         onClick={() => uninstall(plugin.id)}
                         className="rounded-lg border border-white/10 bg-white/10 px-3 py-1.5 text-[12px] font-medium text-textPrimary transition-colors hover:bg-white/15"
                       >
-                        Uninstall
+                        {t('plugins-settings-uninstall')}
                       </button>
                     </div>
                   </div>
@@ -662,9 +662,9 @@ const PluginsSettings = () => {
                   </p>
                   <div className="mt-3 rounded-lg bg-white/[0.02] py-1.5">
                     <div className="px-3 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-textMuted">
-                      What it can do
+                      {t('plugins-settings-what-it-can-do')}
                     </div>
-                    {capabilityLines(plugin.granted).map((line) => (
+                    {capabilityLines(plugin.granted, t).map((line) => (
                       <div key={line.text} className="flex items-baseline gap-2 px-3 py-1">
                         <span
                           className={`h-1 w-1 flex-shrink-0 translate-y-[-2px] rounded-full ${
@@ -692,7 +692,9 @@ const PluginsSettings = () => {
                               <span className="flex items-center gap-2 text-[12px] text-textSecondary">
                                 <Key size={12} className="flex-shrink-0 text-warning" />
                                 <span>
-                                  Twitch login · {state === 'revoked' ? 'revoked' : 'allowed'}
+                                  {state === 'revoked'
+                                    ? t('plugins-settings-login-revoked')
+                                    : t('plugins-settings-login-allowed')}
                                 </span>
                               </span>
                               <span className="flex items-center gap-1.5">
@@ -701,7 +703,7 @@ const PluginsSettings = () => {
                                     The plugin drops its old token on the new sign-in. */}
                                 {kind === 'twitch.android' && state !== 'revoked' && (
                                   <Chip
-                                    label="Sign in again"
+                                    label={t('plugins-settings-sign-in-again')}
                                     onClick={async () => {
                                       try {
                                         await invoke('drops_logout');
@@ -714,7 +716,7 @@ const PluginsSettings = () => {
                                   />
                                 )}
                                 <Chip
-                                  label={state === 'revoked' ? 'Allow' : 'Revoke'}
+                                  label={state === 'revoked' ? t('plugins-settings-allow') : t('plugins-settings-revoke')}
                                   onClick={async () => {
                                     try {
                                       await invoke(
@@ -741,7 +743,9 @@ const PluginsSettings = () => {
                       <span className="flex items-center gap-2 text-[12px] text-textSecondary">
                         <Scroll size={12} className="flex-shrink-0" />
                         <span className="truncate">
-                          From {plugin.source === 'local-dev' ? 'a local folder' : plugin.source}
+                          {plugin.source === 'local-dev'
+                            ? t('plugins-settings-from-local')
+                            : t('plugins-settings-from-source', { source: plugin.source })}
                         </span>
                       </span>
                     </div>
@@ -787,18 +791,18 @@ const PluginsSettings = () => {
                   </span>
                   {source.official && (
                     <span className="rounded bg-success/15 px-1.5 py-0.5 text-[11px] font-medium text-textPrimary">
-                      Official
+                      {t('plugins-settings-official')}
                     </span>
                   )}
                 </div>
                 <p className="mt-0.5 truncate font-mono text-[11px] text-textMuted">
-                  {source.url} · key {source.fingerprint}
+                  {t('plugins-settings-source-key', { url: source.url, key: source.fingerprint })}
                 </p>
               </div>
               <div className="flex flex-shrink-0 items-center gap-1.5">
                 {!source.official && (
                   <IconAction
-                    hint="Remove source"
+                    hint={t('plugins-settings-remove-source')}
                     danger
                     onClick={async () => {
                       try {
@@ -820,8 +824,7 @@ const PluginsSettings = () => {
         {!showAddSource && sources.length === 0 && (
           <div className="glass-panel rounded-lg px-4 py-5 text-center">
             <p className="text-[12px] leading-relaxed text-textSecondary">
-              No sources yet. The official StreamNook index is not live in this
-              build; a community source can be added by URL.
+              {t('plugins-settings-no-sources')}
             </p>
           </div>
         )}
@@ -835,11 +838,11 @@ const PluginsSettings = () => {
                 value={newSourceUrl}
                 onChange={(e) => setNewSourceUrl(e.target.value)}
                 placeholder="https://example.org/index.json"
-                aria-label="Source index URL"
+                aria-label={t('plugins-settings-source-url-aria')}
                 className="glass-input flex-1 rounded-md px-3 py-1.5 text-[13px] text-textPrimary"
               />
               <Chip
-                label="Add source"
+                label={t('plugins-settings-add-source')}
                 disabled={busy || !newSourceUrl.trim().startsWith('https://')}
                 onClick={() => setConfirmSourceUrl(newSourceUrl.trim())}
               />
@@ -847,23 +850,20 @@ const PluginsSettings = () => {
             <Reveal open={confirmSourceUrl !== null}>
               <div className="mt-3 rounded-lg border border-white/10 bg-white/[0.04] px-3.5 py-3">
                 <p className="text-[12px] leading-relaxed text-textSecondary">
-                  Add a community plugin source? StreamNook doesn't review or host
-                  what community sources list, so add ones you trust. The source's
-                  signing key is verified and pinned when it's added; future updates
-                  must be signed with the same key.
+                  {t('plugins-settings-add-source-confirm')}
                 </p>
                 <p className="mt-1.5 truncate font-mono text-[11px] text-textMuted">
                   {confirmSourceUrl}
                 </p>
                 <div className="mt-2.5 flex justify-end gap-2">
-                  <Chip label="Cancel" onClick={() => setConfirmSourceUrl(null)} />
+                  <Chip label={t('common-cancel')} onClick={() => setConfirmSourceUrl(null)} />
                   <button
                     type="button"
                     disabled={busy}
                     onClick={addSource}
                     className="rounded-lg border border-accent/25 bg-accent/15 px-3 py-1.5 text-[12px] font-medium text-textPrimary transition-colors hover:bg-accent/25"
                   >
-                    Add source
+                    {t('plugins-settings-add-source')}
                   </button>
                 </div>
               </div>
@@ -871,7 +871,7 @@ const PluginsSettings = () => {
           </div>
         ) : (
           <div className="flex justify-center pt-1">
-            <Chip label="Add a community source" onClick={() => setShowAddSource(true)} />
+            <Chip label={t('plugins-settings-add-community-source')}onClick={() => setShowAddSource(true)} />
           </div>
         )}
       </SettingsSection>
@@ -891,11 +891,11 @@ const PluginsSettings = () => {
                 value={localDir}
                 onChange={(e) => setLocalDir(e.target.value)}
                 placeholder="C:\path\to\my-plugin"
-                aria-label="Plugin folder path"
+                aria-label={t('plugins-settings-folder-aria')}
                 className="glass-input flex-1 rounded-md px-3 py-1.5 font-mono text-[13px] text-textPrimary"
               />
               <Chip
-                label="Register"
+                label={t('plugins-settings-register')}
                 emphasis
                 disabled={busy || !localDir.trim()}
                 onClick={installLocal}
@@ -904,7 +904,7 @@ const PluginsSettings = () => {
           </div>
         ) : (
           <div className="flex justify-center pt-1">
-            <Chip label="Register a plugin folder" onClick={() => setShowDevelop(true)} />
+            <Chip label={t('plugins-settings-register-folder')}onClick={() => setShowDevelop(true)} />
           </div>
         )}
       </SettingsSection>

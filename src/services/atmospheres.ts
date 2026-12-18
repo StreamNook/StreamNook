@@ -5,6 +5,7 @@
 
 import { getAtmosphereEntry, listAtmosphereEntries } from './supabaseService';
 import { MAJOR_COLOGNE_THEME_ID, isCologneTheme } from './cologneEvent';
+import type { TranslateFn } from '../i18n';
 
 export interface Atmosphere {
   id: string;
@@ -104,12 +105,12 @@ export interface AtmosphereUnlock {
   label: string;
 }
 
-export const getAtmosphereUnlock = (a: Atmosphere): AtmosphereUnlock => {
+export const getAtmosphereUnlock = (a: Atmosphere, t: TranslateFn): AtmosphereUnlock => {
   if (a.unlock?.kind === 'accolade') {
     const accoladeName = PUBLIC_ATMOSPHERE_UNLOCKS[a.unlock.accoladeId];
     return accoladeName
-      ? { kind: 'accolade', hidden: false, accoladeName, label: `Earned with the ${accoladeName} accolade` }
-      : { kind: 'accolade', hidden: true, label: 'Hidden challenge' };
+      ? { kind: 'accolade', hidden: false, accoladeName, label: t('atmospheres-unlock-accolade', { name: accoladeName }) }
+      : { kind: 'accolade', hidden: true, label: t('atmospheres-unlock-hidden') };
   }
-  return { kind: 'subscriber', hidden: false, label: 'Subscriber reward' };
+  return { kind: 'subscriber', hidden: false, label: t('atmospheres-unlock-subscriber') };
 };

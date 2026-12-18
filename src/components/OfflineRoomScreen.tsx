@@ -11,6 +11,10 @@ import { agoLabel, durationLabel, lastLiveLabel, nextStreamLabel } from '../util
 import { formatVodTime } from '../utils/vodProgress';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { Tooltip } from './ui/Tooltip';
+import { useTitleBarAutoHide } from '../hooks/useTitleBarAutoHide';
+import { useT } from '../i18n';
+import { useFormat } from '../i18n/format';
+import { Rich } from '../i18n/Rich';
 
 /** Until a room answers (or for a channel with no room, like a Kick tile):
  *  the same FFZ emotes Rust falls back to. */
@@ -62,6 +66,7 @@ function useDriftCorners(ref: React.RefObject<HTMLDivElement | null>, enabled: b
 
 /** A hollow ring is offline, a solid red dot live: the sidebar's language. */
 export function OfflineStatusLine({ live, facts, className = '' }: { live: boolean; facts: string; className?: string }) {
+  const t = useT();
   return (
     <p className={`flex min-w-0 items-center gap-1.5 text-xs text-textSecondary ${className}`}>
       {live ? (
@@ -69,7 +74,7 @@ export function OfflineStatusLine({ live, facts, className = '' }: { live: boole
       ) : (
         <span aria-hidden className="h-[7px] w-[7px] shrink-0 rounded-full border-[1.5px] border-textMuted" />
       )}
-      {live && <span className="shrink-0 font-medium text-live">Live</span>}
+      {live && <span className="shrink-0 font-medium text-live">{t('offline-card-live')}</span>}
       {facts && (
         <span className="min-w-0 truncate">
           {live && '· '}
@@ -122,6 +127,8 @@ export function OfflineCard({
   compact = false,
   part = 'all',
 }: OfflineCardProps) {
+  const t = useT();
+  const fmt = useFormat();
   const name = room?.display_name || fallbackName;
   const avatar = room?.avatar_url || fallbackAvatar;
   const vod = onPlayVod ? (room?.latest_vod ?? null) : null;
@@ -130,7 +137,7 @@ export function OfflineCard({
   const state: 'offline' | 'live' | 'joining' = joining ? 'joining' : live ? 'live' : 'offline';
   const facts =
     state === 'offline'
-      ? [lastLiveLabel(room?.last_live_at), room?.last_category].filter(Boolean).join(' · ')
+      ? [lastLiveLabel(room?.last_live_at, t), room?.last_category].filter(Boolean).join(' · ')
       : [live?.game_name, live?.title].filter(Boolean).join(' · ');
   const face = compact ? 'h-9 w-9' : 'h-11 w-11';
   // The bounce box takes the emote's own shape (7TV's is square, FFZ's
@@ -189,7 +196,7 @@ export function OfflineCard({
       {state === 'joining' ? (
         <div className="flex items-center gap-2 text-xs text-textSecondary">
           <Loader2 size={14} className="animate-spin" />
-          Starting the stream
+          {t('offline-card-starting')}
         </div>
       ) : state === 'live' && live && onWatchLive ? (
         <button
@@ -198,7 +205,7 @@ export function OfflineCard({
           className="flex h-9 items-center justify-center gap-2 rounded-lg bg-live text-sm font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/60"
         >
           <Play size={14} fill="currentColor" />
-          Watch live
+          {t('offline-card-watch-live')}
         </button>
       ) : null}
 
@@ -214,11 +221,21 @@ export function OfflineCard({
           >
             <Play size={13} fill="currentColor" className="shrink-0" />
             <span className="min-w-0 flex-1 truncate">
-              {vod.resume_secs != null ? 'Resume' : 'Watch'} the {vod.category ? `${vod.category} ` : ''}stream from{' '}
-              {agoLabel(vod.created_at) ?? 'last time'}
+              {t(
+                vod.resume_secs != null
+                  ? vod.category
+                    ? 'offline-card-resume-category'
+                    : 'offline-card-resume'
+                  : vod.category
+                    ? 'offline-card-watch-category'
+                    : 'offline-card-watch',
+                { category: vod.category ?? '', when: agoLabel(vod.created_at, t) ?? t('offline-card-last-time') },
+              )}
             </span>
             <span className="shrink-0 tabular-nums text-textSecondary">
-              {vod.resume_secs != null ? `at ${formatVodTime(vod.resume_secs)}` : durationLabel(vod.length_seconds)}
+              {vod.resume_secs != null
+                ? t('offline-card-resume-at', { time: formatVodTime(vod.resume_secs) })
+                : durationLabel(vod.length_seconds, t)}
             </span>
             {/* How far in, the same bar a VOD card carries. Rust picked the
                 position; the room starts the VOD there. */}
@@ -237,11 +254,11 @@ export function OfflineCard({
         <button
           type="button"
           onClick={onVideos}
-          aria-label="Videos and clips"
+          aria-label={t('offline-card-videos-clips')}
           className="glass-button flex h-9 items-center gap-2 rounded-lg px-3 text-left text-xs font-medium text-textPrimary"
         >
           <Film size={13} className="shrink-0" />
-          Videos
+          {t('offline-card-videos')}
         </button>
       )}
 
@@ -254,19 +271,23 @@ export function OfflineCard({
               <>
                 <CalendarClock size={13} className="shrink-0" />
                 <span className="truncate">
-                  Next stream <span className="text-textPrimary">{nextStreamLabel(next.start_at)}</span>
+                  <Rich
+                    id="offline-card-next-stream"
+                    args={{ when: nextStreamLabel(next.start_at, t, fmt) ?? '' }}
+                    tags={{ when: (c) => <span className="text-textPrimary">{c}</span> }}
+                  />
                   {next.category ? ` · ${next.category}` : ''}
                 </span>
               </>
             ) : (
-              <span className="truncate">The stream starts here when they go live.</span>
+              <span className="truncate">{t('offline-card-starts-here')}</span>
             )}
           </p>
           {waiting > 0 && (
-            <Tooltip content="In the chat right now, waiting with you" describe>
+            <Tooltip content={t('offline-card-waiting-tip')} describe>
               <span className="flex shrink-0 items-center gap-1 tabular-nums">
                 <Users size={13} className="shrink-0" />
-                {formatShortCount(waiting)} waiting
+                {t('offline-card-waiting', { shown: formatShortCount(waiting) })}
               </span>
             </Tooltip>
           )}
@@ -347,6 +368,7 @@ export function OfflineCard({
  * live, so the card's last state is "Starting the stream", never a toast.
  */
 export default function OfflineRoomScreen() {
+  const t = useT();
   const { room, stream, live, joining, isLoading, playVod, startStream } = useAppStore(
     useShallow((s) => ({
       room: s.offlineRoom,
@@ -361,7 +383,7 @@ export default function OfflineRoomScreen() {
   return (
     <OfflineCard
       room={room}
-      fallbackName={stream?.user_name || stream?.user_login || 'This channel'}
+      fallbackName={stream?.user_name || stream?.user_login || t('offline-room-this-channel')}
       fallbackAvatar={stream?.profile_image_url}
       live={live}
       joining={joining}
@@ -378,6 +400,7 @@ export default function OfflineRoomScreen() {
  * itself so the player does not re-render for it.
  */
 export function OfflineRoomLivePill() {
+  const t = useT();
   const { live, show, startStream } = useAppStore(
     useShallow((s) => ({
       live: s.offlineRoomLive,
@@ -385,6 +408,8 @@ export function OfflineRoomLivePill() {
       startStream: s.startStream,
     })),
   );
+  const titleBarAutoHides = useTitleBarAutoHide();
+  const isPlayerFullscreen = useAppStore((s) => s.isPlayerFullscreen);
   return (
     <AnimatePresence>
       {show && live && (
@@ -395,12 +420,12 @@ export function OfflineRoomLivePill() {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
           onClick={() => void startStream(live.user_login, live, true)}
-          className="glass-flyout absolute left-1/2 top-3 z-50 flex -translate-x-1/2 items-center gap-2 text-xs font-medium text-textPrimary"
+          className={`glass-flyout absolute left-1/2 ${titleBarAutoHides || isPlayerFullscreen ? 'top-10' : 'top-3'} z-50 flex -translate-x-1/2 items-center gap-2 text-xs font-medium text-textPrimary`}
           style={{ borderRadius: 999, padding: '6px 12px' }}
         >
           <span aria-hidden className="h-[7px] w-[7px] shrink-0 rounded-full bg-live" />
-          {live.user_name || live.user_login} is live now
-          <span className="text-textSecondary">· Watch live</span>
+          {t('offline-live-pill-live-now', { name: live.user_name || live.user_login })}
+          <span className="text-textSecondary">· {t('offline-card-watch-live')}</span>
         </motion.button>
       )}
     </AnimatePresence>

@@ -3,7 +3,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { ChangelogReply, PluginRelease, compareVersions } from '../../types/plugins';
 import { Logger } from '../../utils/logger';
 import MarkdownLite from './MarkdownLite';
-import { formatWhen } from '../../utils/formatWhen';
+import { useT } from '../../i18n';
+import { useFormat, type AppFormatter } from '../../i18n/format';
 
 interface Props {
   pluginId: string;
@@ -19,27 +20,30 @@ interface Loaded {
   newer: string[];
 }
 
-const formatDay = (value: string | null) => {
+const formatDay = (value: string | null, fmt: AppFormatter) => {
   if (!value) return null;
   const [y, m, d] = value.split('-').map(Number);
   const date = new Date(y, (m ?? 1) - 1, d ?? 1);
   if (Number.isNaN(date.getTime())) return null;
-  return formatWhen(date, undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  return fmt.date(date, { year: 'numeric', month: 'short', day: 'numeric' });
 };
 
 const Note = ({ children }: { children: React.ReactNode }) => (
   <p className="text-[12.5px] leading-relaxed text-textSecondary">{children}</p>
 );
 
-const RetryButton = ({ onClick }: { onClick: () => void }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className="mt-2 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12px] font-medium text-textSecondary transition-colors hover:bg-white/10 hover:text-textPrimary"
-  >
-    Retry
-  </button>
-);
+const RetryButton = ({ onClick }: { onClick: () => void }) => {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="mt-2 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12px] font-medium text-textSecondary transition-colors hover:bg-white/10 hover:text-textPrimary"
+    >
+      {t('common-retry')}
+    </button>
+  );
+};
 
 const Release = ({
   release,
@@ -50,7 +54,9 @@ const Release = ({
   showHeading: boolean;
   installed: boolean;
 }) => {
-  const day = formatDay(release.date);
+  const t = useT();
+  const fmt = useFormat();
+  const day = formatDay(release.date, fmt);
   return (
     <section className="py-2.5 first:pt-0 last:pb-0">
       {showHeading && (
@@ -59,7 +65,7 @@ const Release = ({
           {day && <span className="text-[11.5px] font-normal text-textSecondary">{day}</span>}
           {installed && (
             <span className="rounded border border-white/10 bg-white/[0.06] px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-textSecondary">
-              Installed
+              {t('plugin-installed')}
             </span>
           )}
         </h4>
@@ -83,6 +89,7 @@ const GroupLabel = ({ children }: { children: React.ReactNode }) => (
  * the detail page's Changes tab and in the app-level sheet.
  */
 const PluginChanges = ({ pluginId, installedVersion = null, onlyNewer = false }: Props) => {
+  const t = useT();
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const key = `${pluginId}|${installedVersion ?? ''}|${onlyNewer}|${attempt}`;
@@ -118,21 +125,21 @@ const PluginChanges = ({ pluginId, installedVersion = null, onlyNewer = false }:
 
   const retry = () => setAttempt((n) => n + 1);
 
-  if (loaded?.key !== key) return <Note>Loading the changes...</Note>;
+  if (loaded?.key !== key) return <Note>{t('plugin-changes-loading')}</Note>;
   const { reply, newer } = loaded;
   if (!reply) {
     return (
       <div>
-        <Note>Couldn't load the changes.</Note>
+        <Note>{t('plugin-changes-load-failed')}</Note>
         <RetryButton onClick={retry} />
       </div>
     );
   }
   if (!reply.listed) {
-    return <Note>None of your sources list this plugin anymore, so there are no notes to show.</Note>;
+    return <Note>{t('plugin-changes-unlisted')}</Note>;
   }
   if (!reply.has_changelog) {
-    return <Note>No notes have been posted for this plugin yet.</Note>;
+    return <Note>{t('plugin-changes-no-notes')}</Note>;
   }
 
   const offered = reply.index_version;
@@ -140,14 +147,14 @@ const PluginChanges = ({ pluginId, installedVersion = null, onlyNewer = false }:
     !!offered && !!installedVersion && compareVersions(offered, installedVersion) > 0 && newer.length === 0;
   const notesMissingBlock = notesMissing ? (
     <div className="mb-2">
-      <Note>The notes for {offered} aren't posted yet.</Note>
+      <Note>{t('plugin-changes-notes-pending', { version: offered })}</Note>
       <RetryButton onClick={retry} />
     </div>
   ) : null;
 
   if (reply.releases.length === 0) {
     if (notesMissingBlock) return notesMissingBlock;
-    return <Note>{onlyNewer ? "You're on the latest version." : 'No releases are listed yet.'}</Note>;
+    return <Note>{onlyNewer ? t('plugin-changes-latest') : t('plugin-changes-no-releases')}</Note>;
   }
 
   const showHeading = !onlyNewer || reply.releases.length > 1;
@@ -158,11 +165,11 @@ const PluginChanges = ({ pluginId, installedVersion = null, onlyNewer = false }:
   return (
     <div className="divide-y divide-white/[0.06]">
       {notesMissingBlock}
-      {fresh.length > 0 && <GroupLabel>New since your version</GroupLabel>}
+      {fresh.length > 0 && <GroupLabel>{t('plugin-changes-new-since')}</GroupLabel>}
       {fresh.map((r) => (
         <Release key={r.version} release={r} showHeading installed={false} />
       ))}
-      {fresh.length > 0 && rest.length > 0 && <GroupLabel>Earlier</GroupLabel>}
+      {fresh.length > 0 && rest.length > 0 && <GroupLabel>{t('plugin-changes-earlier')}</GroupLabel>}
       {rest.map((r) => (
         <Release
           key={r.version}

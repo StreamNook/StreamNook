@@ -9,6 +9,7 @@ import type { VodStartInfo } from '../../types';
 import { mutedRangeAt, skipMutedTarget } from '../../hooks/useMutedSegmentNotice';
 import { MobileSheet } from '../ui/MobileSheet';
 import { VOD_RATES, clock, rateLabel, seekAt, storyboardFrame } from '../watch/channelMedia';
+import { useT } from '../../i18n';
 
 const PREVIEW = 128;
 
@@ -42,6 +43,7 @@ export const VodSeekBar: React.FC<{
   onSeek: (seconds: number) => void;
   onTouch: () => void;
 }> = ({ vod, position, length, onSeek, onTouch }) => {
+  const t = useT();
   const [scrub, setScrub] = useState<number | null>(null);
   const [barWidth, setBarWidth] = useState(0);
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -62,11 +64,11 @@ export const VodSeekBar: React.FC<{
       className="w-full"
       onClick={(e) => e.stopPropagation()}
       role="slider"
-      aria-label="Position"
+      aria-label={t('m-vod-controls-position')}
       aria-valuemin={0}
       aria-valuemax={Math.round(duration)}
       aria-valuenow={Math.round(shown)}
-      aria-valuetext={`${clock(shown)} of ${clock(duration)}`}
+      aria-valuetext={t('m-vod-controls-position-of', { shown: clock(shown), total: clock(duration) })}
     >
       <div
         ref={barRef}
@@ -152,6 +154,7 @@ export const VodMutedSkip: React.FC<{
   onSeek: (seconds: number) => void;
   onTouch: () => void;
 }> = ({ vod, position, length, onSeek, onTouch }) => {
+  const t = useT();
   const range = mutedRangeAt(vod.muted_segments, position);
   if (!range) return null;
   return (
@@ -163,12 +166,12 @@ export const VodMutedSkip: React.FC<{
         onTouch();
       }}
       className="mb-1 flex h-8 items-center gap-1.5 self-end rounded-full bg-glass-ink/45 pl-3 pr-2.5 text-[12px] font-semibold text-white active:scale-95 transition-transform"
-      aria-label="Skip the muted part"
+      aria-label={t('m-vod-controls-skip-muted')}
     >
       <SpeakerSlash size={13} weight="bold" className="text-white/80" />
-      Muted
+      {t('m-vod-controls-muted')}
       <span className="h-3 w-px bg-white/25" aria-hidden />
-      Skip
+      {t('common-skip')}
       <SkipForward size={13} weight="fill" />
     </button>
   );
@@ -181,6 +184,7 @@ export const VodTransport: React.FC<{
   onTouch: () => void;
   iconSize: number;
 }> = ({ rate, onSkip, onRate, onTouch, iconSize }) => {
+  const t = useT();
   const [rateOpen, setRateOpen] = useState(false);
   return (
     <div className="flex shrink-0 items-center">
@@ -191,7 +195,7 @@ export const VodTransport: React.FC<{
           onTouch();
         }}
         className="sn-bar-btn relative flex items-center justify-center text-white"
-        aria-label="Back 10 seconds"
+        aria-label={t('m-vod-controls-back-10')}
       >
         <ArrowCounterClockwise size={iconSize} />
         <span className="absolute text-[8px] font-bold leading-none" style={{ marginTop: 2 }}>
@@ -205,7 +209,7 @@ export const VodTransport: React.FC<{
           onTouch();
         }}
         className="sn-bar-btn relative flex items-center justify-center text-white"
-        aria-label="Forward 10 seconds"
+        aria-label={t('m-vod-controls-forward-10')}
       >
         <ArrowClockwise size={iconSize} />
         <span className="absolute text-[8px] font-bold leading-none" style={{ marginTop: 2 }}>
@@ -219,13 +223,13 @@ export const VodTransport: React.FC<{
           onTouch();
         }}
         className="sn-bar-btn flex items-center justify-center text-white"
-        aria-label={`Speed ${rateLabel(rate)}`}
+        aria-label={t('m-vod-controls-speed-at', { rate: rateLabel(rate) })}
       >
         <span className="rounded-[5px] border-[1.5px] border-white px-[5px] py-px text-[12px] font-bold leading-4 tabular-nums">
           {rateLabel(rate)}
         </span>
       </button>
-      <MobileSheet open={rateOpen} onClose={() => setRateOpen(false)} title="Speed">
+      <MobileSheet open={rateOpen} onClose={() => setRateOpen(false)} title={t('m-vod-controls-speed')}>
         <div className="flex flex-col" onClick={(e) => e.stopPropagation()}>
           {VOD_RATES.map((r) => (
             <button

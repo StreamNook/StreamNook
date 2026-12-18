@@ -15,6 +15,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use sn_i18n::FluentValue;
 use tokio::time::Instant;
 
 use super::activity::{EntryKind, NewEntry, REMINDER_ID_PREFIX};
@@ -26,9 +27,16 @@ use super::executor::{read_answer, Reading};
 use super::verify::{TokenRefusal, VerifiedToken};
 use super::Engine;
 use crate::models::automations::Rule;
+use crate::services::i18n::{t, t_args};
 
 /// Activity words when a reminder posted without the check.
+/// Legacy const kept temporarily for `reminder_service.rs` (lane S14) until wired to `posted_anyway()`.
 pub const POSTED_ANYWAY: &str = "Couldn't check with StreamNook; posted anyway";
+
+/// Localized activity words when a reminder posted without the check.
+pub fn posted_anyway() -> String {
+    t("rs-reminder-claim-posted-anyway")
+}
 /// One deadline for a reminder's verify and its claim together.
 pub const CLAIM_DEADLINE: Duration = Duration::from_secs(15);
 /// The window of the `reminder_run` key an interval under 30 s claims through.
@@ -276,19 +284,25 @@ pub enum Reply {
 
 fn lost_words(holder: &str, same_device: bool) -> String {
     if same_device {
-        "Already posted from this device".into()
+        t("rs-reminder-claim-already-this-device")
     } else if holder.is_empty() {
-        "Another device posted this reminder".into()
+        t("rs-reminder-claim-other-device")
     } else {
-        format!("Another device posted this reminder ({holder})")
+        t_args(
+            "rs-reminder-claim-other-device-named",
+            &[("holder", FluentValue::from(holder))],
+        )
     }
 }
 
 fn cooldown_words(holder: &str) -> String {
     if holder.is_empty() {
-        "Cooldown from another device".into()
+        t("rs-reminder-claim-cooldown-other")
     } else {
-        format!("Cooldown from {holder}")
+        t_args(
+            "rs-reminder-claim-cooldown-named",
+            &[("holder", FluentValue::from(holder))],
+        )
     }
 }
 
@@ -400,7 +414,10 @@ pub async fn claim_step(
             Ok(Ok(verified)) => verified,
             Ok(Err(TokenRefusal::NoToken(_))) | Ok(Err(TokenRefusal::Refused(_))) => {
                 return Decision::Skip {
-                    words: format!("Sign in as @{} again", input.owner_login),
+                    words: t_args(
+                        "rs-reminder-claim-sign-in-again",
+                        &[("login", FluentValue::from(input.owner_login.as_str()))],
+                    ),
                 };
             }
             // WrongAccount, Unreachable or the deadline: the check could not be answered.
@@ -434,8 +451,9 @@ pub async fn claim_step(
             Reply::BadRequest(code) => {
                 log::warn!("[Reminders] the claim was refused as a bad request ({code})");
                 return Decision::Skip {
-                    words: format!(
-                        "StreamNook couldn't read this reminder's check ({code}); not posted"
+                    words: t_args(
+                        "rs-reminder-claim-bad-request",
+                        &[("code", FluentValue::from(i64::from(code)))],
                     ),
                 };
             }

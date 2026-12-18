@@ -29,62 +29,83 @@ export type ProfileStatKey =
 
 export interface ProfileVisibilityGroup {
   label: string;
+  labelKey: string;
   /** The section key older apps saved for this group, when there was one. */
   sectionKey: string | null;
-  items: Array<{ key: ProfileStatKey; label: string }>;
+  items: Array<{ key: ProfileStatKey; label: string; labelKey: string }>;
 }
 
 export const PROFILE_VISIBILITY_GROUPS: ProfileVisibilityGroup[] = [
   {
     label: 'Hours watched',
+    labelKey: 'profile-visibility-hours-watched',
     sectionKey: 'roast',
     items: [
-      { key: 'hours', label: 'Hours watched' },
-      { key: 'roast_line', label: 'The line about your hours' },
+      { key: 'hours', label: 'Hours watched', labelKey: 'profile-visibility-hours-watched' },
+      { key: 'roast_line', label: 'The line about your hours', labelKey: 'profile-visibility-roast-line' },
     ],
   },
   {
     label: 'Twitch',
+    labelKey: 'profile-visibility-twitch',
     sectionKey: 'twitch',
     items: [
-      { key: 'twitch_age', label: 'Twitch account age' },
-      { key: 'followers', label: 'Followers' },
-      { key: 'account_type', label: 'Account type' },
+      { key: 'twitch_age', label: 'Twitch account age', labelKey: 'profile-visibility-twitch-age' },
+      { key: 'followers', label: 'Followers', labelKey: 'profile-visibility-followers' },
+      { key: 'account_type', label: 'Account type', labelKey: 'profile-visibility-account-type' },
     ],
   },
   {
     label: 'Lifetime',
+    labelKey: 'profile-visibility-lifetime',
     sectionKey: 'lifetime',
     items: [
-      { key: 'messages', label: 'Messages sent' },
-      { key: 'streams', label: 'Streams watched' },
-      { key: 'favorite_channel', label: 'Top channels' },
-      { key: 'subs_gifted', label: 'Subs gifted' },
-      { key: 'cosmetics', label: 'Cosmetics count' },
-      { key: 'member_rank', label: 'Member rank' },
+      { key: 'messages', label: 'Messages sent', labelKey: 'profile-visibility-messages-sent' },
+      { key: 'streams', label: 'Streams watched', labelKey: 'profile-visibility-streams-watched' },
+      { key: 'favorite_channel', label: 'Top channels', labelKey: 'profile-visibility-top-channels' },
+      { key: 'subs_gifted', label: 'Subs gifted', labelKey: 'profile-visibility-subs-gifted' },
+      { key: 'cosmetics', label: 'Cosmetics count', labelKey: 'profile-visibility-cosmetics-count' },
+      { key: 'member_rank', label: 'Member rank', labelKey: 'profile-visibility-member-rank' },
     ],
   },
-  { label: 'Top emotes', sectionKey: 'emotes', items: [{ key: 'emotes', label: 'Top emotes' }] },
-  { label: 'Accolades', sectionKey: 'accolades', items: [{ key: 'accolades', label: 'Accolades' }] },
-  { label: 'Profile views', sectionKey: 'views', items: [{ key: 'views', label: 'Profile views' }] },
+  {
+    label: 'Top emotes',
+    labelKey: 'profile-visibility-top-emotes',
+    sectionKey: 'emotes',
+    items: [{ key: 'emotes', label: 'Top emotes', labelKey: 'profile-visibility-top-emotes' }],
+  },
+  {
+    label: 'Accolades',
+    labelKey: 'profile-visibility-accolades',
+    sectionKey: 'accolades',
+    items: [{ key: 'accolades', label: 'Accolades', labelKey: 'profile-visibility-accolades' }],
+  },
+  {
+    label: 'Profile views',
+    labelKey: 'profile-visibility-profile-views',
+    sectionKey: 'views',
+    items: [{ key: 'views', label: 'Profile views', labelKey: 'profile-visibility-profile-views' }],
+  },
   {
     label: 'Collection',
+    labelKey: 'profile-visibility-collection',
     sectionKey: null,
     items: [
-      { key: 'joined', label: 'When you joined StreamNook' },
-      { key: 'relics', label: 'Relics' },
-      { key: 'badge_collection', label: 'Badge collection' },
-      { key: 'paints', label: '7TV paints' },
+      { key: 'joined', label: 'When you joined StreamNook', labelKey: 'profile-visibility-joined' },
+      { key: 'relics', label: 'Relics', labelKey: 'profile-visibility-relics' },
+      { key: 'badge_collection', label: 'Badge collection', labelKey: 'profile-visibility-badge-collection' },
+      { key: 'paints', label: '7TV paints', labelKey: 'profile-visibility-paints' },
     ],
   },
   {
     label: 'How you watch',
+    labelKey: 'profile-visibility-how-you-watch',
     sectionKey: null,
     items: [
-      { key: 'watch_platforms', label: 'Hours by platform' },
-      { key: 'watch_rhythm', label: 'Your day and rhythm' },
-      { key: 'watch_week', label: 'Your week' },
-      { key: 'watch_streak', label: 'Longest streak' },
+      { key: 'watch_platforms', label: 'Hours by platform', labelKey: 'profile-visibility-watch-platforms' },
+      { key: 'watch_rhythm', label: 'Your day and rhythm', labelKey: 'profile-visibility-watch-rhythm' },
+      { key: 'watch_week', label: 'Your week', labelKey: 'profile-visibility-watch-week' },
+      { key: 'watch_streak', label: 'Longest streak', labelKey: 'profile-visibility-watch-streak' },
     ],
   },
 ];

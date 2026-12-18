@@ -13,6 +13,7 @@ import { Tooltip } from '../ui/Tooltip';
 import ErrorBoundary from '../ErrorBoundary';
 import { VOD_FALLBACK_THUMB } from '../../utils/vodProgress';
 import { Logger } from '../../utils/logger';
+import { t as translate, useT } from '../../i18n';
 
 interface MyClip {
   slug: string;
@@ -63,6 +64,7 @@ export function MyClipsPanelHost() {
 }
 
 function PanelHost() {
+  const t = useT();
   const open = useAppStore((s) => s.myClipsOpen);
   const close = useAppStore((s) => s.closeMyClips);
 
@@ -129,7 +131,7 @@ function PanelHost() {
             ref={dialogRef}
             role="dialog"
             aria-modal="true"
-            aria-label="Your clips"
+            aria-label={t('my-clips-panel-title')}
             tabIndex={-1}
             onKeyDown={onDialogKeyDown}
             initial={{ scale: 0.97, opacity: 0 }}
@@ -164,9 +166,8 @@ function readClips(set: (f: (before: MyClip[] | null) => MyClip[] | null) => voi
   );
 }
 
-const clipsCount = (n: number) => (n === 1 ? '1 clip' : `${n} clips`);
-
 function MyClipsPanel({ onClose }: { onClose: () => void }) {
+  const t = useT();
   // Seed from last read so reopening paints immediately while refreshing quietly;
   // null on the very first open so "No clips yet" never flashes before it.
   const [clips, setClips] = useState<MyClip[] | null>(() => cachedMyClips);
@@ -203,8 +204,8 @@ function MyClipsPanel({ onClose }: { onClose: () => void }) {
   const copyLink = (clip: MyClip) => {
     navigator.clipboard
       .writeText(clip.url)
-      .then(() => useAppStore.getState().addToast('Link copied', 'success', undefined, { notice: 'copied' }))
-      .catch(() => useAppStore.getState().addToast('Could not copy the link', 'error'));
+      .then(() => useAppStore.getState().addToast(translate('my-clips-panel-link-copied'), 'success', undefined, { notice: 'copied' }))
+      .catch(() => useAppStore.getState().addToast(translate('my-clips-panel-copy-failed'), 'error'));
   };
 
   const forget = async (clip: MyClip) => {
@@ -214,7 +215,7 @@ function MyClipsPanel({ onClose }: { onClose: () => void }) {
       await invoke('my_clips_forget', { slug: clip.slug });
     } catch (e) {
       Logger.warn('[MyClips] could not remove a clip:', e);
-      useAppStore.getState().addToast('Could not remove the clip', 'error');
+      useAppStore.getState().addToast(translate('my-clips-panel-remove-failed'), 'error');
     }
     await load();
   };
@@ -224,20 +225,20 @@ function MyClipsPanel({ onClose }: { onClose: () => void }) {
       <div className="flex shrink-0 items-start gap-3 px-5 pb-2 pt-5">
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-[24px] leading-[28px] text-textPrimary" style={HEADING}>
-            Your clips
+            {t('my-clips-panel-title')}
           </span>
           <span className="mt-0.5 truncate text-[12.5px] font-medium leading-[17px] text-textMuted">
             {/* The count; an empty list says so once, in the middle. */}
-            {clips?.length ? clipsCount(clips.length) : ' '}
+            {clips?.length ? t('my-clips-panel-count', { count: clips.length }) : ' '}
           </span>
         </span>
         {/* Close sits on the title's cap-height midpoint, a step quieter. */}
         <div className="-mt-[2px] flex items-center self-start">
-          <Tooltip content="Close" side="bottom">
+          <Tooltip content={t('common-close')} side="bottom">
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close"
+              aria-label={t('common-close')}
               className="-mr-2.5 flex h-8 w-8 items-center justify-center rounded-full text-textMuted transition-colors hover:text-textPrimary"
             >
               <X size={20} />
@@ -257,14 +258,14 @@ function MyClipsPanel({ onClose }: { onClose: () => void }) {
       >
         {clips?.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center gap-1 pb-10 text-center">
-            <p className="text-[14px] font-medium text-textSecondary">No clips yet</p>
-            <p className="text-[12.5px] text-textMuted">Clips you make show up here.</p>
+            <p className="text-[14px] font-medium text-textSecondary">{t('my-clips-panel-empty-title')}</p>
+            <p className="text-[12.5px] text-textMuted">{t('my-clips-panel-empty-body')}</p>
           </div>
         )}
         {!!clips?.length && (
           <div className="grid grid-cols-2 gap-3">
             {clips.map((clip) => {
-              const title = clip.title || 'Clip';
+              const title = clip.title || t('my-clips-panel-clip');
               const channel = clip.channelName || clip.channelLogin;
               return (
                 <MediaCard
@@ -277,10 +278,10 @@ function MyClipsPanel({ onClose }: { onClose: () => void }) {
                   trailing={clip.ageLabel}
                   topRight={
                     <div className="absolute right-2 top-2 flex gap-1.5 opacity-0 transition-opacity group-hover/card:opacity-100 group-focus-within/card:opacity-100">
-                      <Tooltip content="Copy link" side="bottom">
+                      <Tooltip content={t('common-copy-link')} side="bottom">
                         <button
                           type="button"
-                          aria-label={`Copy the link to ${title}`}
+                          aria-label={t('my-clips-panel-copy-link-aria', { title })}
                           onClick={(e) => {
                             // The whole card is the play target.
                             e.stopPropagation();
@@ -291,10 +292,10 @@ function MyClipsPanel({ onClose }: { onClose: () => void }) {
                           <Link2 size={12} />
                         </button>
                       </Tooltip>
-                      <Tooltip content="Remove from Your clips" side="bottom">
+                      <Tooltip content={t('my-clips-panel-remove-tip')} side="bottom">
                         <button
                           type="button"
-                          aria-label={`Remove ${title} from Your clips`}
+                          aria-label={t('my-clips-panel-remove-aria', { title })}
                           onClick={(e) => {
                             e.stopPropagation();
                             void forget(clip);

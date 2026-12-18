@@ -21,15 +21,16 @@ import {
   type BadgeOrderAnswer,
   type BadgeOrderChangedEvent,
 } from '../../utils/badgeOrder';
+import { t as translate } from '../../i18n';
 import type { ReorderIntent } from './reorderState';
 
 export type OrderIntent = ReorderIntent | { readonly kind: 'reset' };
 
 export const ORDER_PATH = 'chat_design.badge_order';
 export const HIDDEN_PATH = 'chat_design.hidden_badge_providers';
-export const STALE_LINE = 'The badge order changed in another window.';
-export const ORDER_ERROR = 'Could not save the badge order.';
-export const HIDDEN_ERROR = 'Could not save the badge services.';
+export const STALE_LINE_KEY = 'badge-order-sync-stale';
+export const ORDER_ERROR_KEY = 'badge-order-sync-order-error';
+export const HIDDEN_ERROR_KEY = 'badge-order-sync-hidden-error';
 
 export interface PendingShown {
   readonly desired: boolean;
@@ -98,7 +99,8 @@ export function drawnShown(snap: BadgeOrderSnapshot, storeHidden: readonly strin
   const pending = snap.pendingHidden[id];
   if (pending && (snap.resetSeq === null || pending.seq > snap.resetSeq)) return pending.desired;
   if (snap.resetSeq !== null) return true;
-  return !storeHidden.includes(id);
+  const target = id.toLowerCase();
+  return !storeHidden.some((h) => h.toLowerCase() === target);
 }
 
 function orderEdit(intent: OrderIntent, from: readonly string[]): Record<string, unknown> {
@@ -212,7 +214,7 @@ export function createBadgeOrderSync(deps: BadgeOrderSyncDeps): BadgeOrderSync {
           change();
           return;
         }
-        announce = STALE_LINE;
+        announce = translate(STALE_LINE_KEY);
         announceSeq += 1;
       }
     }
@@ -223,7 +225,7 @@ export function createBadgeOrderSync(deps: BadgeOrderSyncDeps): BadgeOrderSync {
   const onOrderError = (mine: number) => {
     if (!inFlight || inFlight.token !== mine) return;
     inFlight = null;
-    deps.toast(ORDER_ERROR);
+    deps.toast(translate(ORDER_ERROR_KEY));
     pump();
     change();
   };
@@ -298,7 +300,7 @@ export function createBadgeOrderSync(deps: BadgeOrderSyncDeps): BadgeOrderSync {
       if (resetSeq !== s) return;
       pendingHidden = withoutUpTo(s);
       resetSeq = null;
-      deps.toast(HIDDEN_ERROR);
+      deps.toast(translate(HIDDEN_ERROR_KEY));
       change();
       return;
     }
@@ -307,7 +309,7 @@ export function createBadgeOrderSync(deps: BadgeOrderSyncDeps): BadgeOrderSync {
     const kept = { ...pendingHidden };
     delete kept[id];
     pendingHidden = kept;
-    deps.toast(HIDDEN_ERROR);
+    deps.toast(translate(HIDDEN_ERROR_KEY));
     change();
   };
 

@@ -8,7 +8,11 @@ import { Logger } from './logger';
 export type InboundLinkTarget =
   | { kind: 'watch'; key: string }
   | { kind: 'badge'; setId: string; version: string }
-  | { kind: 'category'; provider: 'twitch'; id: string };
+  | { kind: 'category'; provider: 'twitch'; id: string }
+  | { kind: 'rewards'; segment: RewardsSegment };
+
+export type RewardsSegment = 'drops' | 'badges' | 'emotes';
+const REWARDS_SEGMENTS: readonly RewardsSegment[] = ['drops', 'badges', 'emotes'];
 
 /** Rust emits this with the stored link's stamp (a number) for every link. */
 export const INBOUND_LINK_EVENT = 'streamnook:link';
@@ -33,6 +37,10 @@ export function readInboundLink(raw: unknown): InboundLinkTarget | null {
     if (link.provider !== 'twitch') return null;
     if (typeof link.id !== 'string' || !/^\d{1,15}$/.test(link.id)) return null;
     return { kind: 'category', provider: 'twitch', id: link.id };
+  }
+  if (link.kind === 'rewards') {
+    const segment = REWARDS_SEGMENTS.find((s) => s === link.segment);
+    return segment ? { kind: 'rewards', segment } : null;
   }
   return null;
 }
@@ -74,6 +82,8 @@ export interface InboundLinkDeps {
   closeAppLayers: () => void;
   /** Opens the category screen for an id, nameless; the screen names itself. */
   openCategory: (id: string) => void;
+  /** Opens a Rewards section (an Emote drops alert's tap); a shell without one opens nothing more. */
+  openRewards?: (segment: RewardsSegment) => void;
 }
 
 let held: { link: InboundLinkTarget; at: number } | null = null;
@@ -118,6 +128,10 @@ export function openInboundLink(link: InboundLinkTarget, deps: InboundLinkDeps):
     case 'category':
       deps.closeAppLayers();
       deps.openCategory(link.id);
+      return;
+    case 'rewards':
+      deps.closeAppLayers();
+      deps.openRewards?.(link.segment);
       return;
   }
 }

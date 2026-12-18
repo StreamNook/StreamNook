@@ -55,6 +55,16 @@ pub struct SearchHit {
     pub flags: u32,
 }
 
+/// One recent chatter recovered from the channel's history ring, carrying the
+/// badges from their newest non-shared message so role buckets stay accurate.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecentChatter {
+    pub login: String,
+    pub user_id: String,
+    pub display: String,
+    pub badge_keys: Vec<String>,
+}
+
 /// One held message as a moderation sweep reads it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SweepEntry {
@@ -207,6 +217,33 @@ impl ChatHistory {
         newest_look(map.get(&key)?.iter(), user_id)
     }
 
+    /// Most recent non-empty Twitch chat color seen for `user_id` across ALL
+    /// open channel rings (Twitch chat color is account-wide), so a channel
+    /// point redemption row wears the user's real color even if they haven't
+    /// spoken in this specific room yet (SN-533).
+    pub fn last_color(user_id: &str) -> Option<String> {
+        if user_id.is_empty() {
+            return None;
+        }
+        let map = rings().lock().ok()?;
+        let mut best: Option<(i64, String)> = None;
+        for ring in map.values() {
+            for e in ring.iter().rev() {
+                if e.user_id == user_id {
+                    if let Some(ref c) = e.color {
+                        if !c.is_empty() {
+                            if best.as_ref().is_none_or(|(ts, _)| e.ts_ms > *ts) {
+                                best = Some((e.ts_ms, c.clone()));
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        best.map(|(_, c)| c)
+    }
+
     /// Mark a message deleted (CLEARMSG) so `is:deleted` can find it.
     pub fn mark_deleted(channel: &str, msg_id: &str) {
         let key = channel.trim_start_matches('#').to_lowercase();
@@ -248,9 +285,10 @@ impl ChatHistory {
     }
 
     /// Everyone who chatted in a channel at or after `since_ms`, newest first,
-    /// one `(login, user_id, display_name)` per person. Shared-chat rows are
-    /// skipped (their senders are in the other channel) and so are system rows.
-    pub fn recent_chatters(channel: &str, since_ms: i64) -> Vec<(String, String, String)> {
+    /// carrying the `badge_keys` from their latest non-shared, non-system
+    /// message so the viewer list keeps broadcaster/mod/VIP roles for
+    /// historical chatters (SN-898).
+    pub fn recent_chatters_with_badges(channel: &str, since_ms: i64) -> Vec<RecentChatter> {
         let key = channel.trim_start_matches('#').to_lowercase();
         let Ok(map) = rings().lock() else { return Vec::new() };
         let Some(ring) = map.get(&key) else { return Vec::new() };
@@ -260,11 +298,27 @@ impl ChatHistory {
             if e.ts_ms < since_ms || e.login.is_empty() || e.flags & (F_SHARED | F_SYSTEM) != 0 {
                 continue;
             }
-            if seen.insert(e.login.clone()) {
-                out.push((e.login.clone(), e.user_id.clone(), e.display.clone()));
+            let login_lower = e.login.to_lowercase();
+            if seen.insert(login_lower.clone()) {
+                out.push(RecentChatter {
+                    login: login_lower,
+                    user_id: e.user_id.clone(),
+                    display: e.display.clone(),
+                    badge_keys: e.badge_keys.clone(),
+                });
             }
         }
         out
+    }
+
+    /// Everyone who chatted in a channel at or after `since_ms`, newest first,
+    /// one `(login, user_id, display_name)` per person. Shared-chat rows are
+    /// skipped (their senders are in the other channel) and so are system rows.
+    pub fn recent_chatters(channel: &str, since_ms: i64) -> Vec<(String, String, String)> {
+        Self::recent_chatters_with_badges(channel, since_ms)
+            .into_iter()
+            .map(|c| (c.login, c.user_id, c.display))
+            .collect()
     }
 
     /// Every message `channel` holds that was sent at or after `since_ms`,
@@ -718,5 +772,35 @@ mod tests {
 
         ChatHistory::clear_channel(ch_a);
         ChatHistory::clear_channel(ch_b);
+    }
+
+    #[test]
+    fn recent_chatters_with_badges_keeps_latest_non_shared_roles() {
+        let ch = "sn898_roles_test";
+        ChatHistory::clear_channel(ch);
+        let mut mod_old = entry("ModAlice", "older", 0);
+        mod_old.id = "m1".into();
+        mod_old.ts_ms = 100;
+        mod_old.badge_keys = vec!["subscriber/12".into()];
+
+        let mut mod_new = entry("ModAlice", "newer", 0);
+        mod_new.id = "m2".into();
+        mod_new.ts_ms = 200;
+        mod_new.badge_keys = vec!["moderator/1".into(), "subscriber/12".into()];
+
+        let mut shared_mod = entry("SharedMod", "from other room", F_SHARED);
+        shared_mod.id = "m3".into();
+        shared_mod.ts_ms = 250;
+        shared_mod.badge_keys = vec!["moderator/1".into()];
+
+        {
+            let mut map = rings().lock().unwrap();
+            map.insert(ch.into(), VecDeque::from(vec![mod_old, mod_new, shared_mod]));
+        }
+        let chatters = ChatHistory::recent_chatters_with_badges(ch, 50);
+        assert_eq!(chatters.len(), 1);
+        assert_eq!(chatters[0].login, "modalice");
+        assert!(chatters[0].badge_keys.iter().any(|b| b == "moderator/1"));
+        ChatHistory::clear_channel(ch);
     }
 }

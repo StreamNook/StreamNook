@@ -10,12 +10,15 @@ import { useClientPlatform } from '../hooks/useClientPlatform';
 import { OtherPlatformLinks } from './OtherPlatformLinks';
 import { PlatformLogo } from './ui/PlatformLogo';
 import streamnookLogo from '../assets/streamnook-logo.png';
+import { useT } from '../i18n';
+import { Rich } from '../i18n/Rich';
 
 interface AboutWidgetProps {
   onClose: () => void;
 }
 
 const AboutWidget = ({ onClose }: AboutWidgetProps) => {
+  const t = useT();
   useEscapeToClose(true, onClose, { depth: 1 });
   const { current, others, version: appVersion } = useClientPlatform();
   const [appName, setAppName] = useState('StreamNook');
@@ -35,8 +38,8 @@ const AboutWidget = ({ onClose }: AboutWidgetProps) => {
 
       <div className="glass-panel p-6 w-96 max-w-[90vw] shadow-2xl relative z-10">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold text-textPrimary">About {appName}</h2>
-          <Tooltip content="Close" side="top">
+          <h2 className="text-lg font-bold text-textPrimary">{t('about-widget-title', { name: appName })}</h2>
+          <Tooltip content={t('common-close')} side="top">
           <button
             onClick={onClose}
             className="p-1 text-textSecondary hover:text-textPrimary hover:bg-glass rounded transition-all duration-200"
@@ -58,25 +61,31 @@ const AboutWidget = ({ onClose }: AboutWidgetProps) => {
 
           <div className="text-center">
             <p className="leading-relaxed text-textPrimary">
-              A modern streaming companion for Twitch, Kick, and YouTube.
+              {t('about-widget-tagline')}
             </p>
           </div>
 
           <div className="text-center py-2">
             <p className="text-textPrimary italic">
-              Made by{' '}
-              <ExternalAnchor
-                href="https://discord.com/users/681989594341834765"
-                className="font-semibold hover:text-[#5865F2] transition-colors underline decoration-dotted"
-              >
-                Winters
-              </ExternalAnchor>{' '}
-              with <span className="text-red-400">♥</span>
+              <Rich
+                id="about-widget-made-by"
+                tags={{
+                  author: (name) => (
+                    <ExternalAnchor
+                      href="https://discord.com/users/681989594341834765"
+                      className="font-semibold hover:text-[#5865F2] transition-colors underline decoration-dotted"
+                    >
+                      {name}
+                    </ExternalAnchor>
+                  ),
+                  heart: (mark) => <span className="text-red-400">{mark}</span>,
+                }}
+              />
             </p>
           </div>
 
           <div className="text-center py-2 px-4 bg-glass/30 rounded-lg">
-            <p className="text-textSecondary text-xs mb-2">Special thanks and love to</p>
+            <p className="text-textSecondary text-xs mb-2">{t('about-widget-thanks')}</p>
             <div className="flex items-center justify-center gap-3 flex-wrap">
               <Tooltip content="7TV" side="top">
               <ExternalAnchor
@@ -105,7 +114,7 @@ const AboutWidget = ({ onClose }: AboutWidgetProps) => {
               </ExternalAnchor>
               </Tooltip>
               <span className="text-textSecondary">•</span>
-              <Tooltip content="StreamDatabase: badges, emotes and more for viewers" side="top">
+              <Tooltip content={t('about-widget-streamdatabase-tip')} side="top">
               <ExternalAnchor
                 href="https://www.streamdatabase.com"
                 className="text-textPrimary hover:text-accent transition-colors font-medium text-sm"
@@ -117,7 +126,7 @@ const AboutWidget = ({ onClose }: AboutWidgetProps) => {
           </div>
 
           <div>
-            <p className="text-textPrimary font-semibold mb-3 text-center">Built With</p>
+            <p className="text-textPrimary font-semibold mb-3 text-center">{t('about-widget-built-with')}</p>
             <div className="flex flex-wrap justify-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-glass rounded-full text-xs">
                 <svg className="w-3.5 h-3.5" viewBox="0 0 120 120" fill="none">
@@ -164,7 +173,7 @@ const AboutWidget = ({ onClose }: AboutWidgetProps) => {
           </div>
 
           <div>
-            <p className="text-textPrimary font-semibold mb-3 text-center">Also on your other devices</p>
+            <p className="text-textPrimary font-semibold mb-3 text-center">{t('about-widget-other-devices')}</p>
             <OtherPlatformLinks platforms={others} className="mx-auto" />
           </div>
 
@@ -172,9 +181,9 @@ const AboutWidget = ({ onClose }: AboutWidgetProps) => {
             <div className="flex items-center justify-between">
               <p className="inline-flex items-center gap-1.5 text-xs text-textSecondary">
                 <PlatformLogo platform={current.key} size={12} />
-                <span>{appVersion ? `${current.name} · Version ${appVersion}` : current.name}</span>
+                <span>{appVersion ? t('about-widget-version', { platform: current.name, version: appVersion }) : current.name}</span>
               </p>
-              <Tooltip content="View on GitHub" side="top">
+              <Tooltip content={t('about-widget-github-tip')} side="top">
               <ExternalAnchor
                 href="https://github.com/winters27"
                 className="p-2 text-textSecondary hover:text-textPrimary hover:bg-glass rounded transition-all duration-200"

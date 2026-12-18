@@ -20,7 +20,9 @@
 use crate::models::drops::{DropCampaign, TimeBasedDrop};
 use crate::services::badge_standing::CatalogueBadge;
 use crate::services::drops_overview::badge_key;
+use crate::services::i18n;
 use crate::services::reward_drops::TrackGroup;
+use sn_i18n::FluentValue;
 use anyhow::{anyhow, Result};
 use log::{debug, info, warn};
 use once_cell::sync::Lazy;
@@ -41,7 +43,63 @@ const SELECTIONS_SECS: u64 = 60;
 /// The second drops list is reused when this fresh.
 const CAMPAIGNS_SECS: u64 = 300;
 
-static SELECTIONS: Lazy<Mutex<Option<(Instant, HashMap<String, String>)>>> = Lazy::new(|| Mutex::new(None));
+static SELECTIONS: Lazy<Mutex<Option<(u64, Instant, HashMap<String, String>)>>> = Lazy::new(|| Mutex::new(None));
+
+pub fn clear_cache() {
+    if let Ok(mut c) = SELECTIONS.lock() {
+        *c = None;
+    }
+    if let Ok(mut c) = LOCKED_BADGES.lock() {
+        *c = None;
+    }
+    if let Ok(mut c) = BASE_LOOKUPS.lock() {
+        c.clear();
+    }
+}
+
+pub(crate) fn cached_board(
+    resolved: &crate::services::badge_standing::ResolvedCatalogue,
+    closed: &[String],
+    now_ms: i64,
+) -> EvolutionBoard {
+    let groups = crate::services::reward_drops::track_groups();
+    if !groups.iter().any(|g| g.lane.is_some()) {
+        return EvolutionBoard::default();
+    }
+    let campaigns = crate::services::reward_drops::cached();
+    if campaigns.is_empty() {
+        return EvolutionBoard::default();
+    }
+    let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
+    let selected: HashMap<String, String> = SELECTIONS
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().filter(|(e, _, _)| *e == epoch).map(|(_, _, m)| m.clone()))
+        .unwrap_or_default();
+
+    let mut index = BadgeIndex::default();
+    for item in &resolved.badges {
+        let key = badge_key(&item.badge.title);
+        let entry = index
+            .by_title
+            .entry(key.clone())
+            .or_insert_with(|| (item.badge.title.clone(), item.badge.image_url.clone(), false));
+        entry.2 |= item.owned;
+        if let Some(base) = &item.evolves_from {
+            index.base_of.insert(key, base.clone());
+        }
+    }
+    for (title, base) in inferred_bases(&campaigns, &groups, |t| {
+        index.base_of.get(&badge_key(t)).cloned()
+    }) {
+        index.base_of.insert(badge_key(&title), base);
+    }
+
+    without_closed(
+        build_board(&campaigns, &groups, &selected, &index, now_ms),
+        closed,
+    )
+}
 
 #[derive(Serialize, Clone, Debug, PartialEq, Default)]
 pub struct EvolutionBoard {
@@ -206,19 +264,32 @@ pub(crate) fn build_board(
                     let stages: Vec<EvolutionStage> = stage_drops.iter().map(|d| stage(d, badges)).collect();
                     // A line's first stage evolves from a badge the copy names;
                     // every later one from the stage before it, which is earned
-                    // by the time it is current.
+                    // by the time it is current. When badge metadata hasn't
+                    // published the base yet, fall back to a unique token match
+                    // between a non-UUID `lane_id` and a known catalogue /
+                    // sibling-campaign reward badge (never guessing on UUIDs).
+                    let lane_stage_keys: HashSet<String> =
+                        stages.iter().map(|s| badge_key(&s.title)).collect();
                     let base = stages
                         .first()
-                        .and_then(|s| badges.base_of.get(&badge_key(&s.title)))
-                        .map(|title| badges.badge(title).unwrap_or(BadgeRef {
-                            title: title.clone(),
+                        .and_then(|s| {
+                            badges
+                                .base_of
+                                .get(&badge_key(&s.title))
+                                .cloned()
+                                .or_else(|| {
+                                    inferred_lane_base(&lane_id, &lane_stage_keys, campaigns)
+                                })
+                        })
+                        .map(|title| badges.badge(&title).unwrap_or(BadgeRef {
+                            title,
                             image_url: String::new(),
                             owned: false,
                         }));
                     let blocked_by = match (current, &base, open) {
                         (_, _, Some(true)) => None,
                         (Some(0), Some(b), _) if !b.owned => Some(b.title.clone()),
-                        (Some(0), None, Some(false)) => Some(UNCONFIRMED_WORDS.to_string()),
+                        (Some(0), None, Some(false)) => Some(i18n::t("rs-evolution-first-form")),
                         _ => None,
                     };
                     let minutes_today = current.map_or(0, |i| open_day_minutes(stage_drops[i], now_ms));
@@ -476,9 +547,16 @@ fn closed_in(c: &DropCampaign, badges: &BadgeIndex, now_ms: i64) -> HashMap<Stri
 
 /// What a tier closed to new starts shows: "Could only be started until Oct 24".
 pub fn closed_words(start_by_ms: i64) -> String {
+    use chrono::Datelike;
     match chrono::DateTime::<chrono::Utc>::from_timestamp_millis(start_by_ms) {
-        Some(at) => format!("Could only be started until {}", at.format("%b %-d")),
-        None => "Can't be started anymore".to_string(),
+        Some(at) => i18n::t_args(
+            "rs-evolution-closed-until",
+            &[
+                ("month", FluentValue::from(at.month())),
+                ("day", FluentValue::from(at.day())),
+            ],
+        ),
+        None => i18n::t("rs-evolution-closed-anymore"),
     }
 }
 
@@ -515,8 +593,8 @@ pub async fn autopilot_locked(app: &crate::rt::AppHandle) -> HashMap<String, Str
     with_closed(locked, closed_tiers(app).await)
 }
 
-/// What Autopilot is told a line with an unconfirmed first form needs.
-pub const UNCONFIRMED_WORDS: &str = "its first form";
+/// What Autopilot is told a line with an unconfirmed base badge needs.
+pub const UNCONFIRMED_WORDS: &str = "base badge";
 
 /// The evolution stages of every line whose first form this install cannot
 /// confirm is held (the badge copy names no base for its first stage), by
@@ -562,7 +640,7 @@ pub(crate) fn stage_words(stages: HashMap<String, String>) -> HashMap<String, St
 /// evolution stage keeps its own words. Pure.
 pub(crate) fn with_held_back(mut locked: HashMap<String, String>, campaigns: &[DropCampaign]) -> HashMap<String, String> {
     for id in crate::services::reward_drops::held_back(campaigns) {
-        locked.entry(id).or_insert_with(|| OTHER_REWARDS_WORDS.to_string());
+        locked.entry(id).or_insert_with(|| i18n::t("rs-evolution-needs-other-rewards"));
     }
     locked
 }
@@ -571,8 +649,8 @@ pub(crate) fn with_held_back(mut locked: HashMap<String, String>, campaigns: &[D
 /// the earlier rewards when more than one is unclaimed.
 pub fn needs_first_words(unclaimed: &[String]) -> String {
     match unclaimed {
-        [one] => format!("Needs {one} first"),
-        _ => "Needs the earlier rewards first".to_string(),
+        [one] => i18n::t_args("rs-evolution-needs-one-first", &[("name", FluentValue::from(one.as_str()))]),
+        _ => i18n::t("rs-evolution-needs-earlier-rewards"),
     }
 }
 
@@ -629,10 +707,10 @@ pub async fn locked_rewards(app: &crate::rt::AppHandle) -> HashMap<String, Strin
 
 /// The words a locked evolution stage shows: "Needs the Gastly badge first".
 pub fn locked_words(needs: &str) -> String {
-    if needs == UNCONFIRMED_WORDS {
-        return format!("Needs {needs}");
+    if needs == UNCONFIRMED_WORDS || needs == i18n::t("rs-evolution-first-form") {
+        return i18n::t("rs-evolution-needs-first-form");
     }
-    format!("Needs the {needs} badge first")
+    i18n::t_args("rs-evolution-needs-badge-first", &[("name", FluentValue::from(needs))])
 }
 
 /// A line's stages in evolution order, as indices into `titles` (Twitch's
@@ -699,6 +777,52 @@ pub(crate) fn inferred_bases(
             }
         })
         .collect()
+}
+
+/// Infers a lane's base badge from a non-UUID `lane_id` (e.g. `lane-psyduck`)
+/// when badge metadata has not published `evolves_from` yet. Matches only when
+/// a delimiter-bounded token in `lane_id` uniquely matches a badge reward from
+/// a sibling campaign's reward pool (`pool_rewards`, e.g. the event's Poké Ball
+/// or Great Ball drops, excluding the lane's own stages and opaque UUIDs). Pure.
+fn inferred_lane_base(
+    lane_id: &str,
+    lane_stage_keys: &HashSet<String>,
+    campaigns: &[DropCampaign],
+) -> Option<String> {
+    let tokens: Vec<String> = lane_id
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .map(badge_key)
+        .filter(|t| {
+            t.len() >= 3
+                && !matches!(t.as_str(), "lane" | "track" | "pokemon" | "badge" | "evo" | "evolution")
+                && !t.chars().all(|c| c.is_ascii_hexdigit())
+        })
+        .collect();
+    if tokens.is_empty() {
+        return None;
+    }
+    let mut candidates: HashMap<String, String> = HashMap::new();
+    for c in campaigns {
+        for d in &c.time_based_drops {
+            for r in &d.pool_rewards {
+                let key = badge_key(&r.name);
+                if !key.is_empty() && !lane_stage_keys.contains(&key) {
+                    candidates.entry(key).or_insert_with(|| r.name.clone());
+                }
+            }
+        }
+    }
+    let mut matched: Option<String> = None;
+    for token in tokens {
+        if let Some(title) = candidates.get(&token) {
+            match &matched {
+                None => matched = Some(title.clone()),
+                Some(prev) if badge_key(prev) == token => {}
+                Some(_) => return None, // ambiguous match across multiple badges
+            }
+        }
+    }
+    matched
 }
 
 /// The badge a stage awards, by its reward's name.
@@ -885,9 +1009,10 @@ pub(crate) async fn evolution_bases() -> HashMap<String, String> {
 }
 
 fn cached_selections(tracks: &[String]) -> Option<HashMap<String, String>> {
+    let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
     let guard = SELECTIONS.lock().ok()?;
-    let (at, map) = guard.as_ref()?;
-    (at.elapsed().as_secs() < SELECTIONS_SECS).then(|| {
+    let (cached_epoch, at, map) = guard.as_ref()?;
+    (*cached_epoch == epoch && at.elapsed().as_secs() < SELECTIONS_SECS).then(|| {
         map.iter().filter(|(t, _)| tracks.contains(t)).map(|(t, l)| (t.clone(), l.clone())).collect()
     })
 }
@@ -898,6 +1023,7 @@ async fn selections(
     tracks: &[String],
     force: bool,
 ) -> Result<HashMap<String, String>> {
+    let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
     if !force {
         if let Some(map) = cached_selections(tracks) {
             return Ok(map);
@@ -914,21 +1040,30 @@ async fn selections(
         .iter()
         .filter_map(|s| Some((s["track"].as_str()?.to_string(), s["lane"].as_str()?.to_string())))
         .collect();
-    if let Ok(mut c) = SELECTIONS.lock() {
-        *c = Some((Instant::now(), map.clone()));
+    if crate::services::drops_auth_service::DropsAuthService::token_epoch() == epoch {
+        if let Ok(mut c) = SELECTIONS.lock() {
+            *c = Some((epoch, Instant::now(), map.clone()));
+        }
     }
     Ok(map)
 }
 
 /// The board for the signed-in Drops account. Empty when nothing can be
 /// evolved right now or there is no Drops sign-in, so a surface can hide.
-pub async fn board(app: &crate::rt::AppHandle, force: bool) -> EvolutionBoard {
-    board_within(app, if force { 0 } else { CAMPAIGNS_SECS }, force).await
+/// When `include_closed` is true (Drops Center game detail), campaigns hidden
+/// from the top-level Badges banner via `Settings::evolution_closed` stay visible.
+pub async fn board(app: &crate::rt::AppHandle, force: bool, include_closed: bool) -> EvolutionBoard {
+    board_within(app, if force { 0 } else { CAMPAIGNS_SECS }, force, include_closed).await
 }
 
 /// The board from a drops list at most `list_secs` old, with the equipped
 /// lines asked again when `ask_equipped`.
-async fn board_within(app: &crate::rt::AppHandle, list_secs: u64, ask_equipped: bool) -> EvolutionBoard {
+async fn board_within(
+    app: &crate::rt::AppHandle,
+    list_secs: u64,
+    ask_equipped: bool,
+    include_closed: bool,
+) -> EvolutionBoard {
     use tauri::Manager;
     let Some(state) = app.try_state::<crate::models::settings::AppState>() else {
         return EvolutionBoard::default();
@@ -962,11 +1097,13 @@ async fn board_within(app: &crate::rt::AppHandle, list_secs: u64, ask_equipped: 
         (campaigns, groups, selected)
     };
     let badges = badge_index(app, &campaigns, &groups).await;
-    let closed = state.settings.lock().map(|s| s.evolution_closed.clone()).unwrap_or_default();
-    without_closed(
-        build_board(&campaigns, &groups, &selected, &badges, chrono::Utc::now().timestamp_millis()),
-        &closed,
-    )
+    let built = build_board(&campaigns, &groups, &selected, &badges, chrono::Utc::now().timestamp_millis());
+    if include_closed {
+        built
+    } else {
+        let closed = state.settings.lock().map(|s| s.evolution_closed.clone()).unwrap_or_default();
+        without_closed(built, &closed)
+    }
 }
 
 /// The board less the campaigns the viewer closed (`Settings::evolution_closed`).
@@ -1012,7 +1149,7 @@ pub async fn keep_swapping(app: &crate::rt::AppHandle) {
     if picks().is_none() {
         return;
     }
-    let known = board(app, false).await;
+    let known = board(app, false, true).await;
     if known.tracks.is_empty() {
         return;
     }
@@ -1027,14 +1164,14 @@ pub async fn keep_swapping(app: &crate::rt::AppHandle) {
             crate::commands::settings::set_evolution_home(app, &track.track_id, &lane.lane_id);
         }
     }
-    let seen = board_within(app, SWAP_LIST_SECS, false).await;
+    let seen = board_within(app, SWAP_LIST_SECS, false, true).await;
     let Some(homes) = picks() else { return };
     let home = |t: &EvolutionTrack| homes.get(&t.track_id).map(String::as_str);
     if !seen.tracks.iter().any(|t| next_up(t, home(t), &locked).is_some()) {
         return;
     }
     // The viewer, another device or Autopilot may have changed lines since.
-    let now = board_within(app, SWAP_LIST_SECS, true).await;
+    let now = board_within(app, SWAP_LIST_SECS, true, true).await;
     for track in &now.tracks {
         let Some(next) = next_up(track, home(track), &locked) else { continue };
         match equip(app, &track.track_id, &next.lane_id).await {
@@ -1052,7 +1189,7 @@ pub async fn equip(app: &crate::rt::AppHandle, track: &str, lane: &str) -> Resul
     use tauri::{Emitter, Manager};
     let state = app
         .try_state::<crate::models::settings::AppState>()
-        .ok_or_else(|| "Drops are still starting. Try again in a moment.".to_string())?;
+        .ok_or_else(|| i18n::t("rs-evolution-drops-starting"))?;
     let answer = {
         let service = state.drops_service.lock().await;
         service
@@ -1063,21 +1200,25 @@ pub async fn equip(app: &crate::rt::AppHandle, track: &str, lane: &str) -> Resul
             .await
             .map_err(|e| {
                 warn!("[Evolution] equip failed: {}", e);
-                "Couldn't reach Twitch. Try again in a moment.".to_string()
+                i18n::t("rs-evolution-could-not-reach-twitch")
             })?
     };
     if answer["errors"].as_array().is_some_and(|e| !e.is_empty()) || answer["data"]["setTrackSelection"].is_null() {
         warn!("[Evolution] equip refused: {}", answer["errors"]);
-        return Err("Twitch didn't accept that. Try again in a moment.".to_string());
+        return Err(i18n::t("rs-evolution-twitch-refused"));
     }
     let code = &answer["data"]["setTrackSelection"]["error"];
     if !code.is_null() {
         warn!("[Evolution] equip refused with {}", code);
-        return Err("Twitch didn't accept that Pokémon right now.".to_string());
+        return Err(i18n::t("rs-evolution-twitch-refused-pokemon"));
     }
+    let epoch = crate::services::drops_auth_service::DropsAuthService::token_epoch();
     if let Ok(mut c) = SELECTIONS.lock() {
-        let map = c.get_or_insert_with(|| (Instant::now(), HashMap::new()));
-        map.1.insert(track.to_string(), lane.to_string());
+        let slot = c.get_or_insert_with(|| (epoch, Instant::now(), HashMap::new()));
+        if slot.0 != epoch {
+            *slot = (epoch, Instant::now(), HashMap::new());
+        }
+        slot.2.insert(track.to_string(), lane.to_string());
     }
     let _ = app.emit("badge-standing-changed", ());
     Ok(())
@@ -1303,8 +1444,64 @@ mod tests {
             let golduck = t.lanes.iter().find(|l| l.lane_id == "lane-psyduck").unwrap();
             assert!(!golduck.can_equip);
             assert_eq!(golduck.blocked_by.as_deref(), Some(UNCONFIRMED_WORDS));
-            assert_eq!(locked_words(&locked["g-Golduck"]), "Needs its first form");
+            assert_eq!(locked_words(&locked["g-Golduck"]), "Unlock base badge first");
         }
+    }
+
+    #[test]
+    fn lane_id_slug_infers_known_sibling_base_badge_but_uuids_never_guess() {
+        let mut badges = piplup_held();
+        let (mut campaigns, mut groups, _) = holiday(&badges, |t| Some(t == "Prinplup"));
+        // Add a sibling Great Ball campaign whose pool lists Psyduck (not held).
+        let ball_campaign: DropCampaign = serde_json::from_value(json!({
+            "id": "holiday-balls",
+            "name": "Great Ball",
+            "game_id": "twitch-rewards-pokemon",
+            "game_name": "Pokemon",
+            "description": "",
+            "image_url": "",
+            "start_at": "2026-12-10T18:00:00Z",
+            "end_at": "2027-03-02T07:59:59Z",
+            "time_based_drops": [{
+                "id": "g-ball",
+                "name": "Great Ball",
+                "required_minutes_watched": 20,
+                "required_days": 3,
+                "benefit_edges": [
+                    { "id": "great", "name": "Great Ball", "image_url": "", "distribution_type": "POOL" },
+                    { "id": "b-psyduck", "name": "Psyduck", "image_url": "" }
+                ],
+                "pool_rewards": [
+                    { "id": "b-psyduck", "name": "Psyduck", "image_url": "", "kind": "badge", "held": false }
+                ]
+            }],
+            "is_account_connected": true,
+            "allowed_channels": [],
+            "is_acl_based": false
+        }))
+        .unwrap();
+        campaigns.push(ball_campaign);
+
+        let board = build_board(&campaigns, &groups, &HashMap::new(), &badges, 0);
+        let golduck = board.tracks[0].lanes.iter().find(|l| l.lane_id == "lane-psyduck").unwrap();
+        assert_eq!(golduck.blocked_by.as_deref(), Some("Psyduck"));
+        let locked = locked_from(&campaigns, &groups, &badges);
+        assert_eq!(locked_words(&locked["g-Golduck"]), "Needs the Psyduck badge first");
+
+        // An opaque Twitch UUID lane never guesses a base badge and falls back cleanly.
+        for g in &mut groups {
+            if g.lane.as_deref() == Some("lane-psyduck") {
+                g.lane = Some("5130dfac-1234-4abc-9def-0123456789ab".into());
+            }
+        }
+        badges.by_title.insert(badge_key("Psyduck"), ("Psyduck".into(), String::new(), false));
+        let board_uuid = build_board(&campaigns, &groups, &HashMap::new(), &badges, 0);
+        let golduck_uuid = board_uuid.tracks[0]
+            .lanes
+            .iter()
+            .find(|l| l.lane_id == "5130dfac-1234-4abc-9def-0123456789ab")
+            .unwrap();
+        assert_eq!(golduck_uuid.blocked_by.as_deref(), Some(UNCONFIRMED_WORDS));
     }
 
     #[test]

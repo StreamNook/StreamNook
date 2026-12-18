@@ -7,16 +7,18 @@ import type { AutomationConditions, AutomationFieldError, AutomationRule, Automa
 import { ChannelPicker } from '../ChannelPicker';
 import { automationsApi, errorAt, errorText, rewardLabel, type OwnReward } from '../../../utils/automations';
 import { Disclosure, Field, HINT, NamesInput, QUIET_BUTTON, SELECT, SwitchLine } from './parts';
+import { useT } from '../../../i18n';
+import { useFormat } from '../../../i18n/format';
 
 const MAX_CHATS = 25;
 
 type RewardTrigger = Extract<AutomationTrigger, { kind: 'reward_redeemed' }>;
 type LiveTrigger = Extract<AutomationTrigger, { kind: 'live_change' }>;
 
-const OWN_HINTS: Partial<Record<AutomationTrigger['kind'], string>> = {
-  follow: 'Acts on each new follower of your channel.',
-  poll_started: 'Acts when you start a poll in your channel.',
-  prediction_started: 'Acts when you start a prediction in your channel.',
+const OWN_HINT_KEYS: Partial<Record<AutomationTrigger['kind'], string>> = {
+  follow: 'own-event-fields-hint-follow',
+  poll_started: 'own-event-fields-hint-poll-started',
+  prediction_started: 'own-event-fields-hint-prediction-started',
 };
 
 type RewardState =
@@ -35,6 +37,8 @@ function RewardPicker({
   errors: readonly AutomationFieldError[];
   onChange: (next: AutomationTrigger) => void;
 }) {
+  const t = useT();
+  const fmt = useFormat();
   const [state, setState] = useState<RewardState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -57,29 +61,33 @@ function RewardPicker({
   const missing = chosen !== '' && !rewards.some((r) => r.id === chosen);
   return (
     <Field
-      label="Reward"
+      label={t('own-event-fields-reward')}
       hint={
         state.status === 'error'
           ? undefined
           : state.status === 'ready' && rewards.length === 0
-            ? 'You have no rewards yet. Any reward still works.'
-            : 'One reward, or any reward.'
+            ? t('own-event-fields-reward-hint-none')
+            : t('own-event-fields-reward-hint')
       }
       error={errorAt(errors, 'when.reward_id')}
     >
       <div className="flex flex-wrap items-center gap-2">
         <select
           value={chosen}
-          aria-label="Reward"
+          aria-label={t('own-event-fields-reward')}
           disabled={state.status === 'loading'}
           onChange={(e) => onChange({ ...trigger, reward_id: e.target.value === '' ? null : e.target.value })}
           className={SELECT}
         >
-          <option value="">{state.status === 'loading' ? 'Loading your rewards' : 'Any reward'}</option>
-          {missing && <option value={chosen}>{state.status === 'ready' ? 'A reward that is not in your list' : 'Your chosen reward'}</option>}
+          <option value="">{state.status === 'loading' ? t('own-event-fields-reward-loading') : t('own-event-fields-reward-any')}</option>
+          {missing && (
+            <option value={chosen}>
+              {state.status === 'ready' ? t('own-event-fields-reward-missing') : t('own-event-fields-reward-chosen')}
+            </option>
+          )}
           {rewards.map((r) => (
             <option key={r.id} value={r.id}>
-              {rewardLabel(r)}
+              {rewardLabel(r, t, fmt)}
             </option>
           ))}
         </select>
@@ -92,7 +100,7 @@ function RewardPicker({
             }}
             className={QUIET_BUTTON}
           >
-            Try again
+            {t('common-try-again')}
           </button>
         )}
       </div>
@@ -117,25 +125,27 @@ export function OwnEventFields({
   errors: readonly AutomationFieldError[];
   onChange: (next: AutomationTrigger) => void;
 }) {
+  const t = useT();
   if (trigger.kind === 'reward_redeemed') {
     // Keyed by the owner, so another account's rewards load from a fresh "loading" (no setState in an effect).
     return <RewardPicker key={ownerId} trigger={trigger} ownerId={ownerId} errors={errors} onChange={onChange} />;
   }
-  const hint = OWN_HINTS[trigger.kind];
-  return hint ? <p className={HINT}>{hint}</p> : null;
+  const hintKey = OWN_HINT_KEYS[trigger.kind];
+  return hintKey ? <p className={HINT}>{t(hintKey)}</p> : null;
 }
 
 export function LiveChangeFields({ trigger, onChange }: { trigger: LiveTrigger; onChange: (next: AutomationTrigger) => void }) {
+  const t = useT();
   return (
-    <Field label="When it">
+    <Field label={t('own-event-fields-when-it')}>
       <select
         value={trigger.online ? 'online' : 'offline'}
-        aria-label="When it"
+        aria-label={t('own-event-fields-when-it')}
         onChange={(e) => onChange({ ...trigger, online: e.target.value === 'online' })}
         className={SELECT}
       >
-        <option value="online">Goes live</option>
-        <option value="offline">Goes offline</option>
+        <option value="online">{t('own-event-fields-goes-live')}</option>
+        <option value="offline">{t('own-event-fields-goes-offline')}</option>
       </select>
     </Field>
   );
@@ -155,30 +165,31 @@ export function EdgeIf({
   addChannel: (login: string, roomId: string) => void;
   setIf: (patch: Partial<AutomationConditions>) => void;
 }) {
+  const t = useT();
   const scope = draft.only_if.channels;
   if (ownEvent) {
     return (
       <>
-        <p className={HINT}>In your channel, as it happens.</p>
+        <p className={HINT}>{t('own-event-fields-own-channel')}</p>
         <SwitchLine
-          label="Only while live"
-          description="Only while your stream is live."
+          label={t('own-event-fields-only-live')}
+          description={t('own-event-fields-only-live-desc')}
           on={draft.only_if.only_live}
           onChange={() => setIf({ only_live: !draft.only_if.only_live })}
         />
-        <Disclosure label="More conditions">
-          <Field label="Skip these people" hint="Names separated by commas.">
+        <Disclosure label={t('own-event-fields-more-conditions')}>
+          <Field label={t('own-event-fields-skip-people')} hint={t('own-event-fields-names-hint')}>
             <NamesInput
               values={draft.only_if.skip_users}
-              label="Skip these people"
+              label={t('own-event-fields-skip-people')}
               placeholder="nightbot, streamelements"
               onCommit={(skip_users) => setIf({ skip_users })}
             />
           </Field>
-          <Field label="Only these people" hint="Leave it empty to answer anyone.">
+          <Field label={t('own-event-fields-only-people')} hint={t('own-event-fields-only-people-hint')}>
             <NamesInput
               values={draft.only_if.only_users}
-              label="Only these people"
+              label={t('own-event-fields-only-people')}
               onCommit={(only_users) => setIf({ only_users })}
             />
           </Field>
@@ -188,7 +199,7 @@ export function EdgeIf({
   }
   const list = scope.kind === 'these' ? scope.list : [];
   return (
-    <Field label="Channels" hint="It acts once for each broadcast of each channel you add." error={errorAt(errors, 'only_if.channels')}>
+    <Field label={t('own-event-fields-channels')} hint={t('own-event-fields-channels-hint')} error={errorAt(errors, 'only_if.channels')}>
       <div className="space-y-1.5">
         {list.map((c, i) => {
           const chatError = errorAt(errors, `only_if.channels.list[${i}]`);
@@ -200,7 +211,7 @@ export function EdgeIf({
                   type="button"
                   onClick={() => setIf({ channels: { kind: 'these', list: list.filter((x) => x.id !== c.id) } })}
                   className="rounded p-0.5 text-textMuted transition-colors hover:text-textPrimary"
-                  aria-label={`Remove ${c.name || c.key}`}
+                  aria-label={t('own-event-fields-remove-channel', { name: c.name || c.key })}
                 >
                   <X size={13} />
                 </button>
@@ -209,7 +220,7 @@ export function EdgeIf({
             </div>
           );
         })}
-        {list.length < MAX_CHATS && <ChannelPicker label="Add a channel" onPick={addChannel} />}
+        {list.length < MAX_CHATS && <ChannelPicker label={t('own-event-fields-add-channel')} onPick={addChannel} />}
       </div>
     </Field>
   );

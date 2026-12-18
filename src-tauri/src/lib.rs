@@ -479,6 +479,8 @@ fn apply_loaded_settings(settings: &Settings) {
     services::mention_watch::client::seed(settings);
     services::whisper_inbox::refresh_settings(settings);
     services::hidden_channels::refresh(settings);
+    #[cfg(mobile)]
+    services::ad_bypass::seed_settings(&settings.video_player);
 }
 
 /// Load settings from the custom location in the same directory as cache
@@ -517,9 +519,13 @@ fn load_settings_from_file() -> Result<Settings, Box<dyn std::error::Error>> {
     // SN-284: a file with Pin mentions on and no stamp (written before the
     // stamp existed) is stamped with now, once, and saved. A file that holds a
     // stamp is left alone, so a launch never changes which pins may show.
-    if settings.fill_pin_mentions_stamp(chrono::Utc::now().timestamp_millis()) {
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let pins_filled = settings.fill_pin_mentions_stamp(now_ms);
+    let emote_drops_filled = settings.fill_emote_drops_stamp(now_ms);
+    let badge_rem_filled = settings.fill_badge_ending_soon_stamps(now_ms);
+    if pins_filled || emote_drops_filled || badge_rem_filled {
         if let Err(e) = commands::settings::write_settings_to_disk_sync(&settings) {
-            log::warn!("[Settings] could not save the Pin mentions stamp: {e}");
+            log::warn!("[Settings] could not save the alert stamps: {e}");
         }
     }
     Ok(settings)
@@ -651,7 +657,7 @@ async fn read_clipboard_text_native(app: crate::rt::AppHandle) -> Result<String,
 #[cfg(target_os = "ios")]
 #[tauri::command]
 async fn read_clipboard_text_native(_app: crate::rt::AppHandle) -> Result<String, String> {
-    Err(ios_ffi::not_wired("Reading the clipboard"))
+    Err(ios_ffi::not_wired(&services::i18n::t("rs-lib-ios-read-clipboard")))
 }
 
 /// Development builds only: `StreamNook --print-credential <file name>` prints
@@ -1617,6 +1623,9 @@ pub fn run() {
             // re-read here rather than reusing the pre-setup load because
             // mobile only resolves app-data paths inside setup.
             services::onsite_notifications::init(app_handle.clone());
+            services::legendary_season::init();
+            services::emote_standing::init(&app_handle);
+            services::badge_reminders::init(&app_handle);
             // StreamNook memberships somebody gave you, off streamnook.app.
             services::membership_gifts::init(app_handle.clone());
             // Paid or gifted, for the profile; fetched on demand.
@@ -1628,6 +1637,8 @@ pub fn run() {
             services::update_watch::start(app_handle.clone());
             if let Ok(startup_settings) = load_settings_from_file() {
                 services::onsite_notifications::refresh(&startup_settings);
+                services::emote_alerts::settings_changed(&startup_settings);
+                services::badge_reminders::settings_changed(&startup_settings);
                 services::membership_gifts::refresh(&startup_settings);
                 // When reminders fire (timed triggers and chat keywords).
                 services::reminder_service::init(app_handle.clone(), &startup_settings);
@@ -1977,6 +1988,7 @@ pub fn run() {
             // before reconcile starts, and the feed's first network call is
             // two seconds away, so nothing it reports is missed.
             services::account_automations::init(&app_handle);
+            services::hermes_user::start(&app_handle);
 
             // Badge-drop detection now lives server-side on the Penrose bot and
             // is delivered to the app over the badge WebSocket feed
@@ -2853,6 +2865,18 @@ pub fn run() {
             get_discovered_bttv_pro_badges,
             ingest_badge_drops,
             get_badge_standing,
+            commands::emote_standing::get_emote_standing,
+            commands::emote_standing::take_emote_alerts,
+            commands::emote_standing::get_rewards_counts,
+            commands::badge_reminders::get_widget_snapshot,
+            commands::badge_reminders::take_badge_reminders,
+            commands::badge_reminders::get_scheduled_badge_reminders,
+            commands::badge_reminders::get_badge_reminder_status,
+            commands::badge_reminders::get_tracked_badge_reminders,
+            commands::badge_reminders::set_badge_reminder_tracked,
+            commands::badge_reminders::get_widget_favorite_badges,
+            commands::badge_reminders::set_widget_favorite_badge,
+            commands::badge_reminders::parse_inbound_link,
             get_badge_wall,
             get_badge_window,
             get_evolution_board,
@@ -3217,6 +3241,8 @@ pub fn run() {
             fetch_chat_identity_badges,
             #[cfg(desktop)]
             update_chat_identity,
+            fetch_channel_identity_badges,
+            update_channel_chat_identity,
             #[cfg(desktop)]
             receive_badge_data,
             #[cfg(desktop)]
@@ -3340,6 +3366,11 @@ pub fn run() {
             get_watch_streak,
             get_watch_streaks_batch,
             share_watch_streak,
+            commands::legendary::legendary_status,
+            commands::legendary::legendary_collection,
+            commands::legendary::open_legendary_chests,
+            commands::legendary::share_legendary_pulls,
+            commands::legendary::legendary_ack,
             // Chat slash commands
             commands::slash_commands::slash_followage,
             commands::slash_commands::slash_follower_count,
@@ -3419,6 +3450,7 @@ pub fn run() {
             plugins_fetch_changelog,
             plugins_invoke_action,
             plugins_provides,
+            plugins_get_slot_value,
             plugins_report_stream_event,
             plugins_ui_bundle,
             plugins_catalog,

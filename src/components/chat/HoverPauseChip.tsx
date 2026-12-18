@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { CaretDown } from 'phosphor-react';
 import { useHoverPauseView } from '../../hooks/useHoverPause';
 import { DRAIN_FADE_MS, drainMode, drainTiming, hoverPauseText, type HoverPauseController } from '../../utils/hoverPause';
+import { useT } from '../../i18n';
 import './hoverPauseChip.css';
 
 /**
@@ -11,6 +12,7 @@ import './hoverPauseChip.css';
  * re-renders while a hover pause changes.
  */
 export function HoverPauseChip({ controller }: { controller: HoverPauseController }) {
+  const t = useT();
   const { reason, countdown } = useHoverPauseView(controller);
   const trackRef = useRef<HTMLSpanElement>(null);
   const fillRef = useRef<HTMLSpanElement>(null);
@@ -47,7 +49,7 @@ export function HoverPauseChip({ controller }: { controller: HoverPauseControlle
   return (
     <button
       type="button"
-      aria-label="Resume chat"
+      aria-label={t('hover-pause-chip-resume')}
       // The composer keeps its focus.
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => controller.resumeClick()}
@@ -57,10 +59,10 @@ export function HoverPauseChip({ controller }: { controller: HoverPauseControlle
       {/* Both labels share one cell, so the chip keeps its width between them. */}
       <span className="grid">
         <span className={`sn-hover-chip-label col-start-1 row-start-1${reason === 'hover' ? '' : ' invisible'}`}>
-          {hoverPauseText('hover')}
+          {hoverPauseText('hover', t)}
         </span>
         <span className={`sn-hover-chip-label col-start-1 row-start-1${reason === 'action' ? '' : ' invisible'}`}>
-          {hoverPauseText('action')}
+          {hoverPauseText('action', t)}
         </span>
       </span>
       {countdown && (

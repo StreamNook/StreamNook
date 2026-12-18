@@ -66,10 +66,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::Serialize;
 use serde_json::{json, Value};
+use sn_i18n::FluentValue;
 
 use crate::services::chat_history::SweepEntry;
 use crate::services::chat_send_limiter::Role;
-use crate::services::command_catalog::{Builtin, UserCommand, BUILTINS};
+use crate::services::command_catalog::{localized_category_label, Builtin, UserCommand, BUILTINS};
+use crate::services::i18n::{t, t_args};
 use crate::services::moderation::{self, ModAction};
 use crate::services::nuke;
 use crate::services::reminder_service::{self, RemindParse};
@@ -99,7 +101,13 @@ pub struct Toast {
 #[derive(Serialize, Debug, Clone, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Ui {
-    OpenUserCard { user_id: String, login: String, display_name: String },
+    OpenUserCard {
+        user_id: String,
+        login: String,
+        display_name: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
+    },
     ClearLocalChat,
     OpenPollComposer { channel: String, composer: String },
     /// Clip the room the line was typed in (`channel` is its login, `kick:slug` for Kick),
@@ -326,33 +334,36 @@ pub fn help_lines(arg: Option<&str>, phone: bool) -> Vec<String> {
                 None => by_category.push((c.category, vec![format!("/{}", c.name)])),
             }
         }
-        let mut lines = vec![if phone {
-            "Commands (try /help <command> for one of them, or the command button left of the emote picker):"
+        let mut lines = vec![t(if phone {
+            "rs-slash-dispatch-help-header-phone"
         } else {
-            "Commands (try /help <command> for one of them, or Commands in the emote menu, the smiley in the message box):"
-        }
-        .to_string()];
-        lines.extend(by_category.into_iter().map(|(cat, names)| format!("{cat}: {}", names.join(" "))));
+            "rs-slash-dispatch-help-header-desktop"
+        })];
+        lines.extend(by_category.into_iter().map(|(cat, names)| format!("{}: {}", localized_category_label(cat), names.join(" "))));
         return lines;
     }
     let Some(def) = find_builtin(&name) else {
-        return vec![format!("There is no /{name} command. /help lists them all.")];
+        return vec![t_args("rs-slash-dispatch-help-unknown", &[("name", FluentValue::from(name.as_str()))])];
     };
     if phone && def.desktop_only() {
-        return vec![format!("/{} works in the desktop app.", def.name)];
+        return vec![t_args("rs-slash-dispatch-help-desktop-only", &[("name", FluentValue::from(def.name))])];
     }
-    let mut lines = vec![format!("{}: {}", def.usage, def.description)];
-    if !def.details.is_empty() {
-        lines.push(def.details.to_string());
+    let mut lines = vec![format!("{}: {}", def.usage, def.localized_description())];
+    let details = def.localized_details();
+    if !details.is_empty() {
+        lines.push(details);
     }
     if !def.aliases.is_empty() {
-        lines.push(format!(
-            "Also works as {}",
-            def.aliases.iter().map(|a| format!("/{a}")).collect::<Vec<_>>().join(", ")
+        lines.push(t_args(
+            "rs-slash-dispatch-help-aliases",
+            &[("aliases", FluentValue::from(def.aliases.iter().map(|a| format!("/{a}")).collect::<Vec<_>>().join(", ")))],
         ));
     }
     if !def.examples.is_empty() {
-        lines.push(format!("For example: {}", def.examples.join("  ")));
+        lines.push(t_args(
+            "rs-slash-dispatch-help-examples",
+            &[("examples", FluentValue::from(def.examples.join("  ")))],
+        ));
     }
     lines
 }
@@ -407,7 +418,10 @@ pub fn script_steps(command: &str, rest: &str) -> Option<Result<Vec<String>, Scr
             if steps.len() < 2 {
                 Err(ScriptRefusal::Usage("/chain <command> | <command>"))
             } else if steps.len() > MAX_CHAIN {
-                Err(ScriptRefusal::Err(format!("/chain takes up to {MAX_CHAIN} steps")))
+                Err(ScriptRefusal::Err(t_args(
+                    "rs-slash-dispatch-chain-max-steps",
+                    &[("count", FluentValue::from(MAX_CHAIN as i64))],
+                )))
             } else {
                 Ok(steps)
             }
@@ -417,9 +431,12 @@ pub fn script_steps(command: &str, rest: &str) -> Option<Result<Vec<String>, Scr
             if items.is_empty() || after.is_empty() {
                 Err(ScriptRefusal::Usage("/foreach <a,b,c> <command with $>"))
             } else if !after.contains('$') {
-                Err(ScriptRefusal::Err("Put $ where each item goes, for example /foreach a,b /shoutout $".to_string()))
+                Err(ScriptRefusal::Err(t("rs-slash-dispatch-foreach-missing-placeholder")))
             } else if items.len() > MAX_FOREACH {
-                Err(ScriptRefusal::Err(format!("/foreach takes up to {MAX_FOREACH} items")))
+                Err(ScriptRefusal::Err(t_args(
+                    "rs-slash-dispatch-foreach-max-items",
+                    &[("count", FluentValue::from(MAX_FOREACH as i64))],
+                )))
             } else {
                 Ok(items.iter().map(|i| after.replace('$', i)).collect())
             }
@@ -518,25 +535,41 @@ pub fn parse_setting_value(raw: &str) -> Value {
     serde_json::from_str(t).unwrap_or_else(|_| Value::String(t.to_string()))
 }
 
-/// What `/setting set` answers for the badge order and the badge services
-/// (SN-296), which change only in Settings.
-const BADGE_LIST_REFUSAL: &str = "Use Settings > Chat > Badge order to change the badge order and badge services.";
-
 /// Whether a `/setting set chat_design <object>` value names either badge list.
 fn names_a_badge_list(value: &Value) -> bool {
     value.as_object().is_some_and(|o| o.contains_key("badge_order") || o.contains_key("hidden_badge_providers"))
 }
 
-/// "empty", "list", "number", "string", "boolean" or "object".
-fn kind_of(v: Option<&Value>) -> &'static str {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ValueKind {
+    Empty,
+    List,
+    Number,
+    String,
+    Boolean,
+    Object,
+}
+
+fn kind_of(v: Option<&Value>) -> ValueKind {
     match v {
-        None | Some(Value::Null) => "empty",
-        Some(Value::Array(_)) => "list",
-        Some(Value::Number(_)) => "number",
-        Some(Value::String(_)) => "string",
-        Some(Value::Bool(_)) => "boolean",
-        Some(Value::Object(_)) => "object",
+        None | Some(Value::Null) => ValueKind::Empty,
+        Some(Value::Array(_)) => ValueKind::List,
+        Some(Value::Number(_)) => ValueKind::Number,
+        Some(Value::String(_)) => ValueKind::String,
+        Some(Value::Bool(_)) => ValueKind::Boolean,
+        Some(Value::Object(_)) => ValueKind::Object,
     }
+}
+
+fn kind_label(kind: ValueKind) -> String {
+    t(match kind {
+        ValueKind::Empty => "rs-slash-dispatch-type-empty",
+        ValueKind::List => "rs-slash-dispatch-type-list",
+        ValueKind::Number => "rs-slash-dispatch-type-number",
+        ValueKind::String => "rs-slash-dispatch-type-string",
+        ValueKind::Boolean => "rs-slash-dispatch-type-boolean",
+        ValueKind::Object => "rs-slash-dispatch-type-object",
+    })
 }
 
 fn get_path<'a>(root: &'a Value, keys: &[&str]) -> Option<&'a Value> {
@@ -643,7 +676,7 @@ fn looks_like_message_id(token: &str) -> bool {
 pub fn resolve_pin_args(args: &[&str], latest_from: impl Fn(&str) -> Option<String>) -> Result<PinTarget, String> {
     let tokens: Vec<&str> = args.iter().copied().filter(|t| !t.is_empty()).collect();
     let Some((&first, rest)) = tokens.split_first() else {
-        return Err("/pin needs a message id, a username or a message to send".to_string());
+        return Err(t("rs-slash-dispatch-pin-usage"));
     };
     if looks_like_message_id(first) {
         return Ok(PinTarget::Message { message_id: first.to_string(), duration_seconds: pin_duration(rest.first().copied()) });
@@ -656,7 +689,10 @@ pub fn resolve_pin_args(args: &[&str], latest_from: impl Fn(&str) -> Option<Stri
             return Ok(PinTarget::Message { message_id: id, duration_seconds: pin_duration(rest.first().copied()) });
         }
         if first.starts_with('@') {
-            return Err(format!("No recent message from {} in this chat", if name.is_empty() { first } else { name }));
+            return Err(t_args(
+                "rs-slash-dispatch-no-recent-message",
+                &[("user", FluentValue::from(if name.is_empty() { first } else { name }))],
+            ));
         }
     }
     Ok(PinTarget::Send { text: tokens.join(" ") })
@@ -945,7 +981,10 @@ async fn user_or_why(b: &dyn Backend, who: &str, missing: String) -> Result<User
     match find_user(b, who).await {
         Ok(Some(user)) => Ok(user),
         Ok(None) => Err(missing),
-        Err(e) => Err(format!("Couldn't look up {who}: {e}")),
+        Err(e) => Err(t_args(
+            "rs-slash-dispatch-lookup-failed",
+            &[("user", FluentValue::from(who)), ("error", FluentValue::from(e.as_str()))],
+        )),
     }
 }
 
@@ -989,10 +1028,11 @@ fn timers() -> std::sync::MutexGuard<'static, HashMap<String, HashMap<u64, tauri
 /// script can never confirm itself.
 fn needs_confirmation(ctx: &Ctx, o: &mut Outcome, key: &str, prompt: &str, depth: u32, name: &str) -> bool {
     if depth > 0 {
-        let what = if name.is_empty() { "This command".to_string() } else { format!("/{name}") };
-        o.say(format!(
-            "{what} asks you to confirm, so it can't run from /chain, /foreach, /timer or /runin. Type it in the chat box."
-        ));
+        o.say(if name.is_empty() {
+            t("rs-slash-dispatch-confirm-no-script-generic")
+        } else {
+            t_args("rs-slash-dispatch-confirm-no-script", &[("name", FluentValue::from(name))])
+        });
         return true;
     }
     let now = ctx.b.now_ms();
@@ -1005,7 +1045,7 @@ fn needs_confirmation(ctx: &Ctx, o: &mut Outcome, key: &str, prompt: &str, depth
         }
     }
     map.insert(full, now);
-    o.say(format!("{prompt} Run the same command again within 20 seconds to confirm."));
+    o.say(t_args("rs-slash-dispatch-confirm-prompt", &[("prompt", FluentValue::from(prompt))]));
     true
 }
 
@@ -1033,7 +1073,7 @@ async fn send_notice(ctx: &Ctx, channel: &str, text: String, out: &mut ScriptOut
 async fn send_paced(ctx: &Ctx, text: &str, reply_to: Option<&str>, pin: bool, out: &mut ScriptOut) -> bool {
     let key = if ctx.channel.contains(':') { ctx.channel.clone() } else { ctx.channel.to_lowercase() };
     if ctx.b.me().is_none() {
-        out.toasts.push(Toast { text: "Sign in to Twitch to send messages".into(), kind: ToastKind::Error });
+        out.toasts.push(Toast { text: t("rs-slash-dispatch-sign-in-to-send"), kind: ToastKind::Error });
         return false;
     }
     let mut args = json!({
@@ -1051,14 +1091,30 @@ async fn send_paced(ctx: &Ctx, text: &str, reply_to: Option<&str>, pin: bool, ou
         Ok(v) => {
             let sent = v["is_sent"].as_bool().unwrap_or(false);
             if !sent {
-                let reason = v["drop_reason"].as_str().unwrap_or("Twitch dropped it").to_string();
-                send_notice(ctx, &key, format!("Not sent to {key}: {reason}"), out).await;
+                let reason = v["drop_reason"].as_str().map(str::to_string).unwrap_or_else(|| t("rs-slash-dispatch-twitch-dropped"));
+                send_notice(
+                    ctx,
+                    &key,
+                    t_args(
+                        "rs-slash-dispatch-not-sent",
+                        &[("channel", FluentValue::from(key.as_str())), ("reason", FluentValue::from(reason.as_str()))],
+                    ),
+                    out,
+                )
+                .await;
             }
             sent
         }
         Err(refusal) => {
-            let shown = if key.is_empty() { "chat".to_string() } else { key.clone() };
-            send_notice(ctx, &key, format!("Not sent to {shown}: {refusal}"), out).await;
+            let notice = if key.is_empty() {
+                t_args("rs-slash-dispatch-not-sent-chat", &[("reason", FluentValue::from(refusal.as_str()))])
+            } else {
+                t_args(
+                    "rs-slash-dispatch-not-sent",
+                    &[("channel", FluentValue::from(key.as_str())), ("reason", FluentValue::from(refusal.as_str()))],
+                )
+            };
+            send_notice(ctx, &key, notice, out).await;
             false
         }
     }
@@ -1079,7 +1135,15 @@ fn run_script_line(ctx: Ctx, line: String, depth: u32) -> BoxFut<'static, Script
             if let Some((provider, _)) = ctx.channel.split_once(':') {
                 // Another platform would post the command as literal text.
                 let cmd = line[1..].split_whitespace().next().unwrap_or("").to_lowercase();
-                ctx.b.post_notice(&ctx.channel, format!("/{cmd} isn't available on {}.", provider_label(provider))).await;
+                ctx.b
+                    .post_notice(
+                        &ctx.channel,
+                        t_args(
+                            "rs-slash-dispatch-unavailable-on-platform",
+                            &[("cmd", FluentValue::from(cmd.as_str())), ("platform", FluentValue::from(provider_label(provider)))],
+                        ),
+                    )
+                    .await;
                 return out;
             }
             send_paced(&ctx, &line, None, false, &mut out).await;
@@ -1158,15 +1222,19 @@ fn dispatch_with(ctx: Ctx, text: String, depth: u32, allow_custom: bool) -> BoxF
                 let tctx = template_context(&*ctx.b, &ctx.channel, &ctx.broadcaster_id, a, &uc.expansion).await;
                 let ex = expand_user_command(&uc.expansion, &tctx);
                 if !ex.missing_args.is_empty() {
-                    o.err(format!(
-                        "/{typed} expects argument{} {}",
-                        if ex.missing_args.len() > 1 { "s" } else { "" },
-                        ex.missing_args.iter().map(|i| format!("{{{i}}}")).collect::<Vec<_>>().join(", ")
+                    let missing_list = ex.missing_args.iter().map(|i| format!("{{{i}}}")).collect::<Vec<_>>().join(", ");
+                    o.err(t_args(
+                        "rs-slash-dispatch-custom-missing-args",
+                        &[
+                            ("cmd", FluentValue::from(typed.as_str())),
+                            ("count", FluentValue::from(ex.missing_args.len() as i64)),
+                            ("args", FluentValue::from(missing_list.as_str())),
+                        ],
                     ));
                     return o;
                 }
                 if ex.text.is_empty() {
-                    o.err(format!("/{typed} expanded to an empty message"));
+                    o.err(t_args("rs-slash-dispatch-custom-empty", &[("cmd", FluentValue::from(typed.as_str()))]));
                     return o;
                 }
                 // Twitch runs no slash command sent as chat text (only /me), so
@@ -1185,7 +1253,7 @@ fn dispatch_with(ctx: Ctx, text: String, depth: u32, allow_custom: bool) -> BoxF
 
         let def = find_builtin(&command);
         if ctx.platform.phone() && def.is_some_and(|d| d.desktop_only()) {
-            o.info(format!("/{typed} works in the desktop app"));
+            o.info(t_args("rs-slash-dispatch-desktop-only", &[("cmd", FluentValue::from(typed.as_str()))]));
             return o;
         }
 
@@ -1200,10 +1268,11 @@ fn dispatch_with(ctx: Ctx, text: String, depth: u32, allow_custom: bool) -> BoxF
             Ok(Flow::PassThrough) => Outcome::not_handled(),
             Ok(Flow::Usage) => match def {
                 Some(d) => {
+                    let msg = t_args("rs-slash-dispatch-usage", &[("usage", FluentValue::from(d.usage))]);
                     if !ctx.channel.is_empty() {
-                        o.say(format!("Usage: {}", d.usage));
+                        o.say(msg.clone());
                     }
-                    o.info(format!("Usage: {}", d.usage));
+                    o.info(msg);
                     o
                 }
                 None => Outcome::not_handled(),
@@ -1213,13 +1282,17 @@ fn dispatch_with(ctx: Ctx, text: String, depth: u32, allow_custom: bool) -> BoxF
                 Ok(false) => Outcome::not_handled(),
                 Err(e) => {
                     log::warn!("[Commands] /{typed} failed: {e}");
-                    o.err(if e.is_empty() { format!("/{typed} failed") } else { e });
+                    o.err(if e.is_empty() {
+                        t_args("rs-slash-dispatch-command-failed-bare", &[("cmd", FluentValue::from(typed.as_str()))])
+                    } else {
+                        e
+                    });
                     o
                 }
             },
             Err(e) => {
                 log::warn!("[Command Handler] Failed to execute /{command}: {e}");
-                o.err(format!("Command failed: {e}"));
+                o.err(t_args("rs-slash-dispatch-command-failed", &[("error", FluentValue::from(e.as_str()))]));
                 o
             }
         }
@@ -1236,16 +1309,19 @@ async fn plain_text(ctx: &Ctx, text: &str, depth: u32) -> Outcome {
     let tctx = template_context(&*ctx.b, &ctx.channel, &ctx.broadcaster_id, args, &cmd.expansion).await;
     let ex = expand_user_command(&cmd.expansion, &tctx);
     if !ex.missing_args.is_empty() {
-        o.err(format!(
-            "Trigger \"{}\" expects argument{} {}",
-            cmd.trigger,
-            if ex.missing_args.len() > 1 { "s" } else { "" },
-            ex.missing_args.iter().map(|i| format!("{{{i}}}")).collect::<Vec<_>>().join(", ")
+        let missing_list = ex.missing_args.iter().map(|i| format!("{{{i}}}")).collect::<Vec<_>>().join(", ");
+        o.err(t_args(
+            "rs-slash-dispatch-trigger-missing-args",
+            &[
+                ("trigger", FluentValue::from(cmd.trigger.as_str())),
+                ("count", FluentValue::from(ex.missing_args.len() as i64)),
+                ("args", FluentValue::from(missing_list.as_str())),
+            ],
         ));
         return o;
     }
     if ex.text.is_empty() {
-        o.err(format!("Trigger \"{}\" expanded to an empty message", cmd.trigger));
+        o.err(t_args("rs-slash-dispatch-trigger-empty", &[("trigger", FluentValue::from(cmd.trigger.as_str()))]));
         return o;
     }
     // The expansion runs as if it had been typed: it may start a command.
@@ -1316,7 +1392,13 @@ async fn on_user(
     args: impl FnOnce(&User) -> Value,
     done: String,
 ) -> Result<(), String> {
-    match user_or_why(c.b(), username, format!("User {username} not found")).await {
+    match user_or_why(
+        c.b(),
+        username,
+        t_args("rs-slash-dispatch-user-not-found", &[("user", FluentValue::from(username))]),
+    )
+    .await
+    {
         Ok(user) => {
             c.b().invoke(cmd, args(&user)).await?;
             o.ok(done);
@@ -1376,12 +1458,19 @@ async fn mod_in_rooms(
     done: String,
 ) -> Result<(), String> {
     if rooms.len() > MAX_MOD_ROOMS {
-        o.err(format!(
-            "--channel takes at most {MAX_MOD_ROOMS} chats at once"
+        o.err(t_args(
+            "rs-slash-dispatch-channel-flag-max",
+            &[("count", FluentValue::from(MAX_MOD_ROOMS as i64))],
         ));
         return Ok(());
     }
-    let target = match user_or_why(c.b(), username, format!("User {username} not found")).await {
+    let target = match user_or_why(
+        c.b(),
+        username,
+        t_args("rs-slash-dispatch-user-not-found", &[("user", FluentValue::from(username))]),
+    )
+    .await
+    {
         Ok(user) => user,
         Err(why) => {
             o.err(why);
@@ -1392,7 +1481,13 @@ async fn mod_in_rooms(
     for room in rooms {
         let (label, room_id) = match room.strip_prefix("id:") {
             Some(room_id) => (room.clone(), room_id.to_string()),
-            None => match user_or_why(c.b(), room, format!("Channel {room} not found")).await {
+            None => match user_or_why(
+                c.b(),
+                room,
+                t_args("rs-slash-dispatch-channel-not-found", &[("channel", FluentValue::from(room.as_str()))]),
+            )
+            .await
+            {
                 Ok(owner) => (owner.login, owner.id),
                 Err(why) => {
                     o.err(why);
@@ -1406,7 +1501,10 @@ async fn mod_in_rooms(
         }
     }
     if !worked.is_empty() {
-        o.ok(format!("{done} in {}", worked.join(", ")));
+        o.ok(t_args(
+            "rs-slash-dispatch-mod-in-rooms",
+            &[("done", FluentValue::from(done.as_str())), ("rooms", FluentValue::from(worked.join(", ")))],
+        ));
     }
     Ok(())
 }
@@ -1441,7 +1539,7 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
             // The desktop shows its listening strip in the chat's shelf, and
             // the iPhone has no /song yet: only Android says it in chat.
             if c.ctx.platform == Platform::Android {
-                o.say("Listening to identify the song...");
+                o.say(t("rs-slash-dispatch-song-listening"));
             }
             o.ui = Some(Ui::IdentifySong);
         }
@@ -1518,38 +1616,38 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
         }
         "clear" => {
             b.invoke("clear_chat", json!({ "broadcasterId": id })).await?;
-            o.ok("Chat cleared");
+            o.ok(t("rs-slash-dispatch-chat-cleared"));
         }
         "slow" => {
             let secs = slow_seconds(if c.args.is_empty() { None } else { Some(c.arg(0)) });
             b.invoke("update_chat_settings", modes(json!({ "slow_mode": true, "slow_mode_wait_time": secs }))).await?;
-            o.ok(format!("Slow mode enabled ({secs}s)"));
+            o.ok(t_args("rs-slash-dispatch-slow-enabled", &[("seconds", FluentValue::from(secs))]));
             manager_changed(c).await;
         }
         "slowoff" => {
             b.invoke("update_chat_settings", modes(json!({ "slow_mode": false }))).await?;
-            o.ok("Slow mode disabled");
+            o.ok(t("rs-slash-dispatch-slow-disabled"));
             manager_changed(c).await;
         }
         "followers" => {
             let minutes = followers_setting(c.arg(0)).map(Value::from).unwrap_or(Value::Null);
             b.invoke("update_chat_settings", modes(json!({ "follower_mode": true, "follower_mode_duration": minutes }))).await?;
-            o.ok("Followers-only mode enabled");
+            o.ok(t("rs-slash-dispatch-followers-enabled"));
             manager_changed(c).await;
         }
         "followersoff" => {
             b.invoke("update_chat_settings", modes(json!({ "follower_mode": false }))).await?;
-            o.ok("Followers-only mode disabled");
+            o.ok(t("rs-slash-dispatch-followers-disabled"));
             manager_changed(c).await;
         }
         "subscribers" | "subscribersoff" | "uniquechat" | "uniquechatoff" | "emoteonly" | "emoteonlyoff" => {
             let (field, on, done) = match c.command {
-                "subscribers" => ("subscriber_mode", true, "Subscribers-only mode enabled"),
-                "subscribersoff" => ("subscriber_mode", false, "Subscribers-only mode disabled"),
-                "uniquechat" => ("unique_chat_mode", true, "Unique chat mode enabled"),
-                "uniquechatoff" => ("unique_chat_mode", false, "Unique chat mode disabled"),
-                "emoteonly" => ("emote_mode", true, "Emote-only mode enabled"),
-                _ => ("emote_mode", false, "Emote-only mode disabled"),
+                "subscribers" => ("subscriber_mode", true, t("rs-slash-dispatch-subscribers-enabled")),
+                "subscribersoff" => ("subscriber_mode", false, t("rs-slash-dispatch-subscribers-disabled")),
+                "uniquechat" => ("unique_chat_mode", true, t("rs-slash-dispatch-uniquechat-enabled")),
+                "uniquechatoff" => ("unique_chat_mode", false, t("rs-slash-dispatch-uniquechat-disabled")),
+                "emoteonly" => ("emote_mode", true, t("rs-slash-dispatch-emoteonly-enabled")),
+                _ => ("emote_mode", false, t("rs-slash-dispatch-emoteonly-disabled")),
             };
             let mut s = serde_json::Map::new();
             s.insert(field.to_string(), json!(on));
@@ -1579,7 +1677,13 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
                 return Ok(Flow::Done);
             }
             let username = strip_first_at(c.arg(0));
-            match user_or_why(b, &username, format!("User {username} not found")).await {
+            match user_or_why(
+                b,
+                &username,
+                t_args("rs-slash-dispatch-user-not-found", &[("user", FluentValue::from(username.as_str()))]),
+            )
+            .await
+            {
                 Ok(u) => {
                     let action = json!({ "kind": "raid", "target_id": u.id, "target_login": u.login, "target_name": u.display_name });
                     manager_act(c, o, action).await?;
@@ -1593,13 +1697,13 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
             }
             let username = strip_first_at(c.arg(0));
             let (cmd, done, with_broadcaster) = match c.command {
-                "shoutout" => ("send_shoutout", format!("Shoutout given to {username}"), true),
-                "mod" => ("add_channel_moderator", format!("{username} is now a moderator"), true),
-                "unmod" => ("remove_channel_moderator", format!("{username} is no longer a moderator"), true),
-                "vip" => ("add_channel_vip", format!("{username} is now a VIP"), true),
-                "unvip" => ("remove_channel_vip", format!("{username} is no longer a VIP"), true),
-                "block" => ("block_user", format!("Blocked {username}"), false),
-                _ => ("unblock_user", format!("Unblocked {username}"), false),
+                "shoutout" => ("send_shoutout", t_args("rs-slash-dispatch-shoutout-done", &[("user", FluentValue::from(username.as_str()))]), true),
+                "mod" => ("add_channel_moderator", t_args("rs-slash-dispatch-mod-added", &[("user", FluentValue::from(username.as_str()))]), true),
+                "unmod" => ("remove_channel_moderator", t_args("rs-slash-dispatch-mod-removed", &[("user", FluentValue::from(username.as_str()))]), true),
+                "vip" => ("add_channel_vip", t_args("rs-slash-dispatch-vip-added", &[("user", FluentValue::from(username.as_str()))]), true),
+                "unvip" => ("remove_channel_vip", t_args("rs-slash-dispatch-vip-removed", &[("user", FluentValue::from(username.as_str()))]), true),
+                "block" => ("block_user", t_args("rs-slash-dispatch-blocked-user", &[("user", FluentValue::from(username.as_str()))]), false),
+                _ => ("unblock_user", t_args("rs-slash-dispatch-unblocked-user", &[("user", FluentValue::from(username.as_str()))]), false),
             };
             on_user(c, o, &username, cmd, |u| {
                 if with_broadcaster {
@@ -1613,7 +1717,7 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
         "commercial" => {
             let length = (if c.args.is_empty() { Some(30) } else { js_parse_int(c.arg(0)) }).unwrap_or(30);
             b.invoke("start_commercial", json!({ "broadcasterId": id, "length": length })).await?;
-            o.ok(format!("Started {length}s commercial"));
+            o.ok(t_args("rs-slash-dispatch-commercial-started", &[("seconds", FluentValue::from(length))]));
             manager_changed(c).await;
         }
         "unraid" => {
@@ -1624,28 +1728,28 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
         }
         "marker" => {
             b.invoke("create_stream_marker", json!({ "userId": id, "description": marker_description(&c.from(0)) })).await?;
-            o.ok("Stream marker created");
+            o.ok(t("rs-slash-dispatch-marker-created"));
         }
         "color" => {
             if c.args.is_empty() {
-                o.info("Usage: /color <color name or hex>");
+                o.info(t_args("rs-slash-dispatch-usage", &[("usage", FluentValue::from("/color <color name or hex>"))]));
                 return Ok(Flow::Done);
             }
             let Some(me) = b.me().filter(|m| !m.id.is_empty()) else {
-                o.err("You must be logged in to change your color");
+                o.err(t("rs-slash-dispatch-color-login-required"));
                 return Ok(Flow::Done);
             };
             let color = c.arg(0);
             match b.invoke("update_user_chat_color", json!({ "targetUserId": me.id, "color": color })).await {
-                Ok(_) => o.ok(format!("Chat color changed to {color}")),
-                Err(e) => o.err(format!("Failed to change color: {e}")),
+                Ok(_) => o.ok(t_args("rs-slash-dispatch-color-changed", &[("color", FluentValue::from(color))])),
+                Err(e) => o.err(t_args("rs-slash-dispatch-color-failed", &[("error", FluentValue::from(e.as_str()))])),
             }
         }
         "w" => {
             if c.args.len() >= 2 {
                 let username = strip_first_at(c.arg(0));
                 let message = c.from(1);
-                let done = format!("Whisper sent to {username}");
+                let done = t_args("rs-slash-dispatch-whisper-sent", &[("user", FluentValue::from(username.as_str()))]);
                 on_user(
                     c,
                     o,
@@ -1656,26 +1760,25 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
                 )
                 .await?;
             } else if c.args.len() == 1 {
-                o.info("Usage: /w <username> <message>");
+                o.info(t_args("rs-slash-dispatch-usage", &[("usage", FluentValue::from("/w <username> <message>"))]));
             } else {
                 return Ok(Flow::Usage);
             }
         }
         "disconnect" => match b.invoke("stop_chat", json!({})).await {
             Ok(v) => {
-                let mut text = String::from(if v.as_bool().unwrap_or(false) {
-                    "Disconnected from chat"
-                } else {
-                    "Chat stayed connected because another chat window is still using it"
-                });
-                if let Some(kept) = automations_kept(b).await {
-                    text.push_str(&format!(". Automations keep {kept} chat{} open", if kept == 1 { "" } else { "s" }));
-                }
+                let disconnected = v.as_bool().unwrap_or(false);
+                let text = match (disconnected, automations_kept(b).await) {
+                    (true, Some(kept)) => t_args("rs-slash-dispatch-disconnected-kept", &[("count", FluentValue::from(kept as i64))]),
+                    (true, None) => t("rs-slash-dispatch-disconnected"),
+                    (false, Some(kept)) => t_args("rs-slash-dispatch-stayed-connected-kept", &[("count", FluentValue::from(kept as i64))]),
+                    (false, None) => t("rs-slash-dispatch-stayed-connected"),
+                };
                 o.info(text);
             }
             Err(e) => {
                 log::warn!("[Command Handler] Disconnect failed: {e}");
-                o.err(format!("Couldn't disconnect from chat: {e}"));
+                o.err(t_args("rs-slash-dispatch-disconnect-failed", &[("error", FluentValue::from(e.as_str()))]));
             }
         },
         "mods" | "vips" => {
@@ -1684,7 +1787,7 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
             // is said as such, with who of the group is in chat now, never as
             // "none".
             if login.is_empty() {
-                o.err(format!("/{}: open a channel first", c.command));
+                o.err(t_args("rs-slash-dispatch-open-channel-for-cmd", &[("cmd", FluentValue::from(c.command))]));
                 return Ok(Flow::Done);
             }
             let lines = b.invoke("slash_role_list", json!({ "channel": login, "role": c.command })).await?;
@@ -1692,15 +1795,15 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
         }
         "monitor" | "unmonitor" | "restrict" | "unrestrict" => {
             if c.args.is_empty() {
-                o.info(format!("Usage: /{} <username>", c.command));
+                o.info(t_args("rs-slash-dispatch-usage", &[("usage", FluentValue::from(format!("/{} <username>", c.command)))]));
                 return Ok(Flow::Done);
             }
             let username = strip_first_at(c.arg(0));
             let (status, done) = match c.command {
-                "monitor" => ("ACTIVE_MONITORING", format!("Now monitoring {username}")),
-                "unmonitor" => ("NO_TREATMENT", format!("Stopped monitoring {username}")),
-                "restrict" => ("RESTRICTED", format!("Restricted {username}")),
-                _ => ("NO_TREATMENT", format!("Unrestricted {username}")),
+                "monitor" => ("ACTIVE_MONITORING", t_args("rs-slash-dispatch-monitor-on", &[("user", FluentValue::from(username.as_str()))])),
+                "unmonitor" => ("NO_TREATMENT", t_args("rs-slash-dispatch-monitor-off", &[("user", FluentValue::from(username.as_str()))])),
+                "restrict" => ("RESTRICTED", t_args("rs-slash-dispatch-restrict-on", &[("user", FluentValue::from(username.as_str()))])),
+                _ => ("NO_TREATMENT", t_args("rs-slash-dispatch-restrict-off", &[("user", FluentValue::from(username.as_str()))])),
             };
             on_user(c, o, &username, "update_suspicious_user_status", |u| {
                 json!({ "broadcasterId": id, "targetUserId": u.id, "status": status, "channel": c.ctx.channel })
@@ -1709,12 +1812,12 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
         }
         "warn" => {
             if c.args.len() < 2 {
-                o.info("Usage: /warn <username> <reason>");
+                o.info(t_args("rs-slash-dispatch-usage", &[("usage", FluentValue::from("/warn <username> <reason>"))]));
                 return Ok(Flow::Done);
             }
             let username = strip_first_at(c.arg(0));
             let reason = c.from(1);
-            let done = format!("Warning sent to {username}");
+            let done = t_args("rs-slash-dispatch-warn-sent", &[("user", FluentValue::from(username.as_str()))]);
             on_user(c, o, &username, "warn_chat_user", |u| {
                 json!({ "broadcasterId": id, "targetUserId": u.id, "reason": reason })
             }, done)
@@ -1723,37 +1826,40 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
         "shield" | "shieldoff" => {
             let on = c.command == "shield";
             b.invoke("update_shield_mode", json!({ "broadcasterId": id, "isActive": on })).await?;
-            o.ok(if on { "Shield mode activated" } else { "Shield mode deactivated" });
+            o.ok(t(if on { "rs-slash-dispatch-shield-on" } else { "rs-slash-dispatch-shield-off" }));
             manager_changed(c).await;
         }
         "me" => return Ok(Flow::PassThrough),
         "clearmessages" => {
             o.ui = Some(Ui::ClearLocalChat);
-            o.say("Cleared messages in this chat (visual only).");
+            o.say(t("rs-slash-dispatch-cleared-local"));
         }
         "openurl" => {
             if c.args.is_empty() {
-                o.info("Usage: /openurl <url>");
+                o.info(t_args("rs-slash-dispatch-usage", &[("usage", FluentValue::from("/openurl <url>"))]));
                 return Ok(Flow::Done);
             }
             let target = c.arg(0);
             let candidate = if target.contains("://") { target.to_string() } else { format!("https://{target}") };
             match url::Url::parse(&candidate) {
                 Ok(parsed) if !matches!(parsed.scheme(), "http" | "https") => {
-                    o.err(format!("Refused to open {}: URL", parsed.scheme()));
+                    o.err(t_args("rs-slash-dispatch-openurl-refused-scheme", &[("scheme", FluentValue::from(parsed.scheme()))]));
                 }
                 Ok(parsed) => {
                     if let Err(e) = b.invoke("open_url", json!({ "url": parsed.as_str() })).await {
-                        o.err(format!("Couldn't open {target}: {e}"));
+                        o.err(t_args(
+                            "rs-slash-dispatch-openurl-failed",
+                            &[("target", FluentValue::from(target)), ("error", FluentValue::from(e.as_str()))],
+                        ));
                     }
                 }
-                Err(_) => o.err(format!("Not a valid URL: {target}")),
+                Err(_) => o.err(t_args("rs-slash-dispatch-openurl-invalid", &[("target", FluentValue::from(target))])),
             }
         }
         "popout" => {
             let channel = strip_first_at(if c.arg(0).is_empty() { login.as_str() } else { c.arg(0) }).to_lowercase();
             if channel.is_empty() {
-                o.info("Usage: /popout [channel]");
+                o.info(t_args("rs-slash-dispatch-usage", &[("usage", FluentValue::from("/popout [channel]"))]));
                 return Ok(Flow::Done);
             }
             b.invoke("open_url", json!({ "url": format!("https://www.twitch.tv/popout/{channel}/chat?popout=") })).await?;
@@ -1761,20 +1867,20 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
         "r" => {
             let text = c.from(0).trim().to_string();
             let Some((last_login, last_name, last_id)) = b.last_whisper() else {
-                o.info("No whisper to reply to yet");
+                o.info(t("rs-slash-dispatch-reply-no-whisper"));
                 return Ok(Flow::Done);
             };
             if text.is_empty() {
-                o.info(format!("Usage: /r <message>  (replies to {last_name})"));
+                o.info(t_args("rs-slash-dispatch-usage-reply", &[("name", FluentValue::from(last_name.as_str()))]));
                 return Ok(Flow::Done);
             }
             let to = if last_id.is_empty() { lookup(b, &last_login).await.map(|u| u.id) } else { Some(last_id) };
             let Some(to) = to else {
-                o.err(format!("Could not find {last_name}"));
+                o.err(t_args("rs-slash-dispatch-user-could-not-find", &[("name", FluentValue::from(last_name.as_str()))]));
                 return Ok(Flow::Done);
             };
             b.invoke("send_whisper", json!({ "toUserId": to, "toLogin": last_login, "toName": last_name, "message": text })).await?;
-            o.ok(format!("Whisper sent to {last_name}"));
+            o.ok(t_args("rs-slash-dispatch-whisper-sent", &[("user", FluentValue::from(last_name.as_str()))]));
         }
         "clip" => {
             o.ui = Some(Ui::CreateClip {
@@ -1785,38 +1891,43 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
         }
         "chatters" => {
             if id.is_empty() || login.is_empty() {
-                o.say("No channel open.");
+                o.say(t("rs-slash-dispatch-no-channel-open"));
                 return Ok(Flow::Done);
             }
             match b.invoke("get_channel_chatters", json!({ "broadcasterId": id, "channelLogin": login })).await {
                 Ok(res) => o.say(match count_chatters(&res) {
-                    None => "Chatter count unavailable for this channel.".to_string(),
-                    Some(n) => format!(
-                        "{} chatter{} connected.",
-                        crate::services::slash_commands::group(n),
-                        if n == 1 { "" } else { "s" }
+                    None => t("rs-slash-dispatch-chatters-unavailable"),
+                    Some(n) => t_args(
+                        "rs-slash-dispatch-chatters-count",
+                        &[
+                            ("count", FluentValue::from(n)),
+                            ("shown", FluentValue::from(crate::services::slash_commands::group(n))),
+                        ],
                     ),
                 }),
                 Err(e) => {
                     log::warn!("[Command Handler] /chatters failed: {e}");
-                    o.err(format!("Couldn't count the chatters: {e}"));
+                    o.err(t_args("rs-slash-dispatch-chatters-failed", &[("error", FluentValue::from(e.as_str()))]));
                 }
             }
         }
         "ignore" => {
             let target = strip_first_at(c.arg(0)).to_lowercase();
             if target.is_empty() {
-                o.info("Usage: /ignore <user>");
+                o.info(t_args("rs-slash-dispatch-usage", &[("usage", FluentValue::from("/ignore <user>"))]));
                 return Ok(Flow::Done);
             }
             b.invoke("set_chat_user_hidden", json!({ "name": target, "channelKey": null, "hidden": true })).await?;
-            o.say(format!("Hiding {target} everywhere. Undo in Settings > Chat > Hidden Messages."));
+            o.say(t_args("rs-slash-dispatch-ignore-added", &[("user", FluentValue::from(target.as_str()))]));
         }
         "settitle" | "setgame" => {
             let value = title_or_query(&c.from(0));
             let title = c.command == "settitle";
             if value.is_empty() || id.is_empty() {
-                o.info(if title { "Usage: /settitle <title>" } else { "Usage: /setgame <category>" });
+                o.info(t_args(
+                    "rs-slash-dispatch-usage",
+                    &[("usage", FluentValue::from(if title { "/settitle <title>" } else { "/setgame <category>" }))],
+                ));
                 return Ok(Flow::Done);
             }
             if title {
@@ -1836,7 +1947,7 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
         "overlay" | "popup" => {
             let channel = strip_first_at(if c.arg(0).is_empty() { login.as_str() } else { c.arg(0) }).to_lowercase();
             if channel.is_empty() {
-                o.info(format!("Usage: /{} [channel]", c.command));
+                o.info(t_args("rs-slash-dispatch-usage", &[("usage", FluentValue::from(format!("/{} [channel]", c.command)))]));
                 return Ok(Flow::Done);
             }
             let channel_id = if channel == login && !id.is_empty() {
@@ -1849,40 +1960,71 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
         }
         // A failed check is said as such: "offline" only when Twitch answered that it is.
         "uptime" => match uptime_stream(b, &login).await {
-            Err(e) => o.err(format!("Couldn't check whether this channel is live: {e}")),
-            Ok(None) => o.say("This channel is offline."),
+            Err(e) => o.err(t_args("rs-slash-dispatch-uptime-failed", &[("error", FluentValue::from(e.as_str()))])),
+            Ok(None) => o.say(t("rs-slash-dispatch-uptime-offline")),
             Ok(Some(s)) => {
                 let uptime = format_uptime(s["started_at"].as_str(), b.now_ms());
                 let name = s["user_name"]
                     .as_str()
                     .filter(|n| !n.is_empty())
-                    .or_else(|| s["user_login"].as_str().filter(|n| !n.is_empty()))
-                    .unwrap_or("This channel");
-                o.say(format!("{name} has been live for {uptime}."));
+                    .or_else(|| s["user_login"].as_str().filter(|n| !n.is_empty()));
+                o.say(match name {
+                    Some(name) => t_args(
+                        "rs-slash-dispatch-uptime-live",
+                        &[("name", FluentValue::from(name)), ("uptime", FluentValue::from(uptime.as_str()))],
+                    ),
+                    None => t_args(
+                        "rs-slash-dispatch-uptime-live-this-channel",
+                        &[("uptime", FluentValue::from(uptime.as_str()))],
+                    ),
+                });
             }
         },
         "user" | "usercard" => {
             if c.args.is_empty() {
-                o.info(format!("Usage: /{} <user>", c.command));
+                o.info(t_args("rs-slash-dispatch-usage", &[("usage", FluentValue::from(format!("/{} <user>", c.command)))]));
                 return Ok(Flow::Done);
             }
             let username = strip_first_at(c.arg(0));
-            match user_or_why(b, &username, format!("User {username} not found")).await {
-                Ok(u) => o.ui = Some(Ui::OpenUserCard { user_id: u.id, login: u.login, display_name: u.display_name }),
+            match user_or_why(
+                b,
+                &username,
+                t_args("rs-slash-dispatch-user-not-found", &[("user", FluentValue::from(username.as_str()))]),
+            )
+            .await
+            {
+                Ok(u) => {
+                    let color = crate::services::chat_row_view::seen_color(&u.login).or_else(|| None);
+                    let color = match color {
+                        Some(c) if !c.trim().is_empty() => Some(c),
+                        _ => b
+                            .invoke("get_user_chat_colors", json!({ "userIds": [&u.id] }))
+                            .await
+                            .ok()
+                            .and_then(|v| v.get(&u.id).and_then(|c| c.as_str()).map(String::from))
+                            .filter(|c| !c.trim().is_empty()),
+                    };
+                    o.ui = Some(Ui::OpenUserCard {
+                        user_id: u.id,
+                        login: u.login,
+                        display_name: u.display_name,
+                        color,
+                    });
+                }
                 Err(why) => o.err(why),
             }
         }
         "refresh" => {
             if login.is_empty() || id.is_empty() {
-                o.err("/refresh: no active channel");
+                o.err(t_args("rs-slash-dispatch-no-active-channel", &[("cmd", FluentValue::from("refresh"))]));
                 return Ok(Flow::Done);
             }
             match b.invoke("refresh_emotes", json!({ "channel": login, "channelId": id })).await {
                 Ok(total) => {
                     o.ui = Some(Ui::RefreshEmotes);
-                    o.say(format!("Emotes refreshed ({} loaded).", total.as_i64().unwrap_or(0)));
+                    o.say(t_args("rs-slash-dispatch-emotes-refreshed", &[("count", FluentValue::from(total.as_i64().unwrap_or(0)))]));
                 }
-                Err(e) => o.err(format!("/refresh failed: {e}")),
+                Err(e) => o.err(t_args("rs-slash-dispatch-refresh-failed", &[("error", FluentValue::from(e.as_str()))])),
             }
         }
         "reload" => o.ui = Some(Ui::ReloadStream),
@@ -1890,43 +2032,46 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
         "nuke" => nuke_command(c, o).await,
         "undo" => {
             if login.is_empty() {
-                o.err("/undo: no active channel");
+                o.err(t_args("rs-slash-dispatch-no-active-channel", &[("cmd", FluentValue::from("undo"))]));
                 return Ok(Flow::Done);
             }
             if !is_moderator_of(c.ctx) {
-                o.err("/undo is a moderator-only command");
+                o.err(t_args("rs-slash-dispatch-mod-only", &[("cmd", FluentValue::from("undo"))]));
                 return Ok(Flow::Done);
             }
             let Some(plan) = nuke::take_last(&login) else {
-                o.say("/undo: no nuke to undo on this channel.");
+                o.say(t("rs-slash-dispatch-undo-none"));
                 return Ok(Flow::Done);
             };
             if plan.action == nuke::NukeAction::Delete {
                 let n: usize = plan.affected.iter().map(|a| a.message_ids.len()).sum();
-                o.say(format!("/undo: cannot restore {n} deleted message(s). Twitch does not allow message un-delete."));
+                o.say(t_args("rs-slash-dispatch-undo-cannot-restore", &[("count", FluentValue::from(n as i64))]));
                 return Ok(Flow::Done);
             }
-            let mut unbanned = 0;
+            let mut unbanned = 0usize;
             for a in &plan.affected {
                 match b.invoke("unban_user", json!({ "broadcasterId": plan.broadcaster_id, "targetUserId": a.user_id })).await {
                     Ok(_) => unbanned += 1,
                     Err(e) => log::warn!("[undo] failed to unban {}: {e}", a.username),
                 }
             }
-            o.say(format!(
-                "/undo reversed nuke on \"{}\": unbanned {unbanned}/{} user(s).",
-                plan.source,
-                plan.affected.len()
+            o.say(t_args(
+                "rs-slash-dispatch-undo-reversed",
+                &[
+                    ("pattern", FluentValue::from(plan.source.as_str())),
+                    ("unbanned", FluentValue::from(unbanned as i64)),
+                    ("total", FluentValue::from(plan.affected.len() as i64)),
+                ],
             ));
         }
         "banid" => {
             if c.args.is_empty() {
-                o.info("Usage: /banid <userID> [reason]");
+                o.info(t_args("rs-slash-dispatch-usage", &[("usage", FluentValue::from("/banid <userID> [reason]"))]));
                 return Ok(Flow::Done);
             }
             let target = c.arg(0);
             if !target.chars().all(|ch| ch.is_ascii_digit()) {
-                o.err("User ID must be numeric. Did you mean /ban?");
+                o.err(t("rs-slash-dispatch-banid-numeric"));
                 return Ok(Flow::Done);
             }
             let reason = c.from(1);
@@ -1934,8 +2079,8 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
                 .invoke("ban_user", json!({ "broadcasterId": id, "targetUserId": target, "duration": null, "reason": opt(&reason) }))
                 .await
             {
-                Ok(_) => o.ok(format!("Banned user ID {target}")),
-                Err(e) => o.err(format!("Ban failed: {e}")),
+                Ok(_) => o.ok(t_args("rs-slash-dispatch-banid-done", &[("id", FluentValue::from(target))])),
+                Err(e) => o.err(t_args("rs-slash-dispatch-ban-failed", &[("error", FluentValue::from(e.as_str()))])),
             }
         }
         "poll" | "prediction" => {
@@ -1971,39 +2116,42 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
         }
         "blockterm" | "unblockterm" => {
             if id.is_empty() || login.is_empty() {
-                o.err(format!("/{}: no active channel", c.command));
+                o.err(t_args("rs-slash-dispatch-no-active-channel", &[("cmd", FluentValue::from(c.command))]));
                 return Ok(Flow::Done);
             }
             if !is_moderator_of(c.ctx) {
-                o.err(format!("/{} is a moderator-only command", c.command));
+                o.err(t_args("rs-slash-dispatch-mod-only", &[("cmd", FluentValue::from(c.command))]));
                 return Ok(Flow::Done);
             }
             let phrase = c.from(0).trim().to_string();
             if phrase.is_empty() {
-                o.err(format!("/{} needs a phrase", c.command));
+                o.err(t_args("rs-slash-dispatch-term-needs-phrase", &[("cmd", FluentValue::from(c.command))]));
                 return Ok(Flow::Done);
             }
             let block = c.command == "blockterm";
             let cmd = if block { "add_blocked_term" } else { "remove_blocked_term" };
             match b.invoke(cmd, json!({ "broadcasterId": id, "text": phrase })).await {
-                Ok(_) => o.ok(if block { format!("Blocked \"{phrase}\"") } else { format!("Unblocked \"{phrase}\"") }),
+                Ok(_) => o.ok(t_args(
+                    if block { "rs-slash-dispatch-term-blocked" } else { "rs-slash-dispatch-term-unblocked" },
+                    &[("phrase", FluentValue::from(phrase.as_str()))],
+                )),
                 Err(e) => o.err(e),
             }
         }
         "pin" => {
             if id.is_empty() || login.is_empty() {
-                o.err("/pin: no active channel");
+                o.err(t_args("rs-slash-dispatch-no-active-channel", &[("cmd", FluentValue::from("pin"))]));
                 return Ok(Flow::Done);
             }
             if !is_moderator_of(c.ctx) {
-                o.err("/pin is a moderator-only command");
+                o.err(t_args("rs-slash-dispatch-mod-only", &[("cmd", FluentValue::from("pin"))]));
                 return Ok(Flow::Done);
             }
             match resolve_pin_args(c.args, |who| b.latest_message_id(&login, who)) {
                 Err(e) => o.err(e),
                 Ok(PinTarget::Send { text }) => {
                     if b.me().is_none() {
-                        o.err("/pin: sign in to send a message");
+                        o.err(t("rs-slash-dispatch-pin-sign-in"));
                         return Ok(Flow::Done);
                     }
                     // Sent through the composer's own send path, which pins it
@@ -2020,8 +2168,8 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
                         .await
                     {
                         Ok(_) => o.ok(match duration_seconds {
-                            Some(s) => format!("Pinned for {s}s"),
-                            None => "Message pinned".to_string(),
+                            Some(s) => t_args("rs-slash-dispatch-pinned-for", &[("seconds", FluentValue::from(s as i64))]),
+                            None => t("rs-slash-dispatch-pinned"),
                         }),
                         Err(e) => o.err(e),
                     }
@@ -2030,15 +2178,15 @@ async fn core(c: &Call<'_>, o: &mut Outcome) -> Result<Flow, String> {
         }
         "unpin" => {
             if id.is_empty() || login.is_empty() {
-                o.err("/unpin: no active channel");
+                o.err(t_args("rs-slash-dispatch-no-active-channel", &[("cmd", FluentValue::from("unpin"))]));
                 return Ok(Flow::Done);
             }
             if !is_moderator_of(c.ctx) {
-                o.err("/unpin is a moderator-only command");
+                o.err(t_args("rs-slash-dispatch-mod-only", &[("cmd", FluentValue::from("unpin"))]));
                 return Ok(Flow::Done);
             }
             match b.invoke("unpin_chat_message", json!({ "broadcasterId": id })).await {
-                Ok(_) => o.ok("Message unpinned"),
+                Ok(_) => o.ok(t("rs-slash-dispatch-unpinned")),
                 Err(e) => o.err(e),
             }
         }
@@ -2058,30 +2206,33 @@ async fn remind(c: &Call<'_>, o: &mut Outcome) -> Result<(), String> {
         RemindParse::List => o.say_all(reminder_service::format_reminder_list(&reminders)),
         RemindParse::Clear => {
             if reminders.is_empty() {
-                o.say("You have no reminders to clear.");
+                o.say(t("rs-slash-dispatch-remind-none-to-clear"));
             } else {
                 write(Vec::new()).await?;
                 let n = reminders.len();
-                o.say(format!("Cleared {n} reminder{}.", if n == 1 { "" } else { "s" }));
+                o.say(t_args("rs-slash-dispatch-remind-cleared", &[("count", FluentValue::from(n as i64))]));
             }
         }
         RemindParse::Manage { op, index } => {
             let i = index - 1;
             if i >= reminders.len() {
-                o.say(format!("There's no reminder #{index}. Run /remind list to see them."));
+                o.say(t_args("rs-slash-dispatch-remind-not-found", &[("index", FluentValue::from(index as i64))]));
                 return Ok(());
             }
             if op == "remove" {
                 let list = reminders.iter().enumerate().filter(|(k, _)| *k != i).map(|(_, r)| r.clone()).collect();
                 write(list).await?;
-                o.say(format!("Removed reminder #{index}."));
+                o.say(t_args("rs-slash-dispatch-remind-removed", &[("index", FluentValue::from(index as i64))]));
                 return Ok(());
             }
             let enabled = if op == "toggle" { !reminders[i]["enabled"].as_bool().unwrap_or(false) } else { op == "enable" };
             let mut list = reminders.clone();
             list[i]["enabled"] = json!(enabled);
             write(list).await?;
-            o.say(format!("Reminder #{index} {}.", if enabled { "enabled" } else { "disabled" }));
+            o.say(t_args(
+                if enabled { "rs-slash-dispatch-remind-enabled" } else { "rs-slash-dispatch-remind-disabled" },
+                &[("index", FluentValue::from(index as i64))],
+            ));
         }
         RemindParse::SendNow { message, repeat } => {
             let posted = !c.login().is_empty()
@@ -2090,7 +2241,7 @@ async fn remind(c: &Call<'_>, o: &mut Outcome) -> Result<(), String> {
                     .await
                     .is_ok();
             if !posted {
-                o.err("/remind now: no active channel to post in");
+                o.err(t("rs-slash-dispatch-remind-now-no-channel"));
             }
         }
         RemindParse::Create { reminder, summary } => {
@@ -2098,8 +2249,11 @@ async fn remind(c: &Call<'_>, o: &mut Outcome) -> Result<(), String> {
             let mut list = reminders;
             list.push(reminder);
             write(list).await?;
-            let summary = if summary.is_empty() { "Reminder set".to_string() } else { summary };
-            o.say(format!("{summary} (now #{}). /remind list to manage.", n + 1));
+            let summary = if summary.is_empty() { t("rs-slash-dispatch-remind-set-fallback") } else { summary };
+            o.say(t_args(
+                "rs-slash-dispatch-remind-created",
+                &[("summary", FluentValue::from(summary.as_str())), ("index", FluentValue::from((n + 1) as i64))],
+            ));
         }
     }
     Ok(())
@@ -2109,20 +2263,20 @@ async fn nuke_command(c: &Call<'_>, o: &mut Outcome) {
     let b = c.b();
     let login = c.login().to_string();
     if login.is_empty() {
-        o.err("/nuke: no active channel");
+        o.err(t_args("rs-slash-dispatch-no-active-channel", &[("cmd", FluentValue::from("nuke"))]));
         return;
     }
     if !is_moderator_of(c.ctx) {
-        o.err("/nuke is a moderator-only command");
+        o.err(t_args("rs-slash-dispatch-mod-only", &[("cmd", FluentValue::from("nuke"))]));
         return;
     }
     let raw = c.from(0);
     if raw.trim().eq_ignore_ascii_case("stop") {
         let stopped = nuke::stop(&login);
         if stopped > 0 {
-            o.ok(format!("/nuke: stopped {stopped} active window(s)"));
+            o.ok(t_args("rs-slash-dispatch-nuke-stopped", &[("count", FluentValue::from(stopped as i64))]));
         } else {
-            o.info("/nuke: nothing running on this channel");
+            o.info(t("rs-slash-dispatch-nuke-nothing-running"));
         }
         return;
     }
@@ -2134,8 +2288,11 @@ async fn nuke_command(c: &Call<'_>, o: &mut Outcome) {
         }
     };
     if !b.is_open(&login).await {
-        o.say("/nuke: no chat connected for this channel.");
-        o.ok("/nuke: 0 message(s), 0 user(s)");
+        o.say(t("rs-slash-dispatch-nuke-no-chat"));
+        o.ok(t_args(
+            "rs-slash-dispatch-nuke-summary",
+            &[("messages", FluentValue::from(0_i64)), ("users", FluentValue::from(0_i64))],
+        ));
         return;
     }
     let now = b.now_ms();
@@ -2189,8 +2346,18 @@ async fn nuke_command(c: &Call<'_>, o: &mut Outcome) {
     }
     o.say(nuke::ran_line(&parsed, matched, users));
     match failures.first() {
-        None => o.ok(format!("/nuke: {matched} message(s), {users} user(s)")),
-        Some(first) => o.err(format!("/nuke: {} of {users} user(s) failed: {first}", failures.len())),
+        None => o.ok(t_args(
+            "rs-slash-dispatch-nuke-summary",
+            &[("messages", FluentValue::from(matched as i64)), ("users", FluentValue::from(users as i64))],
+        )),
+        Some(first) => o.err(t_args(
+            "rs-slash-dispatch-nuke-failed",
+            &[
+                ("failed", FluentValue::from(failures.len() as i64)),
+                ("users", FluentValue::from(users as i64)),
+                ("error", FluentValue::from(first.as_str())),
+            ],
+        )),
     }
 }
 
@@ -2216,19 +2383,33 @@ async fn automations_kept(b: &dyn Backend) -> Option<usize> {
 
 /// The words for `/automations` with no argument.
 fn automations_status_line(status: &Value) -> String {
-    let run = match status["run"].as_str() {
-        Some("on") => "Automations are on",
-        Some("test") => "Automations are in Test: rules show what they would do",
-        _ => "Automations are off",
-    };
-    let mut line = run.to_string();
-    if let Some(message) = status["away"]["message"].as_str() {
-        line.push_str(&format!(". You're away: {message}"));
+    let run = t(match status["run"].as_str() {
+        Some("on") => "rs-slash-dispatch-automations-on",
+        Some("test") => "rs-slash-dispatch-automations-test",
+        _ => "rs-slash-dispatch-automations-off",
+    });
+    let away = status["away"]["message"]
+        .as_str()
+        .map(|message| t_args("rs-slash-dispatch-away-with-message", &[("message", FluentValue::from(message))]));
+    let kept = status["chats_kept"]
+        .as_array()
+        .filter(|k| !k.is_empty())
+        .map(|k| t_args("rs-slash-dispatch-automations-kept", &[("count", FluentValue::from(k.len() as i64))]));
+    match (away, kept) {
+        (None, None) => run,
+        (Some(b), None) | (None, Some(b)) => t_args(
+            "rs-slash-dispatch-status-pair",
+            &[("a", FluentValue::from(run.as_str())), ("b", FluentValue::from(b.as_str()))],
+        ),
+        (Some(b), Some(c)) => t_args(
+            "rs-slash-dispatch-status-triple",
+            &[
+                ("a", FluentValue::from(run.as_str())),
+                ("b", FluentValue::from(b.as_str())),
+                ("c", FluentValue::from(c.as_str())),
+            ],
+        ),
     }
-    if let Some(kept) = status["chats_kept"].as_array().filter(|k| !k.is_empty()) {
-        line.push_str(&format!(". They keep {} chat{} open", kept.len(), if kept.len() == 1 { "" } else { "s" }));
-    }
-    line
 }
 
 /// `/automations [off|test|on]`.
@@ -2241,11 +2422,11 @@ async fn automations_command(c: &Call<'_>, o: &mut Outcome) -> Result<(), String
         }
         word @ ("off" | "test" | "on") => {
             b.invoke("automations_set_run", json!({ "state": word })).await?;
-            o.ok(match word {
-                "off" => "Automations are off",
-                "test" => "Automations are in Test: rules show what they would do",
-                _ => "Automations are on",
-            });
+            o.ok(t(match word {
+                "off" => "rs-slash-dispatch-automations-off",
+                "test" => "rs-slash-dispatch-automations-test",
+                _ => "rs-slash-dispatch-automations-on",
+            }));
         }
         _ => ext_usage(o, "automations", "/automations [off|test|on]"),
     }
@@ -2255,7 +2436,7 @@ async fn automations_command(c: &Call<'_>, o: &mut Outcome) -> Result<(), String
 /// The table's usage line for an extended command.
 fn ext_usage(o: &mut Outcome, command: &str, fallback: &str) {
     let usage = find_builtin(command).map(|d| d.usage).unwrap_or(fallback);
-    o.info(format!("Usage: {usage}"));
+    o.info(t_args("rs-slash-dispatch-usage", &[("usage", FluentValue::from(usage))]));
 }
 
 /// A script command's lines (`script_steps`), or its refusal said in the outcome.
@@ -2319,9 +2500,12 @@ pub fn pick_category(found: &Value, name: &str) -> Result<Value, String> {
     }
     let near: Vec<&str> = rows.iter().filter_map(|r| r["name"].as_str()).take(3).collect();
     if near.is_empty() {
-        Err(format!("No category named {wanted}"))
+        Err(t_args("rs-slash-dispatch-category-not-found", &[("name", FluentValue::from(wanted))]))
     } else {
-        Err(format!("No category named {wanted}. Did you mean: {}?", near.join(", ")))
+        Err(t_args(
+            "rs-slash-dispatch-category-not-found-suggest",
+            &[("name", FluentValue::from(wanted)), ("suggestions", FluentValue::from(near.join(", ")))],
+        ))
     }
 }
 
@@ -2329,7 +2513,7 @@ fn need_channel(c: &Call<'_>, o: &mut Outcome) -> bool {
     if !c.id().is_empty() && !c.login().is_empty() {
         return true;
     }
-    o.err(format!("/{}: open a channel first", c.typed));
+    o.err(t_args("rs-slash-dispatch-open-channel-for-cmd", &[("cmd", FluentValue::from(c.typed))]));
     false
 }
 
@@ -2337,7 +2521,7 @@ fn need_staff(c: &Call<'_>, o: &mut Outcome) -> bool {
     if is_broadcaster_of(c.ctx) || is_moderator_of(c.ctx) {
         return true;
     }
-    o.err(format!("/{} is for moderators and the broadcaster", c.typed));
+    o.err(t_args("rs-slash-dispatch-staff-only", &[("cmd", FluentValue::from(c.typed))]));
     false
 }
 
@@ -2345,7 +2529,7 @@ fn need_broadcaster(c: &Call<'_>, o: &mut Outcome) -> bool {
     if is_broadcaster_of(c.ctx) {
         return true;
     }
-    o.err(format!("/{} is for the broadcaster of this channel", c.typed));
+    o.err(t_args("rs-slash-dispatch-broadcaster-only", &[("cmd", FluentValue::from(c.typed))]));
     false
 }
 
@@ -2428,24 +2612,31 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
                 return Ok(true);
             }
             if is_broadcaster_of(c.ctx) {
-                o.info("You can't gift subs in your own channel");
+                o.info(t("rs-slash-dispatch-gift-own-channel"));
                 return Ok(true);
             }
             let qty = js_parse_int(c.arg(0)).filter(|q| *q > 0);
             b.invoke(
                 "open_subscribe_window",
-                json!({ "channelLogin": login, "title": format!("Gift subs to {login}"), "provider": "twitch" }),
+                json!({
+                    "channelLogin": login,
+                    "title": t_args("rs-slash-dispatch-gift-title", &[("channel", FluentValue::from(login.as_str()))]),
+                    "provider": "twitch"
+                }),
             )
             .await?;
             o.say(match qty {
-                Some(q) => format!("Opened {login}'s sub page. Choose \"Gift a sub\" and pick {q}. Payment happens on Twitch."),
-                None => format!("Opened {login}'s sub page. Choose \"Gift a sub\" there. Payment happens on Twitch."),
+                Some(q) => t_args(
+                    "rs-slash-dispatch-gift-opened-qty",
+                    &[("channel", FluentValue::from(login.as_str())), ("count", FluentValue::from(q))],
+                ),
+                None => t_args("rs-slash-dispatch-gift-opened", &[("channel", FluentValue::from(login.as_str()))]),
             });
         }
         "rules" | "follows" | "viewers" | "founders" => {
             let channel = Some(clean_login(c.arg(0))).filter(|s| !s.is_empty()).unwrap_or_else(|| login.clone());
             if channel.is_empty() {
-                o.err(format!("/{}: open a channel first", c.command));
+                o.err(t_args("rs-slash-dispatch-open-channel-for-cmd", &[("cmd", FluentValue::from(c.command))]));
                 return Ok(true);
             }
             let cmd = match c.command {
@@ -2461,7 +2652,7 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
             let second = clean_login(c.arg(1));
             let channel = if second.is_empty() { login.clone() } else { second };
             if channel.is_empty() {
-                o.err("/followage: open a channel first");
+                o.err(t_args("rs-slash-dispatch-open-channel-for-cmd", &[("cmd", FluentValue::from("followage"))]));
                 return Ok(true);
             }
             o.say_all(lines("slash_followage", json!({ "channel": channel, "user": opt(&a) })).await?);
@@ -2470,7 +2661,7 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
             let typed_user = clean_login(c.arg(0));
             let user = if typed_user.is_empty() { b.me().map(|m| m.login.to_lowercase()).unwrap_or_default() } else { typed_user };
             if user.is_empty() {
-                o.info("Usage: /accountage <user>");
+                o.info(t_args("rs-slash-dispatch-usage", &[("usage", FluentValue::from("/accountage <user>"))]));
                 return Ok(true);
             }
             o.say_all(lines("slash_account_age", json!({ "user": user })).await?);
@@ -2490,7 +2681,7 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
                 return Ok(true);
             }
             if login.is_empty() {
-                o.err("/logs: open a channel first");
+                o.err(t_args("rs-slash-dispatch-open-channel-for-cmd", &[("cmd", FluentValue::from("logs"))]));
                 return Ok(true);
             }
             o.say_all(lines("slash_recent_messages", json!({ "channel": login, "login": who, "limit": 10 })).await?);
@@ -2507,11 +2698,11 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
             }
             let hit = b.invoke("slash_last_message", json!({ "channel": login, "login": who })).await?;
             let Some(parent) = hit["id"].as_str().filter(|s| !s.is_empty()).map(str::to_string) else {
-                o.err(format!("No recent message from {who} in this chat to reply to"));
+                o.err(t_args("rs-slash-dispatch-reply-no-recent", &[("user", FluentValue::from(who.as_str()))]));
                 return Ok(true);
             };
             if b.me().is_none() {
-                o.err("Sign in to Twitch to reply");
+                o.err(t("rs-slash-dispatch-sign-in-to-reply"));
                 return Ok(true);
             }
             o.send = Some(text);
@@ -2528,7 +2719,7 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
                 return Ok(true);
             }
             b.invoke("copy_text", json!({ "text": c.rest })).await?;
-            o.ok("Copied");
+            o.ok(t("common-copied"));
         }
         "unignore" => {
             let target = clean_login(c.arg(0));
@@ -2537,7 +2728,7 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
                 return Ok(true);
             }
             b.invoke("set_chat_user_hidden", json!({ "name": target, "channelKey": null, "hidden": false })).await?;
-            o.say(format!("{target} is no longer hidden."));
+            o.say(t_args("rs-slash-dispatch-unignore-done", &[("user", FluentValue::from(target.as_str()))]));
         }
         "join" => {
             let who = clean_login(c.arg(0));
@@ -2545,7 +2736,13 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
                 ext_usage(o, "join", "/join <channel>");
                 return Ok(true);
             }
-            let user = match user_or_why(b, &who, format!("There is no Twitch channel named {who}")).await {
+            let user = match user_or_why(
+                b,
+                &who,
+                t_args("rs-slash-dispatch-no-twitch-channel", &[("channel", FluentValue::from(who.as_str()))]),
+            )
+            .await
+            {
                 Ok(user) => user,
                 Err(why) => {
                     o.err(why);
@@ -2554,7 +2751,7 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
             };
             let shown = if user.display_name.is_empty() { user.login.clone() } else { user.display_name.clone() };
             o.ui = Some(Ui::DockJoin { login: user.login, channel_id: user.id, display_name: shown.clone(), avatar_url: user.avatar });
-            o.ok(format!("Joined {shown}'s chat in the dock"));
+            o.ok(t_args("rs-slash-dispatch-joined-dock", &[("channel", FluentValue::from(shown.as_str()))]));
         }
         "part" => {
             let who = clean_login(c.arg(0));
@@ -2562,13 +2759,13 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
         }
         "reconnect" => {
             if login.is_empty() {
-                o.err("/reconnect: open a channel first");
+                o.err(t_args("rs-slash-dispatch-open-channel-for-cmd", &[("cmd", FluentValue::from("reconnect"))]));
                 return Ok(true);
             }
             // The refresh empties this chat, so the notice comes after it.
-            o.info("Reconnecting chat...");
+            o.info(t("rs-slash-dispatch-reconnecting"));
             o.ui = Some(Ui::ReloadChat);
-            o.say("Chat reconnected.");
+            o.say(t("rs-slash-dispatch-reconnected"));
         }
         "echo" => {
             if c.rest.is_empty() {
@@ -2592,7 +2789,13 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
                 ext_usage(o, "setcolor", "/setcolor <user> <color|off>");
                 return Ok(true);
             }
-            let user = match user_or_why(b, &who, format!("There is no Twitch user named {who}")).await {
+            let user = match user_or_why(
+                b,
+                &who,
+                t_args("rs-slash-dispatch-no-twitch-user", &[("user", FluentValue::from(who.as_str()))]),
+            )
+            .await
+            {
                 Ok(user) => user,
                 Err(why) => {
                     o.err(why);
@@ -2601,7 +2804,7 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
             };
             let off = is_off_word(&value);
             if !off && !is_color(&value) {
-                o.err(format!("\"{value}\" is not a color. Use a name like orange or a hex like #ff8800"));
+                o.err(t_args("rs-slash-dispatch-invalid-color", &[("value", FluentValue::from(value.as_str()))]));
                 return Ok(true);
             }
             let color = if off {
@@ -2617,8 +2820,11 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
             )
             .await?;
             o.say(match color {
-                None => format!("{}'s name color is back to their own.", user.display_name),
-                Some(col) => format!("{}'s name now shows in {col} for you.", user.display_name),
+                None => t_args("rs-slash-dispatch-setcolor-reset", &[("user", FluentValue::from(user.display_name.as_str()))]),
+                Some(col) => t_args(
+                    "rs-slash-dispatch-setcolor-set",
+                    &[("user", FluentValue::from(user.display_name.as_str())), ("color", FluentValue::from(col.as_str()))],
+                ),
             });
         }
         "setname" => {
@@ -2628,7 +2834,13 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
                 ext_usage(o, "setname", "/setname <user> <nickname|off>");
                 return Ok(true);
             }
-            let user = match user_or_why(b, &who, format!("There is no Twitch user named {who}")).await {
+            let user = match user_or_why(
+                b,
+                &who,
+                t_args("rs-slash-dispatch-no-twitch-user", &[("user", FluentValue::from(who.as_str()))]),
+            )
+            .await
+            {
                 Ok(user) => user,
                 Err(why) => {
                     o.err(why);
@@ -2642,14 +2854,17 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
             )
             .await?;
             o.say(if off {
-                format!("{} shows under their own name again.", user.display_name)
+                t_args("rs-slash-dispatch-setname-reset", &[("user", FluentValue::from(user.display_name.as_str()))])
             } else {
-                format!("{} now shows as \"{nickname}\" for you.", user.display_name)
+                t_args(
+                    "rs-slash-dispatch-setname-set",
+                    &[("user", FluentValue::from(user.display_name.as_str())), ("nickname", FluentValue::from(nickname.as_str()))],
+                )
             });
         }
         "addstreamhighlight" => {
             if login.is_empty() {
-                o.err("/addstreamhighlight: open a channel first");
+                o.err(t_args("rs-slash-dispatch-open-channel-for-cmd", &[("cmd", FluentValue::from("addstreamhighlight"))]));
                 return Ok(true);
             }
             o.say_all(lines("slash_add_stream_highlight", json!({ "channel": login, "comment": opt(c.rest) })).await?);
@@ -2675,18 +2890,18 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
         "alias" => seventv(c, o, "alias", 0, "/alias").await?,
         "emoteinfo" => {
             if login.is_empty() {
-                o.err("Open a channel first");
+                o.err(t("rs-slash-dispatch-open-channel-first"));
                 return Ok(true);
             }
             let counts = match b.invoke("emote_counts", json!({ "channel": login, "channelId": opt(&id) })).await {
                 Ok(counts) => counts,
                 Err(e) => {
-                    o.err(format!("Couldn't read this channel's emotes: {e}"));
+                    o.err(t_args("rs-slash-dispatch-emoteinfo-failed", &[("error", FluentValue::from(e.as_str()))]));
                     return Ok(true);
                 }
             };
             if !counts.is_object() {
-                o.say("Emotes for this channel have not loaded yet.");
+                o.say(t("rs-slash-dispatch-emoteinfo-not-loaded"));
                 return Ok(true);
             }
             let providers: &[(&str, &str, &str)] = &[
@@ -2707,11 +2922,14 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
                 .iter()
                 .map(|(k, l)| format!("{l} {}", crate::services::slash_commands::group(counts[*k].as_i64().unwrap_or(0))))
                 .collect();
-            o.say(format!("Emotes loaded for {login}: {}. /refresh fetches them again.", parts.join(", ")));
+            o.say(t_args(
+                "rs-slash-dispatch-emoteinfo-loaded",
+                &[("channel", FluentValue::from(login.as_str())), ("counts", FluentValue::from(parts.join(", ")))],
+            ));
         }
         "streamlink" => {
             if login.is_empty() {
-                o.err("/streamlink: open a channel first");
+                o.err(t_args("rs-slash-dispatch-open-channel-for-cmd", &[("cmd", FluentValue::from("streamlink"))]));
                 return Ok(true);
             }
             o.say_all(lines("slash_open_streamlink", json!({ "channel": login, "quality": opt(c.arg(0)) })).await?);
@@ -2722,7 +2940,7 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
                 return Ok(true);
             }
             b.invoke("slash_send_raw_irc", json!({ "line": c.rest })).await?;
-            o.say(format!("Sent: {}", c.rest));
+            o.say(t_args("rs-slash-dispatch-raw-sent", &[("line", FluentValue::from(c.rest))]));
         }
         "fakemsg" => {
             if c.rest.is_empty() {
@@ -2737,20 +2955,20 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
             };
             let (version, system, settings_dir, log_dir) =
                 (text("get_app_version").await, text("get_system_info").await, text("get_settings_dir").await, text("get_chat_log_dir").await);
-            o.say(format!(
-                "StreamNook {version} ({} build) on {system}",
-                if dev_build() { "development" } else { "release" }
+            o.say(t_args(
+                if dev_build() { "rs-slash-dispatch-debug-env-dev" } else { "rs-slash-dispatch-debug-env-release" },
+                &[("version", FluentValue::from(version.as_str())), ("system", FluentValue::from(system.as_str()))],
             ));
-            o.say(format!("Settings: {settings_dir}"));
-            o.say(format!("Chat logs: {log_dir}"));
+            o.say(t_args("rs-slash-dispatch-debug-env-settings", &[("path", FluentValue::from(settings_dir.as_str()))]));
+            o.say(t_args("rs-slash-dispatch-debug-env-chat-logs", &[("path", FluentValue::from(log_dir.as_str()))]));
         }
         "debug-chat" => {
             let log = as_lines(b.invoke("get_chat_lifecycle_log", json!({})).await?);
             let tail: Vec<String> = log.iter().skip(log.len().saturating_sub(8)).cloned().collect();
             if tail.is_empty() {
-                o.say("No chat connection events yet.");
+                o.say(t("rs-slash-dispatch-debug-chat-empty"));
             } else {
-                o.say("Recent chat connection events:");
+                o.say(t("rs-slash-dispatch-debug-chat-header"));
                 o.say_all(tail);
             }
         }
@@ -2758,9 +2976,12 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
             let connected = b.invoke("is_eventsub_connected", json!({})).await.ok().and_then(|v| v.as_bool()).unwrap_or(false);
             let session = b.invoke("get_eventsub_session_id", json!({})).await.ok().and_then(|v| v.as_str().map(str::to_string));
             o.say(if connected {
-                format!("EventSub is connected (session {}).", session.unwrap_or_else(|| "unknown".to_string()))
+                match session {
+                    Some(id) => t_args("rs-slash-dispatch-debug-eventsub-connected", &[("session", FluentValue::from(id.as_str()))]),
+                    None => t("rs-slash-dispatch-debug-eventsub-connected-unknown"),
+                }
             } else {
-                "EventSub is not connected.".to_string()
+                t("rs-slash-dispatch-debug-eventsub-disconnected")
             });
         }
         "debug-logs" => {
@@ -2773,24 +2994,51 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
                 return Ok(true);
             }
             b.invoke("patch_settings", json!({ "patch": { "error_reporting_enabled": v == "on" } })).await?;
-            o.say(if v == "on" { "Detailed logging is on." } else { "Detailed logging is off." });
+            o.say(t(if v == "on" { "rs-slash-dispatch-debug-logging-on" } else { "rs-slash-dispatch-debug-logging-off" }));
         }
         "debug-limits" => {
             if login.is_empty() {
-                o.err("Open a channel first");
+                o.err(t("rs-slash-dispatch-open-channel-first"));
                 return Ok(true);
             }
             let bud = b.invoke("chat_send_budget", json!({ "channel": login })).await?;
             let slow = bud["slow_seconds"].as_u64().unwrap_or(0);
-            o.say(format!(
-                "You are a {} here: {} messages per {}s ({} used; automation sends counted for 35 s), at least {} ms apart{}.",
-                bud["role"].as_str().unwrap_or("viewer"),
-                bud["per_window"],
-                bud["window_seconds"],
-                bud["used_in_window"],
-                bud["spacing_ms"],
-                if slow > 0 { format!(", slow mode {slow}s") } else { String::new() }
-            ));
+            let role_raw = bud["role"].as_str().unwrap_or("viewer");
+            let role = match role_raw {
+                "broadcaster" => t("rs-slash-dispatch-role-broadcaster"),
+                "moderator" => t("rs-slash-dispatch-role-moderator"),
+                "vip" => t("rs-slash-dispatch-role-vip"),
+                "viewer" => t("rs-slash-dispatch-role-viewer"),
+                other => other.to_string(),
+            };
+            let per_window = bud["per_window"].to_string();
+            let window_seconds = bud["window_seconds"].to_string();
+            let used = bud["used_in_window"].to_string();
+            let spacing_ms = bud["spacing_ms"].to_string();
+            o.say(if slow > 0 {
+                t_args(
+                    "rs-slash-dispatch-debug-limits-slow",
+                    &[
+                        ("role", FluentValue::from(role.as_str())),
+                        ("per_window", FluentValue::from(per_window.as_str())),
+                        ("window_seconds", FluentValue::from(window_seconds.as_str())),
+                        ("used", FluentValue::from(used.as_str())),
+                        ("spacing_ms", FluentValue::from(spacing_ms.as_str())),
+                        ("slow_seconds", FluentValue::from(slow as i64)),
+                    ],
+                )
+            } else {
+                t_args(
+                    "rs-slash-dispatch-debug-limits",
+                    &[
+                        ("role", FluentValue::from(role.as_str())),
+                        ("per_window", FluentValue::from(per_window.as_str())),
+                        ("window_seconds", FluentValue::from(window_seconds.as_str())),
+                        ("used", FluentValue::from(used.as_str())),
+                        ("spacing_ms", FluentValue::from(spacing_ms.as_str())),
+                    ],
+                )
+            });
         }
         "setting" => setting(c, o).await?,
         "proc" => {
@@ -2808,7 +3056,7 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
                 return Ok(true);
             }
             let path = b.invoke("slash_export_text", json!({ "file": file, "text": text })).await?;
-            o.say(format!("Added to {}", path.as_str().unwrap_or("")));
+            o.say(t_args("rs-slash-dispatch-exporttext-added", &[("path", FluentValue::from(path.as_str().unwrap_or("")))]));
         }
         "openfile" => {
             b.invoke("slash_open_export", json!({ "file": opt(c.arg(0)) })).await?;
@@ -2818,13 +3066,13 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
         "afk" => {
             let away = b.invoke("automations_set_away", json!({ "message": c.rest })).await?;
             o.ok(match away["message"].as_str().filter(|m| !m.is_empty()) {
-                Some(m) => format!("You're away: {m}"),
-                None => "You're away".to_string(),
+                Some(m) => t_args("rs-slash-dispatch-away-with-message", &[("message", FluentValue::from(m))]),
+                None => t("rs-slash-dispatch-away"),
             });
         }
         "back" => {
             b.invoke("automations_set_away", json!({ "message": Value::Null })).await?;
-            o.ok("You're back");
+            o.ok(t("rs-slash-dispatch-back"));
         }
         "runin" => {
             let who = clean_login(c.arg(0));
@@ -2834,10 +3082,16 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
                 return Ok(true);
             }
             if c.depth >= MAX_SCRIPT_DEPTH {
-                o.err("Commands can only nest three deep");
+                o.err(t("rs-slash-dispatch-script-max-depth"));
                 return Ok(true);
             }
-            let user = match user_or_why(b, &who, format!("There is no Twitch channel named {who}")).await {
+            let user = match user_or_why(
+                b,
+                &who,
+                t_args("rs-slash-dispatch-no-twitch-channel", &[("channel", FluentValue::from(who.as_str()))]),
+            )
+            .await
+            {
                 Ok(user) => user,
                 Err(why) => {
                     o.err(why);
@@ -2857,7 +3111,7 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
         "foreach" => {
             let Some(lines) = script_or_refuse(o, "foreach", c.rest) else { return Ok(true) };
             if c.depth >= MAX_SCRIPT_DEPTH {
-                o.err("Commands can only nest three deep");
+                o.err(t("rs-slash-dispatch-script-max-depth"));
                 return Ok(true);
             }
             for line in lines {
@@ -2868,7 +3122,7 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
         "chain" => {
             let Some(steps) = script_or_refuse(o, "chain", c.rest) else { return Ok(true) };
             if c.depth >= MAX_SCRIPT_DEPTH {
-                o.err("Commands can only nest three deep");
+                o.err(t("rs-slash-dispatch-script-max-depth"));
                 return Ok(true);
             }
             for step in steps {
@@ -2889,21 +3143,21 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
         "barrelroll" | "party" => o.ui = Some(Ui::WindowEffect { effect: c.command.to_string() }),
         "localmod" | "localmodoff" | "localsub" | "localsuboff" | "localascii" | "localasciioff" | "localr9k" | "localr9koff" => {
             if login.is_empty() {
-                o.err("Open a channel first");
+                o.err(t("rs-slash-dispatch-open-channel-first"));
                 return Ok(true);
             }
-            let (view, on, label) = match c.command {
-                "localmod" => ("mod", true, "Showing only messages from moderators and the broadcaster"),
-                "localmodoff" => ("mod", false, "Moderator-only view off"),
-                "localsub" => ("sub", true, "Showing only messages from subscribers, moderators and the broadcaster"),
-                "localsuboff" => ("sub", false, "Subscriber-only view off"),
-                "localascii" => ("ascii", true, "Showing only messages written in plain ASCII"),
-                "localasciioff" => ("ascii", false, "ASCII-only view off"),
-                "localr9k" => ("r9k", true, "Collapsing repeated messages in this chat"),
-                _ => ("r9k", false, "Local repeat collapsing off"),
+            let (view, on, notice) = match c.command {
+                "localmod" => ("mod", true, t("rs-slash-dispatch-local-mod-on")),
+                "localmodoff" => ("mod", false, t("rs-slash-dispatch-local-mod-off")),
+                "localsub" => ("sub", true, t("rs-slash-dispatch-local-sub-on")),
+                "localsuboff" => ("sub", false, t("rs-slash-dispatch-local-sub-off")),
+                "localascii" => ("ascii", true, t("rs-slash-dispatch-local-ascii-on")),
+                "localasciioff" => ("ascii", false, t("rs-slash-dispatch-local-ascii-off")),
+                "localr9k" => ("r9k", true, t("rs-slash-dispatch-local-r9k-on")),
+                _ => ("r9k", false, t("rs-slash-dispatch-local-r9k-off")),
             };
             o.ui = Some(Ui::LocalView { view: view.to_string(), on });
-            o.say(format!("{label}. Only you see this."));
+            o.say(notice);
         }
         "purge" => {
             let who = clean_login(c.arg(0));
@@ -2914,7 +3168,13 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
             if !need_channel(c, o) || !need_staff(c, o) {
                 return Ok(true);
             }
-            let user = match user_or_why(b, &who, format!("There is no Twitch user named {who}")).await {
+            let user = match user_or_why(
+                b,
+                &who,
+                t_args("rs-slash-dispatch-no-twitch-user", &[("user", FluentValue::from(who.as_str()))]),
+            )
+            .await
+            {
                 Ok(user) => user,
                 Err(why) => {
                     o.err(why);
@@ -2924,7 +3184,7 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
             let reason = c.from(1).trim().to_string();
             b.invoke("ban_user", json!({ "broadcasterId": id, "targetUserId": user.id, "duration": 1, "reason": opt(&reason) }))
                 .await?;
-            o.ok(format!("Purged {}'s messages", user.display_name));
+            o.ok(t_args("rs-slash-dispatch-purged", &[("user", FluentValue::from(user.display_name.as_str()))]));
         }
         "delete" => {
             if c.arg(0).is_empty() {
@@ -2969,7 +3229,7 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
             }
             let on = !b.settings()["show_mod_logs"].as_bool().unwrap_or(false);
             b.invoke("patch_settings", json!({ "patch": { "show_mod_logs": on } })).await?;
-            o.ok(if on { "Mod log shown" } else { "Mod log hidden" });
+            o.ok(t(if on { "rs-slash-dispatch-modlogs-shown" } else { "rs-slash-dispatch-modlogs-hidden" }));
         }
         "requests" => {
             if !need_channel(c, o) || !need_staff(c, o) {
@@ -2982,7 +3242,7 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
                 return Ok(true);
             }
             b.invoke("open_url", json!({ "url": format!("https://dashboard.twitch.tv/u/{login}/community/goals") })).await?;
-            o.say("Opened your Creator Goals page. Twitch only lets goals be made and edited there.");
+            o.say(t("rs-slash-dispatch-goal-opened"));
         }
         "sharedchat" => {
             if !need_channel(c, o) {
@@ -2991,7 +3251,7 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
             o.say_all(lines("slash_shared_chat", json!({ "broadcasterId": id, "channel": login })).await?);
             if is_broadcaster_of(c.ctx) {
                 b.invoke("open_url", json!({ "url": format!("https://dashboard.twitch.tv/u/{login}/stream-manager") })).await?;
-                o.say("Opened your Stream Manager: Shared Chat starts from Stream Together there.");
+                o.say(t("rs-slash-dispatch-sharedchat-opened"));
             }
         }
         "raidbrowser" => o.say_all(lines("slash_raid_candidates", json!({})).await?),
@@ -3007,21 +3267,19 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
             }
             if c.arg(0).eq_ignore_ascii_case("stop") {
                 let stopped = b.invoke("slash_mass_unban_stop", json!({ "broadcasterId": id })).await?;
-                o.say(if stopped.as_bool().unwrap_or(false) { "Stopping the mass unban..." } else { "No mass unban is running." });
+                o.say(t(if stopped.as_bool().unwrap_or(false) {
+                    "rs-slash-dispatch-massunban-stopping"
+                } else {
+                    "rs-slash-dispatch-massunban-not-running"
+                }));
                 return Ok(true);
             }
-            if needs_confirmation(
-                c.ctx,
-                o,
-                &format!("massunban:{id}"),
-                "This lifts EVERY permanent ban in your channel and cannot be undone.",
-                c.depth,
-                c.typed,
-            ) {
+            let prompt = t("rs-slash-dispatch-massunban-confirm");
+            if needs_confirmation(c.ctx, o, &format!("massunban:{id}"), &prompt, c.depth, c.typed) {
                 return Ok(true);
             }
             b.invoke("slash_mass_unban_start", json!({ "broadcasterId": id, "channel": login })).await?;
-            o.say("Mass unban started, about three a second. /massunban stop ends it.");
+            o.say(t("rs-slash-dispatch-massunban-started"));
         }
         "leadmod" | "unleadmod" => {
             let who = clean_login(c.arg(0));
@@ -3046,17 +3304,11 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
                 return Ok(true);
             }
             let add = c.command == "editor";
-            if add
-                && needs_confirmation(
-                    c.ctx,
-                    o,
-                    &format!("editor:{who}"),
-                    &format!("Editors can change your stream title, category, ads and more. Make {who} an editor?"),
-                    c.depth,
-                    c.typed,
-                )
-            {
-                return Ok(true);
+            if add {
+                let prompt = t_args("rs-slash-dispatch-editor-confirm", &[("user", FluentValue::from(who.as_str()))]);
+                if needs_confirmation(c.ctx, o, &format!("editor:{who}"), &prompt, c.depth, c.typed) {
+                    return Ok(true);
+                }
             }
             o.say_all(lines("slash_editor", json!({ "broadcasterId": id, "target": who, "add": add })).await?);
         }
@@ -3073,7 +3325,11 @@ fn timer(c: &Call<'_>, o: &mut Outcome) {
         for (_, task) in stopped {
             task.abort();
         }
-        o.say(if n > 0 { format!("Canceled {n} timer{}.", if n == 1 { "" } else { "s" }) } else { "No timers are waiting here.".to_string() });
+        o.say(if n > 0 {
+            t_args("rs-slash-dispatch-timer-canceled", &[("count", FluentValue::from(n as i64))])
+        } else {
+            t("rs-slash-dispatch-timer-none")
+        });
         return;
     }
     let ms = parse_delay(c.arg(0));
@@ -3083,15 +3339,15 @@ fn timer(c: &Call<'_>, o: &mut Outcome) {
         return;
     };
     if ms > MAX_TIMER_MS {
-        o.err("A timer can wait up to 24 hours");
+        o.err(t("rs-slash-dispatch-timer-max-delay"));
         return;
     }
     if c.depth >= MAX_SCRIPT_DEPTH {
-        o.err("Timers can only nest three deep");
+        o.err(t("rs-slash-dispatch-timer-max-depth"));
         return;
     }
     if timers().get(&key).map(HashMap::len).unwrap_or(0) >= MAX_TIMERS {
-        o.err(format!("At most {MAX_TIMERS} timers can wait at once"));
+        o.err(t_args("rs-slash-dispatch-timer-max-count", &[("count", FluentValue::from(MAX_TIMERS as i64))]));
         return;
     }
     let timer_id = NEXT_TIMER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -3111,7 +3367,10 @@ fn timer(c: &Call<'_>, o: &mut Outcome) {
         }
     });
     timers().entry(key).or_default().insert(timer_id, task);
-    o.say(format!("Runs in {}: {line}  (/timer stop cancels)", c.arg(0)));
+    o.say(t_args(
+        "rs-slash-dispatch-timer-scheduled",
+        &[("delay", FluentValue::from(c.arg(0))), ("line", FluentValue::from(line.as_str()))],
+    ));
 }
 
 async fn setting(c: &Call<'_>, o: &mut Outcome) -> Result<(), String> {
@@ -3124,7 +3383,7 @@ async fn setting(c: &Call<'_>, o: &mut Outcome) -> Result<(), String> {
         return Ok(());
     }
     if verb != "get" && crate::services::favorite_channels::RUST_ONLY_KEYS.contains(&keys[0]) {
-        o.err("Use /favorite and /unfavorite to change favorites");
+        o.err(t("rs-slash-dispatch-setting-use-favorite"));
         return Ok(());
     }
     let settings = b.settings();
@@ -3133,7 +3392,7 @@ async fn setting(c: &Call<'_>, o: &mut Outcome) -> Result<(), String> {
     let fallback = get_path(&defaults, &keys).cloned();
     let name = keys.join(".");
     if current.is_none() && fallback.is_none() {
-        o.err(format!("There is no setting called {name}"));
+        o.err(t_args("rs-slash-dispatch-setting-not-found", &[("name", FluentValue::from(name.as_str()))]));
         return Ok(());
     }
     if verb == "get" {
@@ -3149,19 +3408,19 @@ async fn setting(c: &Call<'_>, o: &mut Outcome) -> Result<(), String> {
     // itself resets every other field as before, and both lists with it).
     let badge_list = crate::commands::settings_lists::BADGE_LIST_PATHS.contains(&name.as_str());
     if verb == "set" && (badge_list || (name == "chat_design" && names_a_badge_list(&parse_setting_value(&c.from(2))))) {
-        o.err(BADGE_LIST_REFUSAL);
+        o.err(t("rs-slash-dispatch-setting-badge-list"));
         return Ok(());
     }
     if verb == "reset" && (badge_list || name == "chat_design") {
         b.invoke("reset_settings", json!({ "paths": [name.clone()] })).await?;
-        o.say(format!("{name} is back to its default"));
+        o.say(t_args("rs-slash-dispatch-setting-reset-default", &[("name", FluentValue::from(name.as_str()))]));
         return Ok(());
     }
     let next = if verb == "reset" {
         match fallback {
             Some(f) => f,
             None => {
-                o.err(format!("{name} has no default to go back to"));
+                o.err(t_args("rs-slash-dispatch-setting-no-default", &[("name", FluentValue::from(name.as_str()))]));
                 return Ok(());
             }
         }
@@ -3173,8 +3432,18 @@ async fn setting(c: &Call<'_>, o: &mut Outcome) -> Result<(), String> {
         }
         let next = parse_setting_value(&value);
         let want = kind_of(current.as_ref().or(fallback.as_ref()));
-        if want != "empty" && kind_of(Some(&next)) != want {
-            o.err(format!("{name} takes a {want}, not a {}", kind_of(Some(&next))));
+        let got = kind_of(Some(&next));
+        if want != ValueKind::Empty && got != want {
+            let want_label = kind_label(want);
+            let got_label = kind_label(got);
+            o.err(t_args(
+                "rs-slash-dispatch-setting-wrong-type",
+                &[
+                    ("name", FluentValue::from(name.as_str())),
+                    ("want", FluentValue::from(want_label.as_str())),
+                    ("got", FluentValue::from(got_label.as_str())),
+                ],
+            ));
             return Ok(());
         }
         next
@@ -3200,7 +3469,7 @@ async fn favorite(c: &Call<'_>, o: &mut Outcome, add: bool) -> Result<(), String
             let Some(id) =
                 crate::services::providers::key::favorite_id(provider, user_id.unwrap_or(""), channel)
             else {
-                o.err("Couldn't work out which channel this is");
+                o.err(t("rs-slash-dispatch-favorite-unknown-channel"));
                 return Ok(());
             };
             return set_favorite(b, o, provider, user_id, channel, channel, None, &id, add).await;
@@ -3208,10 +3477,16 @@ async fn favorite(c: &Call<'_>, o: &mut Outcome, add: bool) -> Result<(), String
     }
     let who = Some(typed).filter(|s| !s.is_empty()).unwrap_or_else(|| c.login().to_string());
     if who.is_empty() {
-        o.err(format!("/{}: name a channel or open one", c.typed));
+        o.err(t_args("rs-slash-dispatch-favorite-need-channel", &[("cmd", FluentValue::from(c.typed))]));
         return Ok(());
     }
-    let user = match user_or_why(b, &who, format!("There is no Twitch channel named {who}")).await {
+    let user = match user_or_why(
+        b,
+        &who,
+        t_args("rs-slash-dispatch-no-twitch-channel", &[("channel", FluentValue::from(who.as_str()))]),
+    )
+    .await
+    {
         Ok(user) => user,
         Err(why) => {
             o.err(why);
@@ -3239,7 +3514,10 @@ async fn set_favorite(
         .as_array()
         .is_some_and(|ids| ids.iter().any(|f| f.as_str() == Some(id)));
     if listed == add {
-        o.info(if add { format!("{name} is already a favorite") } else { format!("{name} is not a favorite") });
+        o.info(t_args(
+            if add { "rs-slash-dispatch-favorite-already" } else { "rs-slash-dispatch-favorite-not" },
+            &[("name", FluentValue::from(name))],
+        ));
         return Ok(());
     }
     let user_name = if name == login { Value::Null } else { json!(name) };
@@ -3257,20 +3535,24 @@ async fn set_favorite(
         )
         .await?;
     if answer.is_null() {
-        o.err("Couldn't work out which channel this is");
+        o.err(t("rs-slash-dispatch-favorite-unknown-channel"));
         return Ok(());
     }
     if answer["favorite"].as_bool() != Some(add) {
-        o.err(format!("Couldn't change favorites for {name}"));
+        o.err(t_args("rs-slash-dispatch-favorite-failed", &[("name", FluentValue::from(name))]));
         return Ok(());
     }
-    o.ok(if add { format!("{name} added to favorites") } else { format!("{name} removed from favorites") });
+    o.ok(t_args(
+        if add { "rs-slash-dispatch-favorite-added" } else { "rs-slash-dispatch-favorite-removed" },
+        &[("name", FluentValue::from(name))],
+    ));
     Ok(())
 }
 
 // ─────────────────────────────── /7tv ───────────────────────────────
 
-const SEVENTV_SIGN_IN: &str = "Sign in to 7TV to manage emotes.";
+const SEVENTV_SIGN_IN_SENTINEL: &str = "SEVENTV_SIGN_IN";
+#[cfg(test)]
 const SEVENTV_EXPIRED: &str = "Your 7TV session has expired. Reconnect your 7TV account.";
 const SEVENTV_IDENTITY: &str =
     "id mainConnection { platform platformId platformUsername platformDisplayName platformAvatarUrl } style { activeEmoteSetId }";
@@ -3283,9 +3565,9 @@ pub fn seventv_editable_channels_query() -> String {
 
 fn classify_seventv_error(msg: String) -> String {
     if msg.contains("SESSION_EXPIRED") || msg.contains("LOGIN_REQUIRED") {
-        SEVENTV_EXPIRED.to_string()
+        t("rs-slash-dispatch-seventv-expired")
     } else if msg.contains("Not authenticated") || msg.contains("No 7TV token") {
-        SEVENTV_SIGN_IN.to_string()
+        SEVENTV_SIGN_IN_SENTINEL.to_string()
     } else {
         msg
     }
@@ -3312,9 +3594,13 @@ async fn seventv_gql(
         .map_err(classify_seventv_error)?;
     if let Some(first) = res["errors"].as_array().and_then(|e| e.first()) {
         if first["extensions"]["code"].as_str() == Some("LOGIN_REQUIRED") {
-            return Err(SEVENTV_EXPIRED.to_string());
+            return Err(t("rs-slash-dispatch-seventv-expired"));
         }
-        return Err(first["message"].as_str().filter(|m| !m.is_empty()).unwrap_or("A 7TV request failed.").to_string());
+        return Err(first["message"]
+            .as_str()
+            .filter(|m| !m.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| t("rs-slash-dispatch-seventv-request-failed")));
     }
     Ok(res["data"].clone())
 }
@@ -3396,10 +3682,10 @@ fn seventv_search_rows(data: &Value) -> Vec<SevenTvSearchRow> {
 fn format_seventv_search_row(row: &SevenTvSearchRow) -> String {
     let mut tags = Vec::new();
     if row.animated {
-        tags.push("[animated]");
+        tags.push(t("rs-slash-dispatch-seventv-tag-animated"));
     }
     if row.zero_width {
-        tags.push("[zero-width]");
+        tags.push(t("rs-slash-dispatch-seventv-tag-zero-width"));
     }
     if tags.is_empty() {
         format!("{} ({})", row.name, row.id)
@@ -3445,18 +3731,14 @@ async fn refresh_channel_emotes(b: &dyn Backend, login: &str, channel_id: Option
     o.ui = Some(Ui::RefreshEmotes);
 }
 
-fn seventv_sign_in_place(platform: Platform) -> &'static str {
-    if platform.phone() {
-        "under You, Cosmetics"
-    } else {
-        "in Settings, Profile"
-    }
-}
-
 async fn seventv(c: &Call<'_>, o: &mut Outcome, verb: &str, arg_offset: usize, cmd_prefix: &str) -> Result<(), String> {
     seventv_run(c, o, verb, arg_offset, cmd_prefix).await.map_err(|e| {
-        if e == SEVENTV_SIGN_IN {
-            format!("Sign in to 7TV {} to manage emotes.", seventv_sign_in_place(c.ctx.platform))
+        if e == SEVENTV_SIGN_IN_SENTINEL {
+            t(if c.ctx.platform.phone() {
+                "rs-slash-dispatch-seventv-sign-in-phone"
+            } else {
+                "rs-slash-dispatch-seventv-sign-in-desktop"
+            })
         } else {
             e
         }
@@ -3469,15 +3751,18 @@ async fn seventv_run(c: &Call<'_>, o: &mut Outcome, verb: &str, arg_offset: usiz
     if verb == "search" {
         let q = c.from(arg_offset).trim().to_string();
         if q.is_empty() {
-            o.info("Usage: /7tv search <name>");
+            o.info(t_args("rs-slash-dispatch-usage", &[("usage", FluentValue::from("/7tv search <name>"))]));
             return Ok(());
         }
         let rows = seventv_search(b, account_id, &q, 8).await?;
         if rows.is_empty() {
-            o.say(format!("No 7TV emotes match \"{q}\"."));
+            o.say(t_args("rs-slash-dispatch-seventv-search-empty", &[("query", FluentValue::from(q.as_str()))]));
         } else {
             let list: Vec<String> = rows.iter().map(format_seventv_search_row).collect();
-            o.say(format!("7TV emotes for \"{q}\": {}. Add one with /7tv add <id>.", list.join(", ")));
+            o.say(t_args(
+                "rs-slash-dispatch-seventv-search-results",
+                &[("query", FluentValue::from(q.as_str())), ("results", FluentValue::from(list.join(", ")))],
+            ));
         }
         return Ok(());
     }
@@ -3488,21 +3773,30 @@ async fn seventv_run(c: &Call<'_>, o: &mut Outcome, verb: &str, arg_offset: usiz
     let usage_prefix = if arg_offset == 1 { format!("{cmd_prefix} {verb}") } else { cmd_prefix.to_string() };
     if verb == "add" {
         if c.arg(arg_offset).is_empty() {
-            o.info(format!("Usage: {usage_prefix} <link|id|name> [alias]"));
+            o.info(t_args(
+                "rs-slash-dispatch-usage",
+                &[("usage", FluentValue::from(format!("{usage_prefix} <link|id|name> [alias]")))],
+            ));
             return Ok(());
         }
     } else if verb == "remove" {
         if c.arg(arg_offset).is_empty() {
-            o.info(format!("Usage: {usage_prefix} <name>"));
+            o.info(t_args(
+                "rs-slash-dispatch-usage",
+                &[("usage", FluentValue::from(format!("{usage_prefix} <name>")))],
+            ));
             return Ok(());
         }
     } else if c.arg(arg_offset).is_empty() || c.arg(arg_offset + 1).is_empty() {
-        o.info(format!("Usage: {usage_prefix} <old> <new>"));
+        o.info(t_args(
+            "rs-slash-dispatch-usage",
+            &[("usage", FluentValue::from(format!("{usage_prefix} <old> <new>")))],
+        ));
         return Ok(());
     }
     let login = c.login().to_string();
     if login.is_empty() {
-        o.err("Open a channel first");
+        o.err(t("rs-slash-dispatch-open-channel-first"));
         return Ok(());
     }
     let editable = seventv_editable_channels_query();
@@ -3521,14 +3815,18 @@ async fn seventv_run(c: &Call<'_>, o: &mut Outcome, verb: &str, arg_offset: usiz
         .into_iter()
         .find(|ch| ch.username.to_lowercase() == login || (!c.id().is_empty() && ch.twitch_id.as_deref() == Some(c.id())));
     let Some(target) = target.filter(|t| t.manage_emotes) else {
-        o.err(format!(
-            "You can't edit {login}'s 7TV emotes. Sign in to 7TV {} with an editor account.",
-            seventv_sign_in_place(c.ctx.platform)
+        o.err(t_args(
+            if c.ctx.platform.phone() {
+                "rs-slash-dispatch-seventv-cant-edit-phone"
+            } else {
+                "rs-slash-dispatch-seventv-cant-edit-desktop"
+            },
+            &[("login", FluentValue::from(login.as_str()))],
         ));
         return Ok(());
     };
     let Some(set_id) = target.active_set.clone() else {
-        o.err(format!("{login} has no active 7TV emote set"));
+        o.err(t_args("rs-slash-dispatch-seventv-no-active-set", &[("login", FluentValue::from(login.as_str()))]));
         return Ok(());
     };
     let refresh_id = if !c.id().is_empty() { Some(c.id()) } else { target.twitch_id.as_deref() };
@@ -3553,7 +3851,7 @@ async fn seventv_run(c: &Call<'_>, o: &mut Outcome, verb: &str, arg_offset: usiz
                 .map(|row| (row.id.clone(), row.name.clone()));
         }
         let Some((emote_id, default_name)) = emote else {
-            o.err(format!("No 7TV emote called \"{input}\". Try /7tv search {input}"));
+            o.err(t_args("rs-slash-dispatch-seventv-not-found", &[("name", FluentValue::from(input))]));
             return Ok(());
         };
         let gql = "mutation AddEmote($setId: Id!, $emote: EmoteSetEmoteId!, $zeroWidth: Boolean, $override: Boolean) { emoteSets { emoteSet(id: $setId) { addEmote(id: $emote, zeroWidth: $zeroWidth, overrideConflicts: $override) { id } } } }";
@@ -3566,7 +3864,13 @@ async fn seventv_run(c: &Call<'_>, o: &mut Outcome, verb: &str, arg_offset: usiz
         )
         .await?;
         refresh_channel_emotes(b, &login, refresh_id, o).await;
-        o.say(format!("Added {} to {}'s 7TV emotes.", alias.unwrap_or(&default_name), target.display_name));
+        o.say(t_args(
+            "rs-slash-dispatch-seventv-added",
+            &[
+                ("emote", FluentValue::from(alias.unwrap_or(&default_name))),
+                ("channel", FluentValue::from(target.display_name.as_str())),
+            ],
+        ));
         return Ok(());
     }
     let name = c.arg(arg_offset);
@@ -3584,7 +3888,10 @@ async fn seventv_run(c: &Call<'_>, o: &mut Outcome, verb: &str, arg_offset: usiz
         .or_else(|| items.iter().find(|(_, alias)| alias.to_lowercase() == name.to_lowercase()))
         .cloned();
     let Some((emote_id, alias)) = in_set else {
-        o.err(format!("{name} is not in {}'s 7TV emotes", target.display_name));
+        o.err(t_args(
+            "rs-slash-dispatch-seventv-not-in-set",
+            &[("name", FluentValue::from(name)), ("channel", FluentValue::from(target.display_name.as_str()))],
+        ));
         return Ok(());
     };
     if verb == "remove" {
@@ -3598,7 +3905,10 @@ async fn seventv_run(c: &Call<'_>, o: &mut Outcome, verb: &str, arg_offset: usiz
         )
         .await?;
         refresh_channel_emotes(b, &login, refresh_id, o).await;
-        o.say(format!("Removed {alias} from {}'s 7TV emotes.", target.display_name));
+        o.say(t_args(
+            "rs-slash-dispatch-seventv-removed",
+            &[("emote", FluentValue::from(alias.as_str())), ("channel", FluentValue::from(target.display_name.as_str()))],
+        ));
         return Ok(());
     }
     let next = c.arg(arg_offset + 1);
@@ -3612,7 +3922,10 @@ async fn seventv_run(c: &Call<'_>, o: &mut Outcome, verb: &str, arg_offset: usiz
     )
     .await?;
     refresh_channel_emotes(b, &login, refresh_id, o).await;
-    o.say(format!("Renamed {alias} to {next}."));
+    o.say(t_args(
+        "rs-slash-dispatch-seventv-renamed",
+        &[("old", FluentValue::from(alias.as_str())), ("new", FluentValue::from(next))],
+    ));
     Ok(())
 }
 

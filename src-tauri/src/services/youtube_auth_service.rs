@@ -18,7 +18,7 @@ use anyhow::{anyhow, Result};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const ORIGIN: &str = "https://www.youtube.com";
 const LOGIN_WINDOW_LABEL: &str = "youtube-login";
@@ -215,16 +215,15 @@ pub(crate) fn page_identity_key(html: &str) -> Option<String> {
 }
 
 /// The headers that authenticate a private `youtubei/v1` request as this user:
-/// the Cookie header + the per-request `SAPISIDHASH` Authorization. None when not
-/// connected. Recomputed each call (the hash is timestamped).
+/// the Cookie header + the per-request `SAPISIDHASH` Authorization (including
+/// `SAPISID1PHASH` / `SAPISID3PHASH` when those secure cookies are present).
+/// None when not connected. Recomputed each call (the hash is timestamped).
 pub fn auth_headers() -> Option<Vec<(String, String)>> {
     let sess = session_cell().lock().ok()?.clone()?;
-    let sapisid = sapisid(&sess.cookies)?;
-    let ts = now();
-    let digest = sha1_hex(&format!("{} {} {}", ts, sapisid, ORIGIN));
+    let authorization = authorization_header(&sess.cookies, now())?;
     let mut headers = vec![
         ("Cookie".to_string(), cookie_header(&sess.cookies)),
-        ("Authorization".to_string(), format!("SAPISIDHASH {}_{}", ts, digest)),
+        ("Authorization".to_string(), authorization),
         ("Origin".to_string(), ORIGIN.to_string()),
         ("X-Origin".to_string(), ORIGIN.to_string()),
         // WHICH signed-in Google account. This was hardcoded "0", which silently
@@ -250,13 +249,39 @@ pub fn auth_headers() -> Option<Vec<(String, String)>> {
     Some(headers)
 }
 
-/// The jar as one `Cookie` header, in the form YouTube's own client sends.
+/// Build the space-separated `SAPISIDHASH` / `SAPISID1PHASH` / `SAPISID3PHASH`
+/// Authorization header Google's web clients send on authenticated InnerTube calls.
+fn authorization_header(cookies: &HashMap<String, String>, ts: u64) -> Option<String> {
+    let primary = session_id(cookies)?;
+    let mut schemes = vec![format!(
+        "SAPISIDHASH {}_{}",
+        ts,
+        sha1_hex(&format!("{} {} {}", ts, primary, ORIGIN))
+    )];
+    if let Some(p1) = cookies.get("__Secure-1PAPISID").filter(|v| !v.is_empty()) {
+        schemes.push(format!(
+            "SAPISID1PHASH {}_{}",
+            ts,
+            sha1_hex(&format!("{} {} {}", ts, p1, ORIGIN))
+        ));
+    }
+    if let Some(p3) = cookies.get("__Secure-3PAPISID").filter(|v| !v.is_empty()) {
+        schemes.push(format!(
+            "SAPISID3PHASH {}_{}",
+            ts,
+            sha1_hex(&format!("{} {} {}", ts, p3, ORIGIN))
+        ));
+    }
+    Some(schemes.join(" "))
+}
+
+/// The jar as one RFC 6265 `Cookie` header (`k=v; k2=v2`, no trailing `;`).
 fn cookie_header(cookies: &HashMap<String, String>) -> String {
     cookies
         .iter()
-        .map(|(k, v)| format!("{}={};", k, v))
+        .map(|(k, v)| format!("{}={}", k, v))
         .collect::<Vec<_>>()
-        .join(" ")
+        .join("; ")
 }
 
 fn sapisid(cookies: &HashMap<String, String>) -> Option<&String> {
@@ -484,6 +509,80 @@ pub async fn resync_identity() -> bool {
     stored_identity().effective() != before.effective()
 }
 
+/// Outcome of a cooldown-guarded session recovery attempt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecoveryOutcome {
+    /// Fresh cookies were harvested (or a concurrent recovery just finished).
+    Recovered,
+    /// Re-harvest ran and could not recover a valid auth set (or no session stored).
+    Failed,
+    /// Skipped because a recovery attempt ran within the cooldown window.
+    Cooldown,
+}
+
+/// Lightweight network check of the currently stored cookies against `account_menu`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuProbe {
+    /// `account_menu` returned a valid signed-in account header.
+    SignedIn,
+    /// `account_menu` returned 401 or a 200 signed-out payload.
+    Rejected,
+    /// Transport error or non-2xx/non-401 status; never sign the user out on this.
+    Inconclusive,
+}
+
+/// Detailed outcome of `validate_session_detailed`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionValidation {
+    /// Existing cookies were already accepted by `account_menu` (no re-harvest ran).
+    Valid,
+    /// Cookies were refreshed via `reharvest()` and verified accepted over the network.
+    Recovered,
+    /// Session was confirmed dead and has been disconnected.
+    Expired,
+    /// Network or non-401 error prevented confirmation; session left untouched.
+    Inconclusive,
+}
+
+#[derive(Default)]
+struct RecoveryTimestamps {
+    last_attempt: Option<Instant>,
+    last_success: Option<Instant>,
+    last_harvest_success: Option<Instant>,
+}
+
+static RECOVERY_TIMESTAMPS: std::sync::LazyLock<Mutex<RecoveryTimestamps>> =
+    std::sync::LazyLock::new(|| Mutex::new(RecoveryTimestamps::default()));
+
+static RECOVERY_LOCK: std::sync::LazyLock<tokio::sync::Mutex<()>> =
+    std::sync::LazyLock::new(|| tokio::sync::Mutex::new(()));
+
+fn reset_recovery_timestamps() {
+    if let Ok(mut ts) = RECOVERY_TIMESTAMPS.lock() {
+        *ts = RecoveryTimestamps::default();
+    }
+}
+
+fn note_harvest_success() {
+    if let Ok(mut ts) = RECOVERY_TIMESTAMPS.lock() {
+        let now = Instant::now();
+        ts.last_harvest_success = Some(now);
+        ts.last_success = Some(now);
+    }
+}
+
+fn psidts_pair(cookies: &HashMap<String, String>) -> (Option<String>, Option<String>) {
+    (
+        cookies.get("__Secure-1PSIDTS").cloned(),
+        cookies.get("__Secure-3PSIDTS").cloned(),
+    )
+}
+
+fn psidts_rotated(before: &(Option<String>, Option<String>), after: &HashMap<String, String>) -> bool {
+    let cur = psidts_pair(after);
+    (cur.0.is_some() && cur.0 != before.0) || (cur.1.is_some() && cur.1 != before.1)
+}
+
 /// Sign out: drop the cached/persisted session and sign the YouTube web profile
 /// out, so the next connect is a fresh login. The profile is cleared through a
 /// live webview on it, since deleting its folder does not reliably sign it out
@@ -494,6 +593,7 @@ pub async fn disconnect() {
     if let Ok(mut s) = session_cell().lock() {
         *s = None;
     }
+    reset_recovery_timestamps();
     clear_persisted();
     // Moderation answers were computed for the account that just signed out.
     crate::services::providers::youtube::clear_moderation_cache();
@@ -503,32 +603,48 @@ pub async fn disconnect() {
 }
 
 /// Recover a session that YouTube has stopped accepting, at most once every few
-/// minutes.
-///
-/// YouTube rotates the `__Secure-*PSIDTS` session cookies, so a harvested set goes
-/// stale on its own while the WebView2 profile stays signed in. When that happens
-/// every authed call keeps returning HTTP 200 with signed-OUT content, so nothing
-/// errors and nothing recovers: the app looks connected and quietly does nothing.
-///
-/// `reharvest` was written for exactly this and was never called from anywhere.
-/// This is the guarded entry point for it: callers invoke it when they SEE a
-/// signed-out response, and the cooldown stops a failing poll from spawning a
-/// webview every sweep.
-pub async fn recover_stale_session() -> bool {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static LAST_ATTEMPT: AtomicU64 = AtomicU64::new(0);
+/// minutes, distinguishing between "recovered", "tried and failed", and "cooldown".
+pub async fn recover_stale_session_status() -> RecoveryOutcome {
     const COOLDOWN_SECS: u64 = 300;
 
-    let now_s = now();
-    let last = LAST_ATTEMPT.load(Ordering::Relaxed);
-    if now_s.saturating_sub(last) < COOLDOWN_SECS {
-        return false;
+    if !has_stored_session() {
+        return RecoveryOutcome::Failed;
     }
-    LAST_ATTEMPT.store(now_s, Ordering::Relaxed);
+    let entered_at = Instant::now();
+    let _guard = RECOVERY_LOCK.lock().await;
+    if !has_stored_session() {
+        return RecoveryOutcome::Failed;
+    }
+    if let Ok(mut ts) = RECOVERY_TIMESTAMPS.lock() {
+        if ts.last_success.is_some_and(|t| t >= entered_at) && is_connected() {
+            // Another caller finished refreshing cookies while we waited on the lock,
+            // so our pre-recovery request can safely retry once with the new jar.
+            return RecoveryOutcome::Recovered;
+        }
+        if ts
+            .last_attempt
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(COOLDOWN_SECS))
+        {
+            return RecoveryOutcome::Cooldown;
+        }
+        ts.last_attempt = Some(Instant::now());
+    }
     log::info!("[YouTube] session looks stale; re-harvesting from the signed-in profile");
     let ok = reharvest().await;
+    if ok {
+        note_harvest_success();
+    }
     log::info!("[YouTube] re-harvest {}", if ok { "succeeded" } else { "failed" });
-    ok
+    if ok {
+        RecoveryOutcome::Recovered
+    } else {
+        RecoveryOutcome::Failed
+    }
+}
+
+/// Boolean convenience wrapper over `recover_stale_session_status` for simple callers.
+pub async fn recover_stale_session() -> bool {
+    matches!(recover_stale_session_status().await, RecoveryOutcome::Recovered)
 }
 
 // --- Connect (login webview + cookie harvest) -------------------------------
@@ -545,11 +661,13 @@ pub async fn recover_stale_session() -> bool {
 /// them (the same reason Kick reads its site session this way).
 #[cfg(desktop)]
 pub async fn connect() -> Result<()> {
+    use crate::services::i18n::{t, t_args};
     use crate::services::sign_in_profile;
+    use sn_i18n::FluentValue;
     use tauri::Manager;
 
     let app = crate::services::providers::app_handle()
-        .ok_or_else(|| anyhow!("app handle not available for YouTube login"))?;
+        .ok_or_else(|| anyhow!("{}", t("rs-youtube-auth-no-app-handle")))?;
 
     // With nothing stored this is a fresh sign-in, and a session the profile
     // still holds belongs to an account that signed out: the loop below would
@@ -568,7 +686,12 @@ pub async fn connect() -> Result<()> {
         "fullbody",
         Some("youtube-account"),
     )
-    .map_err(|e| anyhow!("couldn't open the YouTube sign-in overlay: {}", e))?;
+    .map_err(|e| {
+        anyhow!(
+            "{}",
+            t_args("rs-youtube-auth-open-failed", &[("error", FluentValue::from(e))])
+        )
+    })?;
 
     // The overlay mounts asynchronously (Rust asks, React measures, Rust builds),
     // so wait for the window to exist before addressing it.
@@ -582,7 +705,7 @@ pub async fn connect() -> Result<()> {
     }
     if !mounted {
         crate::commands::twitch::dismiss_login_overlay(&app, LOGIN_WINDOW_LABEL);
-        return Err(anyhow!("YouTube sign-in overlay never mounted"));
+        return Err(anyhow!("{}", t("rs-youtube-auth-never-mounted")));
     }
 
     // Belt and braces: the session the profile held when this began is never
@@ -624,7 +747,7 @@ pub async fn connect() -> Result<()> {
         log::info!("[YouTube] sign-in overlay dismissed by the user");
         return Err(anyhow!("Sign-in was cancelled"));
     }
-    let cookies = harvested.ok_or_else(|| anyhow!("YouTube sign-in wasn't completed"))?;
+    let cookies = harvested.ok_or_else(|| anyhow!("{}", t("rs-youtube-auth-incomplete")))?;
     let sess = YouTubeSession {
         cookies,
         account_name: None,
@@ -658,15 +781,14 @@ pub async fn connect() -> Result<()> {
     if let Some(sess) = updated {
         persist(&sess);
     }
+    reset_recovery_timestamps();
     crate::services::providers::emit_platform_account_changed(&["youtube"]);
     Ok(())
 }
 
 #[cfg(mobile)]
 pub async fn connect() -> Result<()> {
-    Err(anyhow!(
-        "YouTube login (webview cookie harvest) is only implemented on the desktop app so far"
-    ))
+    Err(anyhow!("{}", crate::services::i18n::t("rs-youtube-auth-desktop-only")))
 }
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
@@ -687,20 +809,14 @@ pub(crate) fn page_client() -> &'static reqwest::Client {
     &PAGE_CLIENT
 }
 
-/// The connected account's display name, via the authenticated account-menu endpoint
-/// (best-effort; None on any failure). The public web key works for authed calls too.
-/// Ask YouTube whether the harvested cookie session is still accepted.
-///
-/// - `Some(true)`  — verified good.
-/// - `Some(false)` — YouTube rejected it; the session has been cleared.
-/// - `None`        — could not tell. Nothing changed.
-///
-/// Only an explicit 401 counts as rejection. A 200 that simply doesn't parse into
-/// an account name is ambiguous — YouTube reshapes these payloads regularly, and
-/// the last thing a renderer change should do is silently sign the user out. Same
-/// for network errors. When in doubt, report nothing and leave the session alone.
-pub async fn validate_session() -> Option<bool> {
-    let headers = auth_headers()?;
+/// Fast read-only probe of the stored session against `account_menu` (~150ms,
+/// never spawns a webview and never disconnects). Used before eager recovery so
+/// healthy signed-in accounts on members-only/age-restricted/geo-blocked videos
+/// never waste a hidden WebView2 navigation or burn the recovery cooldown.
+pub async fn probe_session_quick() -> MenuProbe {
+    let Some(headers) = auth_headers() else {
+        return MenuProbe::Rejected;
+    };
     let body = serde_json::json!({
         "context": { "client": { "clientName": "WEB", "clientVersion": "2.20240101.00.00", "hl": "en", "gl": "US" } }
     });
@@ -708,42 +824,95 @@ pub async fn validate_session() -> Option<bool> {
     let mut req = crate::services::http::client_unbounded()
         .post(url)
         .timeout(Duration::from_secs(10))
-        .header("User-Agent", UA);
+        .header("User-Agent", UA)
+        .header("X-Youtube-Client-Name", "1")
+        .header("X-Youtube-Bootstrap-Logged-In", "true");
     for (k, v) in headers {
         req = req.header(k, v);
     }
-    let resp = req.json(&body).send().await.ok()?;
+    let Ok(resp) = req.json(&body).send().await else {
+        return MenuProbe::Inconclusive;
+    };
     if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
-        log::info!("[youtube] stored session was rejected (401); signing out");
-        disconnect().await;
-        crate::services::providers::emit_platform_session_expired("youtube");
-        return Some(false);
+        return MenuProbe::Rejected;
     }
     if !resp.status().is_success() {
         log::debug!("[youtube] session check inconclusive: HTTP {}", resp.status());
-        return None;
+        return MenuProbe::Inconclusive;
     }
-    let v: serde_json::Value = resp.json().await.ok()?;
-    // A parsed account name is positive proof.
-    if find_account_name(&v).is_some() {
-        return Some(true);
+    let Ok(v) = resp.json::<serde_json::Value>().await else {
+        return MenuProbe::Inconclusive;
+    };
+    if let Some(name) = find_account_name(&v) {
+        if let Ok(mut s) = session_cell().lock() {
+            if let Some(sess) = s.as_mut() {
+                if sess.account_name.as_deref() != Some(name.as_str()) {
+                    sess.account_name = Some(name);
+                }
+            }
+        }
+        return MenuProbe::SignedIn;
     }
-    // 200 with signed-OUT content is how a rotted cookie set actually presents
-    // (Google rotates `__Secure-*PSIDTS`; nothing ever 401s). Left alone, this is
-    // the zombie state: the app shows a connected account whose every authed call
-    // quietly does nothing. Try the profile re-harvest; if the profile itself
-    // can't produce a signed-in set, the session is genuinely gone — say so.
-    log::info!("[youtube] session check: 200 with no account header; attempting re-harvest");
-    // The raw `reharvest`, not `recover_stale_session`: that wrapper's cooldown
-    // returns false when a recovery ran recently, which here would misread
-    // "just recovered" as "dead". This check is already low-frequency.
-    if reharvest().await && account_name_lazy().await.is_some() {
-        return Some(true);
+    MenuProbe::Rejected
+}
+
+/// Ask YouTube whether the harvested cookie session is still accepted.
+///
+/// - `Some(true)`  : verified good (or recovered via re-harvest).
+/// - `Some(false)` : YouTube rejected it; the session has been cleared.
+/// - `None`        : could not tell (network / non-401 error). Nothing changed.
+pub async fn validate_session() -> Option<bool> {
+    match validate_session_detailed(true, true).await {
+        SessionValidation::Valid | SessionValidation::Recovered => Some(true),
+        SessionValidation::Expired => Some(false),
+        SessionValidation::Inconclusive => None,
     }
-    log::info!("[youtube] re-harvest could not restore the session; signing out");
+}
+
+/// Detailed session validation with explicit control over whether a hidden
+/// re-harvest webview may be spawned and whether `platform-session-expired`
+/// should be emitted (callers returning `SignInRequired` directly suppress the
+/// generic toast so the user sees one cohesive prompt instead of two).
+pub async fn validate_session_detailed(
+    allow_reharvest: bool,
+    emit_expired_event: bool,
+) -> SessionValidation {
+    if !has_stored_session() {
+        return SessionValidation::Inconclusive;
+    }
+    match probe_session_quick().await {
+        MenuProbe::SignedIn => return SessionValidation::Valid,
+        MenuProbe::Inconclusive => return SessionValidation::Inconclusive,
+        MenuProbe::Rejected => {}
+    }
+
+    if allow_reharvest {
+        log::info!("[youtube] session check rejected; attempting re-harvest");
+        if reharvest().await {
+            match probe_session_quick().await {
+                MenuProbe::SignedIn => {
+                    log::info!("[youtube] recovered stored session via re-harvest");
+                    // Best-effort persist updated account metadata.
+                    let _ = account_name_lazy_uncached().await;
+                    return SessionValidation::Recovered;
+                }
+                // Never sign the user out on a transient network / 5xx error right
+                // after a successful re-harvest.
+                MenuProbe::Inconclusive => {
+                    log::debug!("[youtube] post-reharvest verification inconclusive; keeping session");
+                    return SessionValidation::Inconclusive;
+                }
+                MenuProbe::Rejected => {}
+            }
+        }
+    }
+
+    log::info!("[youtube] session could not be restored; signing out");
     disconnect().await;
-    crate::services::providers::emit_platform_session_expired("youtube");
-    Some(false)
+    if emit_expired_event {
+        crate::services::providers::emit_platform_session_expired("youtube");
+    }
+    SessionValidation::Expired
 }
 
 /// Proactively re-harvest the cookie set on a slow clock, so rotation is absorbed
@@ -822,6 +991,8 @@ async fn fetch_account_name() -> Option<String> {
     let mut req = crate::services::http::client_unbounded()
         .post(url)
         .header("User-Agent", UA)
+        .header("X-Youtube-Client-Name", "1")
+        .header("X-Youtube-Bootstrap-Logged-In", "true")
         .timeout(Duration::from_secs(10));
     for (k, v) in headers {
         req = req.header(k, v);
@@ -1295,7 +1466,23 @@ fn find_account_name(v: &serde_json::Value) -> Option<String> {
 #[cfg(desktop)]
 pub async fn reharvest() -> bool {
     use crate::rt::WebviewWindowBuilder;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
     use tauri::{Manager, WebviewUrl};
+
+    static HARVEST_LOCK: std::sync::LazyLock<tokio::sync::Mutex<()>> =
+        std::sync::LazyLock::new(|| tokio::sync::Mutex::new(()));
+    let harvest_entered_at = Instant::now();
+    let _harvest_guard = HARVEST_LOCK.lock().await;
+
+    // If another caller (e.g. `validate_session` overlapping `recover_stale_session`)
+    // just finished a harvest while we waited on `HARVEST_LOCK`, reuse it instead
+    // of spawning a second back-to-back hidden webview.
+    if let Ok(ts) = RECOVERY_TIMESTAMPS.lock() {
+        if ts.last_harvest_success.is_some_and(|t| t >= harvest_entered_at) && is_connected() {
+            return true;
+        }
+    }
 
     // A re-harvest renews the session the app holds and never starts one. With
     // none stored the user signed out, and whatever the profile still holds
@@ -1312,6 +1499,18 @@ pub async fn reharvest() -> bool {
     let Ok(url) = tauri::Url::parse(ORIGIN) else {
         return false;
     };
+
+    // Snapshot the pre-harvest `__Secure-*PSIDTS` values so we wait for real
+    // navigation / cookie rotation instead of exiting at 1.2s with the stale jar
+    // that was already on disk before youtube.com responded on slow/VPN links.
+    let before_psidts = session_cell()
+        .lock()
+        .ok()
+        .and_then(|s| s.as_ref().map(|sess| psidts_pair(&sess.cookies)))
+        .unwrap_or((None, None));
+    let page_finished = Arc::new(AtomicBool::new(false));
+    let page_finished_cb = Arc::clone(&page_finished);
+
     if WebviewWindowBuilder::new(&app, HARVEST_WINDOW_LABEL, WebviewUrl::External(url))
         .title("")
         .inner_size(1.0, 1.0)
@@ -1319,73 +1518,88 @@ pub async fn reharvest() -> bool {
         .focused(false)
         .skip_taskbar(true)
         .data_directory(youtube_profile_dir())
+        .on_page_load(move |_window, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Finished {
+                page_finished_cb.store(true, Ordering::Release);
+            }
+        })
         .build()
         .is_err()
     {
         return false;
     }
-    // Give the page a moment to actually load and be answered before reading the
-    // jar. Harvesting instantly would capture the pre-request cookies — the very
-    // staleness this exists to cure — and the old early break at attempt 3 made
-    // that near-certain now that a real navigation is involved.
-    tokio::time::sleep(Duration::from_millis(1200)).await;
 
     let mut found = false;
-    // ~9s of budget. A cold youtube.com load on a slow link takes seconds, and
-    // giving up early costs a re-login the user did not need.
-    for _ in 0..30 {
+    let mut finished_ticks: u32 = 0;
+    let mut latest_auth_map: Option<HashMap<String, String>> = None;
+    const MAX_TICKS: u32 = 34; // ~10.2s total budget on slow/VPN links.
+    for tick in 0..MAX_TICKS {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        if !has_stored_session() {
+            break;
+        }
+        let finished = page_finished.load(Ordering::Acquire);
+        if finished {
+            finished_ticks += 1;
+        }
         if let Ok(map) = fetch_cookies_from_window(&app, HARVEST_WINDOW_LABEL, &[]).await {
-            if has_auth_set(&map) {
-                let prev = stored_identity();
-                let sess = YouTubeSession {
-                    cookies: map,
-                    // Carried forward only provisionally. The identity probe below
-                    // drops both the moment it sees the active channel has changed,
-                    // which is exactly what a re-harvest after an in-app account
-                    // switch has to notice. This used to be the end of the story,
-                    // commented "a re-harvest replaces the cookies, not the
-                    // identity", and that is why a switch never showed up.
-                    account_name: account_name(),
-                    account_avatar: account_avatar(),
-                    complete: true,
-                    session_index: prev.session_index,
-                    delegated_session_id: prev.delegated_session_id,
-                    // Provisional for the same reason as the name and picture:
-                    // if the probe finds the active channel has changed, this is
-                    // dropped along with them rather than left pointing at the
-                    // channel the member just switched away from.
-                    account_channel_id: account_channel_id(),
-                    channel_id_checked: channel_id_checked(),
-                    account_handle: account_handle(),
-                    handle_checked: handle_checked(),
-                };
-                // Only over a session still stored: a sign-out while this ran is
-                // not undone by it.
-                let kept = match session_cell().lock() {
-                    Ok(mut s) if s.is_some() => {
-                        *s = Some(sess.clone());
-                        true
-                    }
-                    _ => false,
-                };
-                if kept {
-                    persist(&sess);
-                    // A sign-out landing between the two writes cleared the disk
-                    // copy before this one was made; take it back off.
-                    if !has_stored_session() {
-                        clear_persisted();
-                    }
+            let has_auth = has_auth_set(&map);
+            if has_auth {
+                let rotated = psidts_rotated(&before_psidts, &map);
+                latest_auth_map = Some(map);
+                // Break immediately once YouTube rotates `__Secure-*PSIDTS`, or
+                // after a short post-load grace (~900ms) for `RotateCookies`.
+                if rotated || finished_ticks >= 3 {
+                    break;
                 }
-                found = kept;
+            } else if finished_ticks >= 2 {
+                // `youtube.com` finished loading and the profile has no auth set:
+                // genuinely signed out, so exit fast instead of burning the 10s budget.
+                latest_auth_map = None;
                 break;
             }
+        } else if finished_ticks >= 3 && tick >= 6 {
+            break;
         }
-        tokio::time::sleep(Duration::from_millis(300)).await;
     }
+
+    if let Some(map) = latest_auth_map {
+        let prev = stored_identity();
+        let sess = YouTubeSession {
+            cookies: map,
+            account_name: account_name(),
+            account_avatar: account_avatar(),
+            complete: true,
+            session_index: prev.session_index,
+            delegated_session_id: prev.delegated_session_id,
+            account_channel_id: account_channel_id(),
+            channel_id_checked: channel_id_checked(),
+            account_handle: account_handle(),
+            handle_checked: handle_checked(),
+        };
+        // Only over a session still stored: a sign-out while this ran is
+        // not undone by it.
+        let kept = match session_cell().lock() {
+            Ok(mut s) if s.is_some() => {
+                *s = Some(sess.clone());
+                true
+            }
+            _ => false,
+        };
+        if kept {
+            persist(&sess);
+            if !has_stored_session() {
+                clear_persisted();
+            }
+        }
+        found = kept;
+    }
+
     if let Some(window) = app.get_webview_window(HARVEST_WINDOW_LABEL) {
         let _ = window.destroy();
     }
     if found {
+        note_harvest_success();
         // Fresh cookies in hand, ask YouTube who this session now acts as. Nothing
         // else notices a channel switch: it leaves the jar untouched.
         refresh_identity().await;
@@ -1947,5 +2161,67 @@ mod sign_in_tests {
             !is_new_session(&twin, Some("old")),
             "the leftover is known by its secure twin too"
         );
+    }
+
+    #[test]
+    fn authorization_header_emits_all_present_sapisid_schemes() {
+        let ts = 1_700_000_000;
+        let full = jar(&[
+            ("SAPISID", "base-token"),
+            ("__Secure-1PAPISID", "p1-token"),
+            ("__Secure-3PAPISID", "p3-token"),
+        ]);
+        let header = authorization_header(&full, ts).expect("auth header");
+        let parts: Vec<&str> = header.split(' ').collect();
+        assert_eq!(parts.len(), 6, "expected 3 scheme/value pairs: {header}");
+        assert_eq!(parts[0], "SAPISIDHASH");
+        assert!(parts[1].starts_with(&format!("{ts}_")));
+        assert_eq!(parts[2], "SAPISID1PHASH");
+        assert!(parts[3].starts_with(&format!("{ts}_")));
+        assert_eq!(parts[4], "SAPISID3PHASH");
+        assert!(parts[5].starts_with(&format!("{ts}_")));
+        assert_ne!(parts[1], parts[3]);
+        assert_ne!(parts[3], parts[5]);
+
+        let secure_only = jar(&[("__Secure-3PAPISID", "p3-only")]);
+        let h2 = authorization_header(&secure_only, ts).expect("secure-only auth header");
+        assert!(h2.contains("SAPISIDHASH "));
+        assert!(!h2.contains("SAPISID1PHASH"));
+        assert!(h2.contains("SAPISID3PHASH "));
+
+        assert!(authorization_header(&jar(&[("APISID", "a")]), ts).is_none());
+    }
+
+    #[test]
+    fn cookie_header_has_no_trailing_semicolon() {
+        let single = jar(&[("SAPISID", "abc")]);
+        assert_eq!(cookie_header(&single), "SAPISID=abc");
+
+        let multi = jar(&[("SAPISID", "abc"), ("APISID", "def")]);
+        let rendered = cookie_header(&multi);
+        assert!(!rendered.ends_with(';'), "cookie header must not end with `;`: {rendered}");
+        assert!(rendered.contains("; "), "pairs must be separated by `; `: {rendered}");
+    }
+
+    #[test]
+    fn psidts_rotation_detects_cookie_refresh() {
+        let old = jar(&[
+            ("SAPISID", "s"),
+            ("__Secure-1PSIDTS", "old-1"),
+            ("__Secure-3PSIDTS", "old-3"),
+        ]);
+        let before = psidts_pair(&old);
+        assert!(!psidts_rotated(&before, &old), "unchanged jar is not rotated");
+
+        let rotated_1 = jar(&[
+            ("SAPISID", "s"),
+            ("__Secure-1PSIDTS", "new-1"),
+            ("__Secure-3PSIDTS", "old-3"),
+        ]);
+        assert!(psidts_rotated(&before, &rotated_1));
+
+        let absent_before = psidts_pair(&jar(&[("SAPISID", "s")]));
+        assert!(psidts_rotated(&absent_before, &old));
+        assert!(!psidts_rotated(&absent_before, &jar(&[("SAPISID", "s")])));
     }
 }

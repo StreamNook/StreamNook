@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { LiveDot } from '../ui/LiveDot';
 import { ProviderLogo } from '../ProviderLogo';
 import { totalViewers, type SourceLive } from '../../utils/tabLive';
+import { useT } from '../../i18n';
+import { useFormat } from '../../i18n/format';
 
 // A clean, aggregate viewer counter for the MultiChat title bar: total live
 // viewers across every open source, with a per-stream breakdown on hover. It
@@ -10,6 +12,8 @@ import { totalViewers, type SourceLive } from '../../utils/tabLive';
 // tab strip's live dots read, so it asks nothing of any platform itself.
 
 export default function ViewerCounter({ stats }: { stats: SourceLive[] }) {
+  const t = useT();
+  const fmt = useFormat();
   const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(null);
 
   const total = useMemo(() => totalViewers(stats), [stats]);
@@ -30,7 +34,7 @@ export default function ViewerCounter({ stats }: { stats: SourceLive[] }) {
         className="flex items-center gap-1.5 rounded px-2 py-0.5 text-xs text-textSecondary transition-colors hover:bg-white/5 hover:text-textPrimary"
       >
         {liveCount > 0 && <LiveDot />}
-        <span className="font-medium tabular-nums">{total.toLocaleString()}</span>
+        <span className="font-medium tabular-nums">{fmt.number(total)}</span>
       </button>
       {anchor &&
         createPortal(
@@ -41,7 +45,9 @@ export default function ViewerCounter({ stats }: { stats: SourceLive[] }) {
             style={{ top: anchor.top, left: anchor.left, backdropFilter: 'none', WebkitBackdropFilter: 'none' }}
           >
             <div className="px-2 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-white/50">
-              Viewers{liveCount > 0 ? ` · ${total.toLocaleString()} watching` : ''}
+              {liveCount > 0
+                ? t('viewer-counter-heading-watching', { total: fmt.number(total) })
+                : t('viewer-counter-heading')}
             </div>
             {stats.map((s) => (
               <div key={s.key} className="flex items-center gap-2 rounded-lg px-2 py-2 text-xs">
@@ -49,10 +55,10 @@ export default function ViewerCounter({ stats }: { stats: SourceLive[] }) {
                 <span className="min-w-0 flex-1 truncate text-textSecondary">{s.name}</span>
                 {s.isLive ? (
                   <span className="font-medium tabular-nums text-textPrimary">
-                    {(s.count ?? 0).toLocaleString()}
+                    {fmt.number(s.count ?? 0)}
                   </span>
                 ) : (
-                  <span className="text-[10px] uppercase tracking-wide text-textMuted">offline</span>
+                  <span className="text-[10px] uppercase tracking-wide text-textMuted">{t('viewer-counter-offline')}</span>
                 )}
               </div>
             ))}

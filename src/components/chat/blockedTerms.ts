@@ -4,6 +4,7 @@
 // file only holds the list while a sheet is open and runs the two writes.
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { t as defaultT, type TranslateFn } from '../../i18n';
 
 export interface BlockedTermRow {
   id: string;
@@ -21,10 +22,10 @@ export const BLOCKED_TERM_MIN = 2;
 export const BLOCKED_TERM_MAX = 500;
 
 /** Why Twitch would refuse this phrase for its length, or null when it fits. */
-export function blockedTermProblem(text: string): string | null {
+export function blockedTermProblem(text: string, t: TranslateFn = defaultT): string | null {
   const length = [...text.trim()].length;
-  if (length < BLOCKED_TERM_MIN) return `Use at least ${BLOCKED_TERM_MIN} characters.`;
-  if (length > BLOCKED_TERM_MAX) return `Keep it to ${BLOCKED_TERM_MAX} characters or fewer.`;
+  if (length < BLOCKED_TERM_MIN) return t('blocked-terms-too-short', { min: BLOCKED_TERM_MIN });
+  if (length > BLOCKED_TERM_MAX) return t('blocked-terms-too-long', { max: BLOCKED_TERM_MAX });
   return null;
 }
 
@@ -35,7 +36,7 @@ export function filterBlockedTerms(rows: BlockedTermRow[], query: string): Block
   return rows.filter((r) => r.text.toLowerCase().includes(wanted));
 }
 
-const words = (err: unknown) => (typeof err === 'string' && err ? err : 'That did not go through');
+const words = (err: unknown) => (typeof err === 'string' && err ? err : defaultT('blocked-terms-failed'));
 
 /**
  * The list, read once when the sheet mounts. `busy` names the write in flight
@@ -87,7 +88,7 @@ export function useBlockedTerms(broadcasterId: string) {
         setRows(await invoke<BlockedTermRow[]>('list_blocked_terms', { broadcasterId }));
         setError(null);
       } catch {
-        setNote(`Blocked “${phrase}”. The list did not refresh; reopen it to see it.`);
+        setNote(defaultT('blocked-terms-not-refreshed', { phrase }));
       } finally {
         setBusy(null);
       }

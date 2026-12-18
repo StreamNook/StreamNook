@@ -1,6 +1,7 @@
 // Pure rules the phone's inbox draws with: row keys, which ids a row marks as
 // seen, paging, the counts' revision, and a whisper row's words. Kept apart
 // from the components so they are tested without a page.
+import type { TranslateFn } from '../../i18n';
 import type {
   InboxFilterId,
   InboxItem,
@@ -58,21 +59,21 @@ export function nextCounts(cur: CountsState, total: number, rev: number): Counts
   return { unreadTotal: total, countsRev: rev };
 }
 
-export function whisperName(m: Pick<WhisperRowMeta, 'user_name' | 'user_login'>): string {
-  return m.user_name || m.user_login || 'Someone';
+export function whisperName(m: Pick<WhisperRowMeta, 'user_name' | 'user_login'>, t: TranslateFn): string {
+  return m.user_name || m.user_login || t('m-inbox-model-someone');
 }
 
 /** A whisper row's second line when it has no emotes: the newest message,
  *  yours marked as yours. */
-export function whisperPreview(m: Pick<WhisperRowMeta, 'last_text' | 'last_is_sent'>): string {
+export function whisperPreview(m: Pick<WhisperRowMeta, 'last_text' | 'last_is_sent'>, t: TranslateFn): string {
   if (!m.last_text) return '';
-  return m.last_is_sent ? `You: ${m.last_text}` : m.last_text;
+  return m.last_is_sent ? t('m-inbox-model-you-said', { text: m.last_text }) : m.last_text;
 }
 
 export function faceOfEntry(e: MentionEntry): FaceInfo {
   return { name: e.sender_name || e.sender_login || '?', color: e.sender_color ?? null, kind: e.kind };
 }
 
-export function faceOfWhisper(m: WhisperRowMeta): FaceInfo {
-  return { name: whisperName(m), color: m.color, kind: 'whisper' };
+export function faceOfWhisper(m: WhisperRowMeta, t: TranslateFn): FaceInfo {
+  return { name: whisperName(m, t), color: m.color, kind: 'whisper' };
 }

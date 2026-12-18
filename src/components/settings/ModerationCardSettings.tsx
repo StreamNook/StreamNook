@@ -6,6 +6,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Plus, Trash2 } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
+import { useT } from '../../i18n';
 import { Logger } from '../../utils/logger';
 import type { ModCardAction } from '../../types';
 import { SegmentedSelect, SettingsRow, SettingsSection, SettingsSubGroup } from './_primitives';
@@ -25,7 +26,10 @@ const LENGTHS: [number, string][] = [
   [43200, '12h'], [86400, '1d'], [259200, '3d'], [604800, '1w'], [1209600, '2w'],
 ];
 const KINDS: [ModCardAction['kind'], string][] = [
-  ['timeout', 'Timeout'], ['ban', 'Ban'], ['unban', 'Unban'], ['warn', 'Warning'],
+  ['timeout', 'moderation-card-settings-kind-timeout'],
+  ['ban', 'moderation-card-settings-kind-ban'],
+  ['unban', 'moderation-card-settings-kind-unban'],
+  ['warn', 'moderation-card-settings-kind-warning'],
 ];
 
 /** A length as every step names it: one unit when it divides evenly ("10m",
@@ -51,6 +55,7 @@ const CUSTOM = -1;
  *  Enter adds it; an unreadable entry keeps the field with a red edge, Rust's
  *  words under it and the text selected for the next try; Escape gives up. */
 function TypedLength({ onLength, onDone }: { onLength: (seconds: number) => void; onDone: () => void }) {
+  const t = useT();
   const [text, setText] = useState('');
   const [refusal, setRefusal] = useState<string | null>(null);
   const ref = useRef<HTMLInputElement>(null);
@@ -60,7 +65,7 @@ function TypedLength({ onLength, onDone }: { onLength: (seconds: number) => void
       if (step.seconds) onLength(step.seconds);
       onDone();
     } catch (err) {
-      setRefusal(typeof err === 'string' ? err : 'Type a length like 45m, 2h or 3d, up to 14 days.');
+      setRefusal(typeof err === 'string' ? err : t('moderation-card-settings-type-hint'));
       ref.current?.select();
     }
   };
@@ -107,6 +112,7 @@ function LengthSelect({
   className: string;
   label: string;
 }) {
+  const t = useT();
   const [typing, setTyping] = useState(false);
   if (typing) return <TypedLength onLength={onPick} onDone={() => setTyping(false)} />;
   const shown = LENGTHS.some(([v]) => v === value) ? LENGTHS : [...LENGTHS, [value, lengthLabel(value)] as [number, string]].sort((a, b) => a[0] - b[0]);
@@ -121,7 +127,7 @@ function LengthSelect({
       }}
       className={className}
     >
-      <option value={CUSTOM}>Custom length…</option>
+      <option value={CUSTOM}>{t('moderation-card-settings-custom-length')}</option>
       {shown.map(([v, l]) => (
         <option key={v} value={v} disabled={v !== value && taken.includes(v)}>
           {l}
@@ -137,6 +143,7 @@ const setFields = (changes: Record<string, unknown>) =>
 /** Moderating Messages: the swipe (its style, reach and steps) and the hold
  *  menu's Delete, Timeout and Ban, each on or off. */
 function SwipeModerateSettings() {
+  const t = useT();
   const design = useAppStore((s) => s.settings.chat_design);
   const resetFor = useSettingReset();
   const on = design?.mod_slider ?? true;
@@ -153,7 +160,7 @@ function SwipeModerateSettings() {
       await invoke('edit_mod_slider_timeouts', { op, seconds });
       setRefusal(null);
     } catch (err) {
-      setRefusal(typeof err === 'string' ? err : 'That length could not be saved');
+      setRefusal(typeof err === 'string' ? err : t('moderation-card-settings-save-failed'));
     }
   };
   const chip = 'flex h-8 items-center gap-1 rounded-full px-3 text-[13px] font-semibold';
@@ -164,7 +171,7 @@ function SwipeModerateSettings() {
     >
       <SettingsRow
         title="Swipe to moderate"
-        description={`Swipe ${flipped ? 'left' : 'right'} on a message; pull further for a longer timeout. Ban needs a short hold.`}
+        description={flipped ? t('moderation-card-settings-swipe-desc-left') : t('moderation-card-settings-swipe-desc-right')}
         control={<Toggle enabled={on} onChange={() => void setFields({ 'chat_design.mod_slider': !on })} />}
         onReset={resetFor(['chat_design.mod_slider', true])}
       />
@@ -208,7 +215,7 @@ function SwipeModerateSettings() {
                 className={`${chip} ${withDelete ? 'bg-surface text-textPrimary' : 'border border-textMuted/40 text-textMuted'}`}
                 aria-pressed={withDelete}
               >
-                Delete
+                {t('common-delete')}
               </button>
               {timeouts.map((secs) => (
                 <button
@@ -217,7 +224,7 @@ function SwipeModerateSettings() {
                   disabled={timeouts.length <= 1}
                   onClick={() => void edit('remove', secs)}
                   className={`${chip} bg-surface text-textPrimary`}
-                  aria-label={`Remove ${lengthLabel(secs)}`}
+                  aria-label={t('moderation-card-settings-remove', { length: lengthLabel(secs) })}
                 >
                   {lengthLabel(secs)}
                   {timeouts.length > 1 && <span className="text-[10px] text-textMuted">✕</span>}
@@ -228,7 +235,7 @@ function SwipeModerateSettings() {
                   <TypedLength onLength={(secs) => void edit('add', secs)} onDone={() => setAdding(false)} />
                 ) : (
                   <select
-                    aria-label="Add a length"
+                    aria-label={t('moderation-card-settings-add-length')}
                     value=""
                     onChange={(e) => {
                       const next = Number(e.target.value);
@@ -238,9 +245,9 @@ function SwipeModerateSettings() {
                     className="h-8 w-[72px] appearance-none rounded-full border border-dashed border-accent/40 bg-transparent px-3 text-center text-[13px] font-medium text-accent outline-none"
                   >
                     <option value="" disabled>
-                      + Add
+                      {t('moderation-card-settings-add-option')}
                     </option>
-                    <option value={CUSTOM}>Custom length…</option>
+                    <option value={CUSTOM}>{t('moderation-card-settings-custom-length')}</option>
                     {LENGTHS.filter(([v]) => !timeouts.includes(v)).map(([v, l]) => (
                       <option key={v} value={v}>
                         {l}
@@ -254,7 +261,7 @@ function SwipeModerateSettings() {
                 className={`${chip} ${withBan ? 'bg-error/[0.14] text-error' : 'border border-textMuted/40 text-textMuted'}`}
                 aria-pressed={withBan}
               >
-                Ban
+                {t('moderation-card-settings-kind-ban')}
               </button>
             </div>
             {refusal && <p className="mt-1.5 text-[12px] text-error">{refusal}</p>}
@@ -314,16 +321,58 @@ const lengthClass = IS_MOBILE
   ? 'h-9 min-w-0 flex-1 appearance-none rounded-[10px] bg-surface text-center text-[14px] font-semibold text-textPrimary outline-none'
   : 'glass-input h-8 min-w-0 flex-1 appearance-none text-center text-xs font-semibold text-textPrimary';
 
-/** Settings > Moderation on the phone: the swipe, then the user card's
- *  buttons. Desktop mounts only the card section (`UserCardSettings`). */
+export function RemovedMessagesSettings({
+  onPatch,
+}: {
+  onPatch?: (patch: { show_mod_messages?: boolean; ignore_clear_chat?: boolean }) => void;
+} = {}) {
+  const moderation = useAppStore((s) => s.settings.moderation);
+  const resetFor = useSettingReset();
+  const showNotices = moderation?.show_mod_messages ?? false;
+  const hideStrike = moderation?.ignore_clear_chat ?? false;
+  const toggleNotices = () => {
+    const next = !showNotices;
+    if (onPatch) onPatch({ show_mod_messages: next });
+    else void setFields({ 'moderation.show_mod_messages': next });
+  };
+  const toggleStrike = () => {
+    const next = !hideStrike;
+    if (onPatch) onPatch({ ignore_clear_chat: next });
+    else void setFields({ 'moderation.ignore_clear_chat': next });
+  };
+  return (
+    <SettingsSection
+      label="Removed Messages"
+      description="How timeouts, bans, and deletions show up inside the chat itself. By default a removed message stays in place with a strikethrough."
+    >
+      <SettingsRow
+        title="Action notices"
+        description="Announces mod actions inline: an extra row in chat when a mod times someone out, bans, or deletes a message. Stacks on top of the strikethrough you already see."
+        control={<Toggle enabled={showNotices} onChange={toggleNotices} />}
+        onReset={resetFor(['moderation.show_mod_messages', false])}
+      />
+      <SettingsRow
+        title="Hide strikethrough"
+        description="Banned, timed-out, and deleted messages stay exactly as they were, with no line through them."
+        control={<Toggle enabled={hideStrike} onChange={toggleStrike} />}
+        onReset={resetFor(['moderation.ignore_clear_chat', false])}
+      />
+    </SettingsSection>
+  );
+}
+
+/** Settings > Moderation on the phone: the swipe, removed-message notices,
+ *  then the user card's buttons. Desktop mounts only the card section (`UserCardSettings`). */
 const ModerationCardSettings = () => (
   <div className="space-y-6">
     <SwipeModerateSettings />
+    <RemovedMessagesSettings />
     <UserCardSettings />
   </div>
 );
 
 export const UserCardSettings = () => {
+  const t = useT();
   const moderation = useAppStore((s) => s.settings.moderation);
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -343,7 +392,7 @@ export const UserCardSettings = () => {
       await invoke('set_card_timeout_length', { index, seconds });
       setRefusal(null);
     } catch (err) {
-      setRefusal(typeof err === 'string' ? err : 'That length could not be saved');
+      setRefusal(typeof err === 'string' ? err : t('moderation-card-settings-save-failed'));
     }
   };
 
@@ -360,13 +409,13 @@ export const UserCardSettings = () => {
     >
       <SettingsRow
         title="Timeout lengths"
-        description={`${IS_MOBILE ? 'Tap' : 'Pick'} one to change it. Every quick timeout uses the same four.`}
+        description={IS_MOBILE ? t('moderation-card-settings-lengths-desc-tap') : t('moderation-card-settings-lengths-desc-pick')}
       >
         <div className="flex gap-[7px]">
           {four.map((seconds, index) => (
             <LengthSelect
               key={index}
-              label={`Timeout length ${index + 1}`}
+              label={t('moderation-card-settings-length-n', { n: index + 1 })}
               value={seconds}
               taken={four}
               onPick={(next) => void setLength(index, next)}
@@ -390,32 +439,32 @@ export const UserCardSettings = () => {
                     IS_MOBILE ? 'grid-cols-2 [&>*:first-child]:col-span-2' : 'grid-cols-[minmax(0,1fr)_auto_auto]'
                   }`}
                 >
-                  <FieldLabel text="Button label">
+                  <FieldLabel text={t('moderation-card-settings-button-label')}>
                     <EntryInput
                       value={a.label ?? ''}
                       save={saveField(a.id, 'label')}
                       maxLength={24}
-                      placeholder="For example, Spoilers"
+                      placeholder={t('moderation-card-settings-label-example')}
                       className={`${fieldClass} w-full`}
                     />
                   </FieldLabel>
-                  <FieldLabel text="What it does">
+                  <FieldLabel text={t('moderation-card-settings-what-it-does')}>
                     <select
                       value={a.kind}
                       onChange={(e) => void editActions({ op: 'update', id: a.id, patch: { kind: e.target.value } })}
                       className={`${selectClass} w-full`}
                     >
-                      {KINDS.map(([value, label]) => (
+                      {KINDS.map(([value, labelKey]) => (
                         <option key={value} value={value}>
-                          {label}
+                          {t(labelKey)}
                         </option>
                       ))}
                     </select>
                   </FieldLabel>
                   {a.kind === 'timeout' && (
-                    <FieldLabel text="Length">
+                    <FieldLabel text={t('moderation-card-settings-length')}>
                       <LengthSelect
-                        label="Timeout length"
+                        label={t('moderation-card-settings-timeout-length')}
                         value={a.seconds ?? 600}
                         onPick={(next) => void editActions({ op: 'update', id: a.id, patch: { seconds: next } })}
                         className={`${selectClass} w-full min-w-[96px]`}
@@ -425,19 +474,19 @@ export const UserCardSettings = () => {
                 </div>
                 <button
                   type="button"
-                  aria-label="Remove this button"
+                  aria-label={t('moderation-card-settings-remove-button')}
                   onClick={() => void editActions({ op: 'remove', id: a.id })}
                   className="mt-[22px] rounded-md p-2 text-textMuted transition-colors hover:bg-white/5 hover:text-error active:text-textPrimary"
                 >
                   <Trash2 size={15} />
                 </button>
               </div>
-              <FieldLabel text={a.kind === 'warn' ? 'Reason they see (asked each time when empty)' : 'Reason they see (optional)'}>
+              <FieldLabel text={a.kind === 'warn' ? t('moderation-card-settings-reason-warn') : t('moderation-card-settings-reason-optional')}>
                 <EntryInput
                   value={a.reason ?? ''}
                   save={saveField(a.id, 'reason')}
                   maxLength={500}
-                  placeholder="For example, no spoilers please"
+                  placeholder={t('moderation-card-settings-reason-example')}
                   className={`${fieldClass} w-full`}
                 />
               </FieldLabel>
@@ -450,7 +499,7 @@ export const UserCardSettings = () => {
               className="flex h-9 items-center gap-1.5 text-[13.5px] font-medium text-accent"
             >
               <Plus size={15} />
-              Add a button
+              {t('moderation-card-settings-add-button')}
             </button>
           )}
         </div>

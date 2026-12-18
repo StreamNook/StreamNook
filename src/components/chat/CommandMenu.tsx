@@ -40,48 +40,39 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import type { CommandDefinition } from '../../utils/chatCommands';
+import { commandDescription, commandDetails, type CommandDefinition } from '../../utils/chatCommands';
 import { renderCommandUsage } from './CommandAutocomplete';
 import { Tooltip } from '../ui/Tooltip';
 import { isImeComposing } from '../../utils/imeComposing';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
+import { useT, type TranslateFn } from '../../i18n';
 
 type Category = CommandDefinition['category'];
 type RailKey = 'all' | Category;
 
 export const CATEGORY_ORDER: Category[] = ['Everyone', 'Moderator', 'Chat Flow', 'Engagement', 'Channel', 'Broadcaster', '7TV editor', 'Custom'];
 
-export const RAIL: { key: RailKey; label: string; icon: LucideIcon; blurb: string }[] = [
-  {
-    key: 'all',
-    label: 'All commands',
-    icon: LayoutGrid,
-    blurb: 'Every command, with the ones that need a role in this channel dimmed.',
-  },
-  { key: 'Everyone', label: 'Everyone', icon: Users, blurb: 'Commands any viewer can use.' },
-  { key: 'Moderator', label: 'Moderator', icon: Shield, blurb: 'Bans, timeouts, pins and AutoMod terms.' },
-  {
-    key: 'Chat Flow',
-    label: 'Chat modes',
-    icon: SlidersHorizontal,
-    blurb: 'Slow, followers-only, sub-only and emote-only modes.',
-  },
-  { key: 'Engagement', label: 'Engagement', icon: Megaphone, blurb: 'Announcements and shoutouts.' },
-  { key: 'Channel', label: 'Channel', icon: Clapperboard, blurb: 'Polls, predictions, title and category.' },
-  { key: 'Broadcaster', label: 'Broadcaster', icon: Radio, blurb: 'Raids, ads, markers and your team.' },
-  { key: '7TV editor', label: '7TV editor', icon: Smile, blurb: "Add, remove and rename emotes in this channel's 7TV set." },
-  { key: 'Custom', label: 'Your commands', icon: Sparkles, blurb: 'Custom commands from Settings, Chat, Custom Commands.' },
+export const RAIL: { key: RailKey; labelKey: string; icon: LucideIcon; blurbKey: string }[] = [
+  { key: 'all', labelKey: 'command-menu-rail-all', icon: LayoutGrid, blurbKey: 'command-menu-blurb-all' },
+  { key: 'Everyone', labelKey: 'command-menu-rail-everyone', icon: Users, blurbKey: 'command-menu-blurb-everyone' },
+  { key: 'Moderator', labelKey: 'command-menu-rail-moderator', icon: Shield, blurbKey: 'command-menu-blurb-moderator' },
+  { key: 'Chat Flow', labelKey: 'command-menu-rail-chat-modes', icon: SlidersHorizontal, blurbKey: 'command-menu-blurb-chat-modes' },
+  { key: 'Engagement', labelKey: 'command-menu-rail-engagement', icon: Megaphone, blurbKey: 'command-menu-blurb-engagement' },
+  { key: 'Channel', labelKey: 'command-menu-rail-channel', icon: Clapperboard, blurbKey: 'command-menu-blurb-channel' },
+  { key: 'Broadcaster', labelKey: 'command-menu-rail-broadcaster', icon: Radio, blurbKey: 'command-menu-blurb-broadcaster' },
+  { key: '7TV editor', labelKey: 'command-menu-rail-7tv-editor', icon: Smile, blurbKey: 'command-menu-blurb-7tv-editor' },
+  { key: 'Custom', labelKey: 'command-menu-rail-custom', icon: Sparkles, blurbKey: 'command-menu-blurb-custom' },
 ];
 
 const WHO: Record<Category, string> = {
-  Everyone: 'Anyone can use this',
-  Moderator: 'Moderators and the broadcaster',
-  'Chat Flow': 'Moderators and the broadcaster',
-  Engagement: 'Moderators and the broadcaster',
-  Channel: 'The broadcaster, editors and moderators',
-  Broadcaster: 'Broadcaster only',
-  '7TV editor': 'Editors of this channel on 7TV',
-  Custom: 'Your own command',
+  Everyone: 'command-menu-who-everyone',
+  Moderator: 'command-menu-who-mods',
+  'Chat Flow': 'command-menu-who-mods',
+  Engagement: 'command-menu-who-mods',
+  Channel: 'command-menu-who-channel',
+  Broadcaster: 'command-menu-who-broadcaster',
+  '7TV editor': 'command-menu-who-7tv-editor',
+  Custom: 'command-menu-who-custom',
 };
 
 const EXPANDED_KEY = 'sn-command-menu-expanded';
@@ -105,7 +96,7 @@ export interface CommandBrowserProps {
 // What a locked command needs, in the words of the tag and the detail line. The rule matches
 // the core's `command_catalog::lock_for`: Twitch takes the owner's commands only from the
 // channel owner, so a moderator sees them locked too.
-export function lockFor(cmd: CommandDefinition, isModerator: boolean, isBroadcaster: boolean): { tag: string; line: string } | null {
+export function lockFor(cmd: CommandDefinition, isModerator: boolean, isBroadcaster: boolean): { tagKey: string; lineKey: string } | null {
   // Channel commands are never locked: who may use them depends on being an
   // editor, which chat never says, so Rust answers in words when it cannot.
   if (
@@ -117,15 +108,23 @@ export function lockFor(cmd: CommandDefinition, isModerator: boolean, isBroadcas
     return null;
   }
   if (cmd.category === 'Broadcaster' && !isBroadcaster) {
-    return { tag: 'Broadcaster', line: 'Needs the broadcaster in this channel' };
+    return { tagKey: 'command-menu-tag-broadcaster', lineKey: 'command-menu-needs-broadcaster' };
   }
-  if (!isModerator && !isBroadcaster) return { tag: 'Mods', line: 'Needs moderator status in this channel' };
+  if (!isModerator && !isBroadcaster) return { tagKey: 'command-menu-tag-mods', lineKey: 'command-menu-needs-moderator' };
   return null;
 }
 
-export function matches(cmd: CommandDefinition, q: string): boolean {
+export function matches(cmd: CommandDefinition, q: string, t: TranslateFn): boolean {
   if (!q) return true;
-  const hay = [cmd.name, cmd.usage, cmd.description, cmd.details ?? '', ...(cmd.examples ?? [])]
+  const hay = [
+    cmd.name,
+    cmd.usage,
+    cmd.description,
+    commandDescription(cmd, t),
+    cmd.details ?? '',
+    commandDetails(cmd, t) ?? '',
+    ...(cmd.examples ?? []),
+  ]
     .join(' ')
     .toLowerCase();
   return q.split(/\s+/).every((tok) => hay.includes(tok));
@@ -157,6 +156,7 @@ export const CommandBrowser = ({
   isModerator,
   isBroadcaster,
 }: CommandBrowserProps) => {
+  const t = useT();
   const [query, setQuery] = useState('');
   const [rail, setRail] = useState<RailKey>('all');
   const [selected, setSelected] = useState(0);
@@ -178,8 +178,8 @@ export const CommandBrowser = ({
   // A search looks across every category; the rail only narrows a browse.
   const visible = useMemo(() => {
     const pool = q || rail === 'all' ? commands : commands.filter((c) => c.category === rail);
-    return CATEGORY_ORDER.flatMap((cat) => pool.filter((c) => c.category === cat && matches(c, q)));
-  }, [commands, rail, q]);
+    return CATEGORY_ORDER.flatMap((cat) => pool.filter((c) => c.category === cat && matches(c, q, t)));
+  }, [commands, rail, q, t]);
   // Runs of one category, each row keeping its index in `visible` (selection
   // and the row refs are by that index).
   const sections = useMemo(() => {
@@ -193,8 +193,8 @@ export const CommandBrowser = ({
   }, [visible]);
 
   useEffect(() => {
-    const t = setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 30);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 30);
+    return () => clearTimeout(timer);
   }, [expanded]);
 
   useEffect(() => {
@@ -251,7 +251,12 @@ export const CommandBrowser = ({
     }
   };
 
-  const railBlurb = RAIL.find((r) => r.key === rail)?.blurb ?? '';
+  const railLabel = (category: Category) => {
+    const entry = RAIL.find((r) => r.key === category);
+    return entry ? t(entry.labelKey) : category;
+  };
+  const railBlurbKey =RAIL.find((r) => r.key === rail)?.blurbKey;
+  const railBlurb = railBlurbKey ? t(railBlurbKey) : '';
   const grouped = q || rail === 'all';
 
   const searchBar = (
@@ -265,15 +270,15 @@ export const CommandBrowser = ({
           setSelected(0);
         }}
         onKeyDown={onKey}
-        placeholder="Search commands, or what you want to do"
+        placeholder={t('command-menu-search-placeholder')}
         spellCheck={false}
         className="min-w-0 flex-1 bg-transparent text-[13px] text-textPrimary placeholder:text-textMuted focus:outline-none"
       />
-      <Tooltip content={expanded ? 'Back to the chat box' : 'More room'} side="bottom">
+      <Tooltip content={expanded ? t('command-menu-back-to-chat') : t('command-menu-more-room')} side="bottom">
         <button
           type="button"
           onClick={toggleExpanded}
-          aria-label={expanded ? 'Shrink the command menu' : 'Expand the command menu'}
+          aria-label={expanded ? t('command-menu-shrink') : t('command-menu-expand')}
           className={`${GLAZE_PILL} flex h-6 w-6 items-center justify-center`}
         >
           {expanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
@@ -283,7 +288,7 @@ export const CommandBrowser = ({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close"
+          aria-label={t('common-close')}
           className={`${GLAZE_PILL} flex h-6 w-6 items-center justify-center`}
         >
           <X size={14} />
@@ -329,7 +334,7 @@ export const CommandBrowser = ({
             {expanded && (
               <>
                 <span className={`min-w-0 flex-1 truncate text-[12.5px] ${active ? 'text-textPrimary' : ''}`}>
-                  {r.label}
+                  {t(r.labelKey)}
                 </span>
                 <span className="text-[10.5px] tabular-nums text-textMuted">{count}</span>
               </>
@@ -339,7 +344,7 @@ export const CommandBrowser = ({
         return expanded ? (
           button
         ) : (
-          <Tooltip key={r.key} content={r.key === 'all' ? r.label : `${r.label} · ${count}`} side="right">
+          <Tooltip key={r.key} content={r.key === 'all' ? t(r.labelKey) : `${t(r.labelKey)} · ${count}`} side="right">
             {button}
           </Tooltip>
         );
@@ -355,7 +360,7 @@ export const CommandBrowser = ({
       {!q && <div className="px-2 pb-1 pt-2.5 text-[11px] leading-snug text-textSecondary">{railBlurb}</div>}
       {visible.length === 0 && (
         <div className="px-2 py-8 text-center text-[12px] text-textSecondary">
-          Nothing matches. Try a word from what you want to do, like ban, slow or reminder.
+          {t('command-menu-empty')}
         </div>
       )}
       {sections.map((section) => (
@@ -374,12 +379,13 @@ export const CommandBrowser = ({
                   'var(--flyout-heading-fill, color-mix(in srgb, var(--color-background) calc(88% + (1 - var(--glass-strength)) * 12%), transparent))',
               }}
             >
-              {RAIL.find((r) => r.key === section.category)?.label ?? section.category}
+              {railLabel(section.category)}
             </div>
           )}
           {section.rows.map(({ cmd, index }) => {
             const isSel = index === selected;
             const lock = lockFor(cmd, isModerator, isBroadcaster);
+            const details = commandDetails(cmd, t);
             return (
               <div
                 key={`${cmd.category}:${cmd.name}`}
@@ -408,7 +414,7 @@ export const CommandBrowser = ({
                   {lock && (
                     <span className="mt-0.5 inline-flex flex-shrink-0 items-center gap-1 rounded-md border border-warning/35 bg-warning/[0.06] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-textPrimary">
                       <Lock size={9} />
-                      {lock.tag}
+                      {t(lock.tagKey)}
                     </span>
                   )}
                   {!lock && cmd.local && (
@@ -420,7 +426,7 @@ export const CommandBrowser = ({
                 <div
                   className={`mt-0.5 text-[11.5px] leading-snug text-textSecondary ${expanded ? 'line-clamp-2' : ''}`}
                 >
-                  {cmd.description}
+                  {commandDescription(cmd, t)}
                 </div>
                 {!expanded && (
                   <AnimatePresence initial={false}>
@@ -434,10 +440,10 @@ export const CommandBrowser = ({
                         className="overflow-hidden"
                       >
                         <div className="mt-2 flex flex-col gap-2 border-t border-borderSubtle pt-2">
-                          {cmd.details && <div className="text-[11.5px] leading-snug text-textSecondary">{cmd.details}</div>}
+                          {details && <div className="text-[11.5px] leading-snug text-textSecondary">{details}</div>}
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-textSecondary">
-                            <span>{WHO[cmd.category]}</span>
-                            <span>{cmd.local ? 'Runs in StreamNook only, nothing is sent to chat' : 'Sent to Twitch'}</span>
+                            <span>{t(WHO[cmd.category])}</span>
+                            <span>{cmd.local ? t('command-menu-runs-local-short') : t('command-menu-sent-to-twitch-short')}</span>
                           </div>
                           {cmd.examples && cmd.examples.length > 0 && (
                             <div className="flex flex-wrap gap-1.5">
@@ -450,7 +456,7 @@ export const CommandBrowser = ({
                                     {ex}
                                   </code>
                                 ) : (
-                                  <Tooltip key={ex} content="Put this in the chat box" describe>
+                                  <Tooltip key={ex} content={t('command-menu-put-in-chat-box')} describe>
                                     <button
                                       type="button"
                                       onClick={(e) => {
@@ -468,7 +474,7 @@ export const CommandBrowser = ({
                           )}
                           <div className="flex items-center gap-1.5 text-[10.5px] text-textSecondary">
                             {lock ? <Lock size={11} className="text-textSecondary" /> : <CornerDownLeft size={11} />}
-                            <span>{lock ? lock.line : `Enter or click puts /${cmd.name} in the box`}</span>
+                            <span>{lock ? t(lock.lineKey) : t('command-menu-enter-puts', { name: cmd.name })}</span>
                           </div>
                         </div>
                       </motion.div>
@@ -484,12 +490,13 @@ export const CommandBrowser = ({
   );
 
   const currentLock = current ? lockFor(current, isModerator, isBroadcaster) : null;
+  const currentDetails = current ? commandDetails(current, t) : undefined;
   const detail = current ? (
     <div className="custom-scrollbar flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">
-            {RAIL.find((r) => r.key === current.category)?.label ?? current.category}
+            {railLabel(current.category)}
           </div>
           <div className="mt-1 whitespace-normal break-words text-[19px] font-semibold leading-7 text-textPrimary">
             {renderCommandUsage(current.usage)}
@@ -498,7 +505,7 @@ export const CommandBrowser = ({
         {currentLock ? (
           <span className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-warning/35 bg-warning/[0.06] px-3 py-1.5 text-[11.5px] text-textPrimary">
             <Lock size={12} />
-            {currentLock.line}
+            {t(currentLock.lineKey)}
           </span>
         ) : (
           <button
@@ -508,24 +515,24 @@ export const CommandBrowser = ({
             style={ACCENT_FILL}
           >
             <CornerDownLeft size={13} />
-            Put /{current.name} in the box
+            {t('command-menu-put-in-box', { name: current.name })}
           </button>
         )}
       </div>
-      <p className="text-[13px] leading-relaxed text-textPrimary">{current.description}</p>
-      {current.details && <p className="text-[12.5px] leading-relaxed text-textSecondary">{current.details}</p>}
+      <p className="text-[13px] leading-relaxed text-textPrimary">{commandDescription(current, t)}</p>
+      {currentDetails && <p className="text-[12.5px] leading-relaxed text-textSecondary">{currentDetails}</p>}
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[12px]">
-        <dt className="text-textMuted">Who can use it</dt>
-        <dd className="text-textSecondary">{WHO[current.category]}</dd>
-        <dt className="text-textMuted">Where it runs</dt>
+        <dt className="text-textMuted">{t('command-menu-who-label')}</dt>
+        <dd className="text-textSecondary">{t(WHO[current.category])}</dd>
+        <dt className="text-textMuted">{t('command-menu-where-label')}</dt>
         <dd className="text-textSecondary">
-          {current.local ? 'Inside StreamNook only. Nothing is sent to the chat server.' : 'Sent to Twitch as a chat command.'}
+          {current.local ? t('command-menu-runs-local-long') : t('command-menu-sent-to-twitch-long')}
         </dd>
       </dl>
       {current.examples && current.examples.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">
-            {currentLock ? 'Examples' : 'Try one'}
+            {currentLock ? t('command-menu-examples') : t('command-menu-try-one')}
           </div>
           {current.examples.map((ex) =>
             currentLock ? (
@@ -540,7 +547,7 @@ export const CommandBrowser = ({
                 className={`${GLAZE_PILL} flex items-center justify-between gap-3 px-4 py-2 text-left`}
               >
                 <code className="min-w-0 flex-1 break-all font-mono text-[12px] text-textPrimary">{ex}</code>
-                <span className="flex-shrink-0 text-[10.5px] text-textSecondary">Insert</span>
+                <span className="flex-shrink-0 text-[10.5px] text-textSecondary">{t('command-menu-insert')}</span>
               </button>
             ),
           )}
@@ -549,15 +556,14 @@ export const CommandBrowser = ({
     </div>
   ) : (
     <div className="flex flex-1 items-center justify-center px-6 text-center text-[12.5px] text-textSecondary">
-      Pick a command on the left to read about it.
+      {t('command-menu-pick-prompt')}
     </div>
   );
 
   const footer = (
     <div className="flex items-center justify-between gap-2 border-t border-borderSubtle px-3 py-2 text-[10.5px] text-textSecondary">
       <span className="tabular-nums">
-        {visible.length} {visible.length === 1 ? 'command' : 'commands'}
-        {q ? ' match' : ''}
+        {t(q ? 'command-menu-count-match' : 'command-menu-count', { count: visible.length })}
       </span>
       <span className="flex flex-shrink-0 items-center gap-1">
         <kbd className={KBD}>↑↓</kbd>
@@ -585,7 +591,7 @@ export const CommandBrowser = ({
           ref={panelRef}
           role="dialog"
           aria-modal
-          aria-label="Chat commands"
+          aria-label={t('command-menu-label')}
           initial={{ opacity: 0, y: 10, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 10, scale: 0.98 }}
@@ -606,7 +612,7 @@ export const CommandBrowser = ({
   }
 
   return (
-    <div ref={panelRef} role="region" aria-label="Chat commands" className="flex min-h-0 flex-1 flex-col">
+    <div ref={panelRef} role="region" aria-label={t('command-menu-label')} className="flex min-h-0 flex-1 flex-col">
       {searchBar}
       <div className="flex min-h-0 flex-1">
         {railColumn}

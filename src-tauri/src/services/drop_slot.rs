@@ -1,7 +1,8 @@
 //! One watch earns drops at a time. While Autopilot collects on a channel, the
-//! stream on screen reports drop time (the drop-shaped minute-watched and the
-//! segment requests of `drop_playback`) only when it can earn something itself;
-//! otherwise it sends the points report alone and leaves the slot to Autopilot.
+//! stream on screen leaves Twitch's single drop slot to Autopilot by default
+//! (except when the viewer opens Autopilot's own channel). When the viewer opts
+//! into `pause_for_watched_drops`, a stream on screen that earns drops of its
+//! own takes the slot instead and Autopilot pauses.
 //! The decision is `reports_drops`, over plain data; `reports_drops_now` reads
 //! the inputs. Desktop only: phones always report and Autopilot does not exist
 //! there.
@@ -17,6 +18,7 @@ use tauri::Manager;
 pub struct SlotInputs {
     pub autopilot_collecting: bool,
     pub autopilot_login: Option<String>,
+    pub pause_for_watched_drops: bool,
     pub on_screen_channel_id: String,
     pub on_screen_login: String,
     pub view_channel_id: String,
@@ -35,8 +37,16 @@ pub fn reports_drops(i: &SlotInputs) -> bool {
     {
         return true;
     }
+    if !i.pause_for_watched_drops {
+        return false;
+    }
     if !i.view_answered || i.view_channel_id != i.on_screen_channel_id {
-        return true;
+        // Hold briefly while watch_drops evaluates the newly opened stream
+        // (~200-500ms) instead of leaking a burst of drop_playback HEADs and
+        // minute-watched reports on every non-earning stream switch. Once
+        // watch_drops answers Some(true), model_rebuilt() immediately wakes
+        // drop_playback and pauses Autopilot.
+        return false;
     }
     i.earning_here
 }
@@ -49,9 +59,14 @@ pub struct SlotVerdict {
 pub async fn reports_drops_now(app: &AppHandle, channel_id: &str, login: &str) -> SlotVerdict {
     let slot = background_mode::autopilot_slot(app).await;
     let answer = watch_drops::answered_for(channel_id);
+    let pause_for_watched_drops = app
+        .try_state::<AppState>()
+        .and_then(|s| s.settings.lock().ok().map(|cfg| cfg.drops.pause_for_watched_drops))
+        .unwrap_or(false);
     let inputs = SlotInputs {
-        autopilot_collecting: slot.active && slot.channel_login.is_some(),
+        autopilot_collecting: slot.holding_slot,
         autopilot_login: slot.channel_login,
+        pause_for_watched_drops,
         on_screen_channel_id: channel_id.to_string(),
         on_screen_login: login.to_string(),
         view_channel_id: watch_drops::view_channel_id(),
@@ -166,6 +181,7 @@ mod tests {
         SlotInputs {
             autopilot_collecting: true,
             autopilot_login: Some("evilgood_ttv".into()),
+            pause_for_watched_drops: false,
             on_screen_channel_id: "42".into(),
             on_screen_login: "kaicenat".into(),
             view_channel_id: "42".into(),
@@ -189,17 +205,34 @@ mod tests {
     }
 
     #[test]
-    fn a_stream_that_earns_here_reports() {
+    fn by_default_even_an_earning_stream_holds_so_autopilot_keeps_going() {
         let mut i = base();
+        i.earning_here = true;
+        assert!(!reports_drops(&i));
+    }
+
+    #[test]
+    fn when_pause_for_watched_drops_is_on_an_earning_stream_reports() {
+        let mut i = base();
+        i.pause_for_watched_drops = true;
         i.earning_here = true;
         assert!(reports_drops(&i));
     }
 
     #[test]
-    fn until_the_model_has_answered_the_stream_reports() {
+    fn when_pause_for_watched_drops_is_on_a_non_earning_stream_still_holds() {
         let mut i = base();
+        i.pause_for_watched_drops = true;
+        i.earning_here = false;
+        assert!(!reports_drops(&i));
+    }
+
+    #[test]
+    fn until_the_model_has_answered_the_stream_holds_for_autopilot() {
+        let mut i = base();
+        i.pause_for_watched_drops = true;
         i.view_answered = false;
-        assert!(reports_drops(&i));
+        assert!(!reports_drops(&i));
     }
 
     #[test]
@@ -208,10 +241,18 @@ mod tests {
     }
 
     #[test]
-    fn a_view_for_another_channel_never_holds_the_report() {
+    fn a_view_for_another_channel_holds_until_current_channel_answers() {
         let mut i = base();
+        i.pause_for_watched_drops = true;
         i.view_channel_id = "7".into();
-        assert!(reports_drops(&i));
+        assert!(!reports_drops(&i));
+    }
+
+    #[test]
+    fn switching_autopilot_channels_keeps_holding_the_slot() {
+        let mut i = base();
+        i.autopilot_login = None; // mid-switch: holding_slot is still true
+        assert!(!reports_drops(&i));
     }
 
     #[test]

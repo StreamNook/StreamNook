@@ -7,21 +7,15 @@
 //! health-check/optimizer surface stayed behind, because the resolver races the
 //! whole pool per stream and the first valid answer wins anyway.
 
-/// Bundled relay bases, in the order 7.8.6 prioritized them. Order is only a
-/// tiebreaker for display: the resolver races every base at once.
+/// Bundled relay bases, pruned to the live, clean public pool (re-verified
+/// 2026-12-17: dead cdn-perfprod EU/NA/SA and eu3.luminous removed). Order is
+/// only a tiebreaker for display: the resolver races every base at once.
 const BUNDLED: &[(&str, &str)] = &[
     ("https://eu.luminous.dev", "EU"),
     ("https://eu2.luminous.dev", "EU"),
     ("https://twitch.nadeko.net", "RU"),
     ("https://lb-as.cdn-perfprod.com", "AS"),
     ("https://as.luminous.dev", "AS"),
-    ("https://lb-na.cdn-perfprod.com", "NA"),
-    ("https://lb-sa.cdn-perfprod.com", "SA"),
-    ("https://lb-eu.cdn-perfprod.com", "EU"),
-    ("https://lb-eu2.cdn-perfprod.com", "EU"),
-    ("https://lb-eu3.cdn-perfprod.com", "RU"),
-    ("https://lb-eu4.cdn-perfprod.com", "EU"),
-    ("https://lb-eu5.cdn-perfprod.com", "EU"),
 ];
 
 /// Every bundled base URL, without a trailing slash.
@@ -68,9 +62,9 @@ mod tests {
     #[test]
     fn bundled_pool_is_intact() {
         let pool = bundled();
-        assert_eq!(pool.len(), 12);
+        assert_eq!(pool.len(), 5);
         assert_eq!(
-            pool[..5],
+            pool,
             [
                 "https://eu.luminous.dev",
                 "https://eu2.luminous.dev",
@@ -86,7 +80,7 @@ mod tests {
     #[test]
     fn regions_resolve_with_or_without_a_trailing_slash() {
         assert_eq!(
-            region_for_base("https://lb-eu.cdn-perfprod.com"),
+            region_for_base("https://eu.luminous.dev"),
             Some("EU".into())
         );
         assert_eq!(

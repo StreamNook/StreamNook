@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef } from "react";
-import { useTooltipStore } from "../../stores/TooltipStore";
+import { useTooltipStore, type TooltipSlot } from "../../stores/TooltipStore";
 import { IS_MOBILE } from "../../utils/platform";
 
 export interface TooltipChildProps {
@@ -43,6 +43,8 @@ export interface TooltipProps {
    *  the name with aria-label. */
   describe?: boolean;
   gap?: number;
+  /** Use `'card'` for rich hover cards that can coexist with nested default tooltips. */
+  slot?: TooltipSlot;
 }
 
 export const Tooltip: React.FC<TooltipProps> = ({
@@ -56,6 +58,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
   suppressPointerFocus = false,
   describe = false,
   gap,
+  slot = "default",
 }) => {
   // Actions are stable for the store's lifetime, so these selectors never
   // re-render. (Reading them via useTooltipStore.getState() at render level
@@ -124,7 +127,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
     if (ownMenuOpen) return;
     scheduleShow(tooltipId, delay, () => {
       const rect = targetElement.getBoundingClientRect();
-      showTooltip(tooltipId, latestContent.current, rect, side, containerClassName, latestGap.current);
+      showTooltip(tooltipId, latestContent.current, rect, side, containerClassName, latestGap.current, slot);
     });
   };
 
@@ -216,7 +219,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
     }
     const targetElement = e.currentTarget as HTMLElement;
     const rect = targetElement.getBoundingClientRect();
-    showTooltip(tooltipId, content, rect, side, containerClassName, gap);
+    showTooltip(tooltipId, content, rect, side, containerClassName, gap, slot);
   };
 
   const handleBlur = (e: React.FocusEvent) => {

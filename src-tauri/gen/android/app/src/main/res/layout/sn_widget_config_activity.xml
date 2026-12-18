@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/sn_widget_bg"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:id="@+id/sn_cfg_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:textColor="@color/sn_widget_ink_primary"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/sn_cfg_scope_section"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/sn_widget_tile"
+            android:orientation="vertical"
+            android:padding="14dp">
+            <TextView
+                android:id="@+id/sn_cfg_scope_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/sn_widget_ink_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+            <RadioGroup
+                android:id="@+id/sn_cfg_scope_group"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp">
+                <RadioButton android:id="@+id/sn_cfg_scope_unowned" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/sn_widget_ink_primary" />
+                <RadioButton android:id="@+id/sn_cfg_scope_all" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/sn_widget_ink_primary" />
+            </RadioGroup>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/sn_cfg_filter_section"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/sn_widget_tile"
+            android:orientation="vertical"
+            android:padding="14dp">
+            <TextView
+                android:id="@+id/sn_cfg_filter_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/sn_widget_ink_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+            <RadioGroup
+                android:id="@+id/sn_cfg_filter_group"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp">
+                <RadioButton android:id="@+id/sn_cfg_filter_both" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/sn_widget_ink_primary" />
+                <RadioButton android:id="@+id/sn_cfg_filter_live" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/sn_widget_ink_primary" />
+                <RadioButton android:id="@+id/sn_cfg_filter_upcoming" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/sn_widget_ink_primary" />
+            </RadioGroup>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/sn_cfg_horizon_section"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/sn_widget_tile"
+            android:orientation="vertical"
+            android:padding="14dp">
+            <TextView
+                android:id="@+id/sn_cfg_horizon_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/sn_widget_ink_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+            <RadioGroup
+                android:id="@+id/sn_cfg_horizon_group"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp">
+                <RadioButton android:id="@+id/sn_cfg_horizon_any" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/sn_widget_ink_primary" />
+                <RadioButton android:id="@+id/sn_cfg_horizon_week" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/sn_widget_ink_primary" />
+                <RadioButton android:id="@+id/sn_cfg_horizon_day" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/sn_widget_ink_primary" />
+            </RadioGroup>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/sn_cfg_source_section"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/sn_widget_tile"
+            android:orientation="vertical"
+            android:padding="14dp">
+            <TextView
+                android:id="@+id/sn_cfg_source_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/sn_widget_ink_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+            <RadioGroup
+                android:id="@+id/sn_cfg_source_group"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp">
+                <RadioButton android:id="@+id/sn_cfg_source_recent" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/sn_widget_ink_primary" />
+                <RadioButton android:id="@+id/sn_cfg_source_favorites" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/sn_widget_ink_primary" />
+            </RadioGroup>
+        </LinearLayout>
+
+        <CheckBox
+            android:id="@+id/sn_cfg_include_emotes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:textColor="@color/sn_widget_ink_primary" />
+
+        <Button
+            android:id="@+id/sn_cfg_save"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="24dp"
+            android:backgroundTint="@color/sn_widget_accent"
+            android:textColor="#FFFFFF" />
+    </LinearLayout>
+</ScrollView>

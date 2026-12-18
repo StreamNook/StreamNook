@@ -2,7 +2,7 @@ use anyhow::Result;
 use log::{debug, error, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::RwLock;
@@ -16,7 +16,9 @@ const CLIENT_ID: &str = env!("TWITCH_APP_CLIENT_ID");
 // a bulk prefetch scan to a halt; a success closes it immediately. Shared by the
 // live picker and the AFK prefetch.
 static SEVENTV_CIRCUIT_OPEN_UNTIL: AtomicU64 = AtomicU64::new(0); // unix secs; 0 = closed
+static SEVENTV_CONSECUTIVE_FAILS: AtomicU32 = AtomicU32::new(0);
 const SEVENTV_CIRCUIT_COOLDOWN_SECS: u64 = 60;
+const SEVENTV_CIRCUIT_FAIL_THRESHOLD: u32 = 3;
 
 fn unix_now_secs() -> u64 {
     SystemTime::now()
@@ -31,15 +33,26 @@ pub fn seventv_circuit_open() -> bool {
     unix_now_secs() < SEVENTV_CIRCUIT_OPEN_UNTIL.load(Ordering::Relaxed)
 }
 
-/// Open the 7TV circuit for the cooldown. Only a real outage signal (connect
-/// failure, 5xx, or the small global fetch failing) may call this: a slow body
-/// on a large channel document is not an outage, and opening the circuit on one
-/// took every other 7TV fetch down for a minute each time (2026-09-07, kathi).
-fn open_seventv_circuit() {
-    SEVENTV_CIRCUIT_OPEN_UNTIL.store(
-        unix_now_secs() + SEVENTV_CIRCUIT_COOLDOWN_SECS,
-        Ordering::Relaxed,
-    );
+/// Record a successful 7TV response, clearing consecutive failure count and
+/// closing any open circuit breaker immediately (SN-576).
+fn record_seventv_success() {
+    SEVENTV_CONSECUTIVE_FAILS.store(0, Ordering::Relaxed);
+    SEVENTV_CIRCUIT_OPEN_UNTIL.store(0, Ordering::Relaxed);
+}
+
+/// Record a 7TV outage/failure across both `get_with_retry` and
+/// `get_seventv_document`. Opens the global 60s circuit only after
+/// `SEVENTV_CIRCUIT_FAIL_THRESHOLD` consecutive failures so a single transient
+/// blip never drops 7TV emotes across every channel (SN-576).
+fn record_seventv_failure() {
+    let fails = SEVENTV_CONSECUTIVE_FAILS.fetch_add(1, Ordering::Relaxed) + 1;
+    if fails >= SEVENTV_CIRCUIT_FAIL_THRESHOLD {
+        SEVENTV_CONSECUTIVE_FAILS.store(0, Ordering::Relaxed);
+        SEVENTV_CIRCUIT_OPEN_UNTIL.store(
+            unix_now_secs() + SEVENTV_CIRCUIT_COOLDOWN_SECS,
+            Ordering::Relaxed,
+        );
+    }
 }
 
 /// Budget for one channel document (a user's connection document or an emote
@@ -225,9 +238,12 @@ fn parse_personal_emotes(arr: &[serde_json::Value]) -> Vec<Emote> {
             .and_then(|v| v.as_str());
         let name = active.get("name").and_then(|v| v.as_str());
         if let (Some(id), Some(name)) = (id, name) {
-            let flags = data
+            let active_flags = active
                 .get("flags")
-                .or_else(|| active.get("flags"))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
+            let data_flags = data
+                .get("flags")
                 .and_then(|v| v.as_i64())
                 .unwrap_or(0);
             let width = data
@@ -254,7 +270,7 @@ fn parse_personal_emotes(arr: &[serde_json::Value]) -> Vec<Emote> {
                     seventv_file_name(data)
                 ),
                 provider: EmoteProvider::SevenTV,
-                is_zero_width: Some((flags & 256) == 256),
+                is_zero_width: Some((active_flags & 1) == 1 || (data_flags & 256) == 256),
                 local_url: None,
                 emote_type: None,
                 owner_id: None,
@@ -733,9 +749,12 @@ pub(crate) fn parse_seventv_active_emotes(items: &[serde_json::Value]) -> Vec<Em
             .and_then(|v| v.as_str());
         let name = active_emote.get("name").and_then(|v| v.as_str());
         if let (Some(id), Some(name)) = (emote_id, name) {
-            let flags = emote_data
+            let active_flags = active_emote
                 .get("flags")
-                .or_else(|| active_emote.get("flags"))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
+            let data_flags = emote_data
+                .get("flags")
                 .and_then(|v| v.as_i64())
                 .unwrap_or(0);
             let width = emote_data
@@ -762,7 +781,7 @@ pub(crate) fn parse_seventv_active_emotes(items: &[serde_json::Value]) -> Vec<Em
                     seventv_file_name(emote_data)
                 ),
                 provider: EmoteProvider::SevenTV,
-                is_zero_width: Some((flags & 256) == 256),
+                is_zero_width: Some((active_flags & 1) == 1 || (data_flags & 256) == 256),
                 local_url: None,
                 emote_type: None,
                 owner_id: None,
@@ -1505,12 +1524,12 @@ impl EmoteService {
         };
         match sent {
             Ok(resp) if resp.status().is_success() => {
-                SEVENTV_CIRCUIT_OPEN_UNTIL.store(0, Ordering::Relaxed);
+                record_seventv_success();
                 DocFetch::Ok(resp)
             }
             Ok(resp) => match classify_seventv_status(resp.status()) {
                 SeventvAnswer::Outage => {
-                    open_seventv_circuit();
+                    record_seventv_failure();
                     DocFetch::Failed
                 }
                 SeventvAnswer::Failed => {
@@ -1521,7 +1540,7 @@ impl EmoteService {
             },
             Err(e) => {
                 if e.is_connect() {
-                    open_seventv_circuit();
+                    record_seventv_failure();
                 }
                 warn!("[EmoteService] 7TV document fetch failed ({}): {}", url, e);
                 DocFetch::Failed
@@ -1575,15 +1594,21 @@ impl EmoteService {
         cache.peek(channel_id).map(|c| f(&c.set))
     }
 
-    /// Puts the Twitch smilies of every cached set in the signed-in account's
-    /// own style.
+    /// Puts the Twitch smilies of every cached set (the whisper set `global`
+    /// too) in the signed-in account's own style and adds the Legendary Emotes
+    /// it pulled this run.
     pub async fn normalize_cached_smilies(&self) {
         let mut cache = self.cache.write().await;
-        let Some(swap) = crate::services::twitch_smilies::own_swap() else {
+        let swap = crate::services::twitch_smilies::own_swap();
+        let legendary = crate::services::legendary_chests::owned_rows();
+        if swap.is_none() && legendary.is_empty() {
             return;
-        };
+        }
         for (_, entry) in cache.iter_mut() {
-            crate::services::twitch_smilies::apply_swap(&mut entry.set.twitch, &swap);
+            if let Some(swap) = &swap {
+                crate::services::twitch_smilies::apply_swap(&mut entry.set.twitch, swap);
+            }
+            crate::services::twitch_smilies::wear_legendary(&mut entry.set.twitch, &legendary);
         }
     }
 
@@ -1604,28 +1629,21 @@ impl EmoteService {
         if is_seventv && seventv_circuit_open() {
             return None;
         }
-        // 7TV is the only provider prone to multi-second stalls, and it sits on the
-        // chat-load critical path: parse_historical_messages awaits the channel emote
-        // fetch, whose join waits for ALL providers. A down 7TV at the shared 10s
-        // client timeout x 3 attempts pinned that await ~31s (measured: a 41s
-        // parse_historical that left chat blank on join). Cap 7TV hard — a short
-        // per-request timeout and a SINGLE attempt — so a slow/down 7TV fails in ~4s
-        // and immediately trips the circuit breaker, which then fast-skips 7TV on
-        // every subsequent fetch for the cooldown (so only the first join after a 7TV
-        // outage pays anything). Healthy 7TV answers in ~1s, well under the 4s budget;
-        // the per-request retry resilience it gives up is covered by the circuit's
-        // cooldown re-probe. Other providers keep their full timeout + retry budget.
-        let attempts = if is_seventv { 1 } else { attempts.max(1) };
+        // 7TV can have brief latency spikes or transient 429/5xx blips; give
+        // small 7TV calls up to 2 attempts with an 8s timeout and require 3
+        // consecutive failures before tripping the global 60s circuit breaker
+        // so one slow answer does not drop 7TV emotes across every channel (SN-576).
+        let attempts = if is_seventv { attempts.clamp(1, 2) } else { attempts.max(1) };
         let mut backoff_ms = 300u64;
         for attempt in 0..attempts {
             let mut req = self.client.get(url);
             if is_seventv {
-                req = req.timeout(Duration::from_secs(4));
+                req = req.timeout(Duration::from_secs(8));
             }
             match req.send().await {
                 Ok(resp) if resp.status().is_success() => {
                     if is_seventv {
-                        SEVENTV_CIRCUIT_OPEN_UNTIL.store(0, Ordering::Relaxed);
+                        record_seventv_success();
                     }
                     return Some(resp);
                 }
@@ -1644,10 +1662,7 @@ impl EmoteService {
             }
         }
         if is_seventv {
-            SEVENTV_CIRCUIT_OPEN_UNTIL.store(
-                unix_now_secs() + SEVENTV_CIRCUIT_COOLDOWN_SECS,
-                Ordering::Relaxed,
-            );
+            record_seventv_failure();
         }
         None
     }
@@ -1870,6 +1885,9 @@ impl EmoteService {
         // The account's own smiley style, read now: a switch since this fetch
         // began is not undone by its older answer.
         crate::services::twitch_smilies::wear_own(&mut all_emotes);
+        crate::services::legendary_emotes::confirm_after_fetch(&all_emotes);
+        crate::services::legendary_season::note_twitch_list(&user_id, &all_emotes, complete);
+        crate::services::emote_owned::note_twitch_list(&user_id, broadcaster_id, &all_emotes, complete);
         Ok(all_emotes)
     }
 
@@ -1917,7 +1935,7 @@ impl EmoteService {
         Some(Emote {
             id: id.to_string(),
             name: code.to_string(),
-            url: format!("https://cdn.betterttv.net/emote/{}/1x", id),
+            url: format!("https://cdn.betterttv.net/emote/{}/2x", id),
             provider: EmoteProvider::BTTV,
             is_zero_width: if modifier_flags.is_some() || is_overlay {
                 Some(true)
@@ -2344,16 +2362,103 @@ impl EmoteService {
                             // The same payload carries the channel's own
                             // moderator / VIP badge art.
                             crate::services::ffz_room_badges::note_room_payload(&json);
+                            let mut embedded_set_ids: std::collections::HashSet<String> =
+                                std::collections::HashSet::new();
+                            let mut seen_emote_ids: std::collections::HashSet<String> =
+                                emotes.iter().map(|e| e.id.clone()).collect();
                             if let Some(sets) = json.get("sets").and_then(|v| v.as_object()) {
-                                for (_set_id, set_data) in sets {
+                                for (set_id, set_data) in sets {
+                                    embedded_set_ids.insert(set_id.clone());
                                     if let Some(emoticons) =
                                         set_data.get("emoticons").and_then(|v| v.as_array())
                                     {
                                         for item in emoticons {
                                             if let Some(emote) = Self::parse_ffz_emoticon(item, false)
                                             {
-                                                emotes.push(emote);
+                                                if seen_emote_ids.insert(emote.id.clone()) {
+                                                    emotes.push(emote);
+                                                }
                                             }
+                                        }
+                                    }
+                                }
+                            }
+                            // Fetch any additional FFZ set ids referenced on the room
+                            // (`extra_sets` or `sets`) that were not embedded in `json["sets"]`.
+                            const MAX_FFZ_EXTRA_SETS: usize = 16;
+                            let mut extra_ids: Vec<String> = Vec::new();
+                            if let Some(room) = json.get("room") {
+                                for field in ["extra_sets", "sets"] {
+                                    if let Some(arr) = room.get(field).and_then(|v| v.as_array()) {
+                                        for entry in arr {
+                                            let id_str = entry
+                                                .as_i64()
+                                                .filter(|n| *n > 0)
+                                                .map(|n| n.to_string())
+                                                .or_else(|| entry.as_u64().filter(|n| *n > 0).map(|n| n.to_string()))
+                                                .or_else(|| {
+                                                    entry
+                                                        .as_str()
+                                                        .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+                                                        .map(|s| s.to_string())
+                                                });
+                                            if let Some(sid) = id_str {
+                                                if !embedded_set_ids.contains(&sid)
+                                                    && !extra_ids.contains(&sid)
+                                                    && extra_ids.len() < MAX_FFZ_EXTRA_SETS
+                                                {
+                                                    extra_ids.push(sid);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if !extra_ids.is_empty() {
+                                let fetches = extra_ids.into_iter().map(|sid| {
+                                    let client = self.client.clone();
+                                    async move {
+                                        let set_url = format!("https://api.frankerfacez.com/v1/set/{}", sid);
+                                        (sid, client.get(&set_url).send().await)
+                                    }
+                                });
+                                let results = futures::future::join_all(fetches).await;
+                                for (sid, res) in results {
+                                    match res {
+                                        Ok(set_resp) if set_resp.status().is_success() => {
+                                            match set_resp.json::<serde_json::Value>().await {
+                                                Ok(set_json) => {
+                                                    if let Some(emoticons) = set_json
+                                                        .pointer("/set/emoticons")
+                                                        .and_then(|v| v.as_array())
+                                                    {
+                                                        for item in emoticons {
+                                                            if let Some(emote) =
+                                                                Self::parse_ffz_emoticon(item, false)
+                                                            {
+                                                                if seen_emote_ids.insert(emote.id.clone()) {
+                                                                    emotes.push(emote);
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                Err(e) => {
+                                                    warn!("[EmoteService] FFZ extra set {} payload did not parse: {}", sid, e);
+                                                    complete = false;
+                                                }
+                                            }
+                                        }
+                                        Ok(set_resp) if set_resp.status() == reqwest::StatusCode::NOT_FOUND => {
+                                            // Deleted or retired add-on set: definitive empty answer.
+                                        }
+                                        Ok(set_resp) => {
+                                            warn!("[EmoteService] FFZ extra set {}: status {}", sid, set_resp.status());
+                                            complete = false;
+                                        }
+                                        Err(e) => {
+                                            warn!("[EmoteService] FFZ extra set {} request failed: {}", sid, e);
+                                            complete = false;
                                         }
                                     }
                                 }
@@ -2365,10 +2470,14 @@ impl EmoteService {
                         }
                     }
                 }
-                // The channel has no FFZ room: a definitive empty answer.
+                // The channel has no FFZ room: a definitive empty answer when queried by
+                // stable Twitch id. A login-only fallback 404s on renamed channels, so
+                // leave `complete = false` to retry once `twitch_id` is known.
                 Ok(response) if response.status() == reqwest::StatusCode::NOT_FOUND => {
                     if let Some(id) = twitch_id.as_deref() {
                         crate::services::ffz_room_badges::note_no_room(id);
+                    } else {
+                        complete = false;
                     }
                 }
                 Ok(response) => {
@@ -3486,9 +3595,23 @@ mod tests {
     fn bttv_plain_emote_has_no_modifier_fields() {
         let item = serde_json::json!({ "id": "def", "code": "Kappa", "modifier": false });
         let e = EmoteService::parse_bttv_emote(&item).unwrap();
+        assert_eq!(e.url, "https://cdn.betterttv.net/emote/def/2x");
         assert_eq!(e.is_zero_width, None);
         assert_eq!(e.modifier_flags, None);
         assert_eq!(e.ffz_sub_only, None);
+    }
+
+    #[test]
+    fn seventv_active_flag_bit_1_marks_zero_width() {
+        let items = vec![serde_json::json!({
+            "id": "e1",
+            "name": "ChannelZW",
+            "flags": 1,
+            "data": { "id": "e1", "flags": 0 }
+        })];
+        let parsed = parse_seventv_active_emotes(&items);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].is_zero_width, Some(true));
     }
 }
 

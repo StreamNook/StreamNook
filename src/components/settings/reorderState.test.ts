@@ -5,6 +5,7 @@
 // of a pointer drag (cancel, then a late dragOrder and the trailing dragEnd).
 import { describe, expect, it } from 'vitest';
 import { announceText, initialReorderState, reorderReduce, type ReorderState } from './reorderState';
+import { t } from '../../i18n';
 
 const ORDER = ['platform', '7tv', 'ffz', 'streamnook'] as const;
 const LABELS: Record<string, string> = { platform: 'Platform badges', '7tv': '7TV', ffz: 'FFZ', streamnook: 'StreamNook' };
@@ -160,16 +161,16 @@ describe('reorderReduce', () => {
 
 describe('announceText', () => {
   it('says each line exactly as DESIGN-C 3.6 spells it', () => {
-    expect(announceText({ kind: 'picked', id: 'ffz', position: 3 }, label, 15)).toBe('FFZ picked up, position 3 of 15.');
-    expect(announceText({ kind: 'moved', id: 'ffz', position: 2 }, label, 15)).toBe('FFZ moved to position 2 of 15.');
-    expect(announceText({ kind: 'dropped', id: 'ffz', position: 2 }, label, 15)).toBe('FFZ dropped at position 2 of 15.');
-    expect(announceText({ kind: 'restored', id: 'ffz', position: 3 }, label, 15)).toBe(
+    expect(announceText({ kind: 'picked', id: 'ffz', position: 3 }, label, 15, t)).toBe('FFZ picked up, position 3 of 15.');
+    expect(announceText({ kind: 'moved', id: 'ffz', position: 2 }, label, 15, t)).toBe('FFZ moved to position 2 of 15.');
+    expect(announceText({ kind: 'dropped', id: 'ffz', position: 2 }, label, 15, t)).toBe('FFZ dropped at position 2 of 15.');
+    expect(announceText({ kind: 'restored', id: 'ffz', position: 3 }, label, 15, t)).toBe(
       'Move canceled. FFZ is back at position 3 of 15.',
     );
-    expect(announceText({ kind: 'selected', id: '7tv' }, label, 15)).toBe('7TV selected. Choose another row to swap with.');
-    expect(announceText({ kind: 'swapped', id: '7tv', other: 'ffz', position: 3 }, label, 15)).toBe(
+    expect(announceText({ kind: 'selected', id: '7tv' }, label, 15, t)).toBe('7TV selected. Choose another row to swap with.');
+    expect(announceText({ kind: 'swapped', id: '7tv', other: 'ffz', position: 3 }, label, 15, t)).toBe(
       '7TV and FFZ swapped. 7TV is at position 3 of 15.',
     );
-    expect(announceText({ kind: 'swapCanceled' }, label, 15)).toBe('Swap canceled.');
+    expect(announceText({ kind: 'swapCanceled' }, label, 15, t)).toBe('Swap canceled.');
   });
 });

@@ -1,3 +1,4 @@
+import { t as defaultT, type TranslateFn } from '../../i18n';
 import type { ModAction, ModRequest, ModStep } from '../../services/moderation';
 import { stepTint } from './modStepTint';
 
@@ -32,19 +33,19 @@ function lineKey(step: ModStep): string {
   return `t${step.seconds ?? 0}`;
 }
 
-function lineName(step: ModStep): string {
-  if (step.action === 'delete') return 'Delete message';
-  if (step.action === 'ban') return 'Ban';
-  return `Time out ${step.label}`;
+function lineName(step: ModStep, t: TranslateFn): string {
+  if (step.action === 'delete') return t('mod-line-delete-message');
+  if (step.action === 'ban') return t('mod-line-ban');
+  return t('mod-line-time-out', { length: step.label });
 }
 
 /** The buttons for Rust's steps, mildest first. */
-export function lineButtons(steps: ModStep[]): LineButton[] {
+export function lineButtons(steps: ModStep[], t: TranslateFn = defaultT): LineButton[] {
   return steps.map((step, i) => ({
     key: lineKey(step),
     kind: step.action,
     label: step.label,
-    name: lineName(step),
+    name: lineName(step, t),
     tint: stepTint(steps, i),
   }));
 }

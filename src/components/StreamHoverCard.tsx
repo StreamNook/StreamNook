@@ -8,6 +8,8 @@ import { CardChip } from './ui/CardChip';
 import { HOVER_CARD_SKIN } from './ui/hoverCardSkin';
 import { CollabAvatarStack } from './SharedViewers';
 import { collabNames, isTogether, type ChannelGroup } from '../utils/sharedViewers';
+import { useT } from '../i18n';
+import { useFormat } from '../i18n/format';
 
 // Replaces the tooltip's default centered pill. Solid, like the Home card's
 // hovers. The corners and the preview's frame below are one pair: 14px card,
@@ -45,7 +47,9 @@ interface StreamHoverCardProps {
  * few seconds has no use for a ticking clock.
  */
 const StreamHoverCard = ({ stream, hasDrops, collab, rowSaysWho = false }: StreamHoverCardProps) => {
-    const uptime = formatStreamUptime(stream.started_at);
+    const t = useT();
+    const fmt = useFormat();
+    const uptime = formatStreamUptime(stream.started_at, t);
     const title = stream.title?.trim();
 
     return (
@@ -86,17 +90,17 @@ const StreamHoverCard = ({ stream, hasDrops, collab, rowSaysWho = false }: Strea
                     {hasDrops && (
                         <CardChip kind="drops" className="absolute top-1.5 left-1.5">
                             <Package size={10} />
-                            <span>DROPS</span>
+                            <span>{t('stream-hover-card-drops')}</span>
                         </CardChip>
                     )}
                     {!rowSaysWho && (
                         <CardChip
                             kind="neutral"
                             className="absolute bottom-1.5 left-1.5 tabular-nums"
-                            aria-label={`Live, ${stream.viewer_count.toLocaleString()} viewers`}
+                            aria-label={t('stream-hover-card-live-viewers', { count: stream.viewer_count, shown: fmt.number(stream.viewer_count) })}
                         >
                             <span className="blend-live-dot" aria-hidden />
-                            {stream.viewer_count.toLocaleString()}
+                            {fmt.number(stream.viewer_count)}
                         </CardChip>
                     )}
                     {uptime && (
@@ -157,7 +161,7 @@ const StreamHoverCard = ({ stream, hasDrops, collab, rowSaysWho = false }: Strea
                             ringClass="ring-[color:var(--color-background-tertiary)]"
                         />
                         <span className="min-w-0 text-[11px] leading-snug text-textSecondary line-clamp-2">
-                            {isTogether(collab) ? 'Streaming together with' : 'Sharing chat with'} {collabNames(collab)}
+                            {t(isTogether(collab) ? 'stream-hover-card-streaming-together' : 'stream-hover-card-sharing-chat', { names: collabNames(collab) })}
                         </span>
                     </div>
                 )}

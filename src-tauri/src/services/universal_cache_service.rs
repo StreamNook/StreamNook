@@ -2589,6 +2589,11 @@ where
     };
     if let Err(e) = file.lock_shared() {
         log_join_failure(&format!("Could not lock the writers file ({e})"));
+        // Android/iOS run in a single-instance app sandbox; if the device's
+        // FUSE/scoped filesystem rejects flock(LOCK_SH), keep the open file
+        // handle so emote/badge cache writes still proceed instead of failing
+        // 100% of downloads (SN-854).
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         return None;
     }
     Some((file, swept))
@@ -3264,6 +3269,24 @@ pub async fn download_file_to_disk(
     let file_name = content_addressed_file_name(&id, &url, extension);
     let (_, entry) = write_file_entry(cache_type, id, url, file_name, bytes, expiry_days).await?;
     Ok(entry)
+}
+
+/// Cache bytes the app made itself (not downloaded) as `id`, typed by
+/// `extension`, and return the file's path. `source_url` names what they were
+/// made from, so the same id made from other art gets another file name.
+pub async fn cache_made_file(
+    cache_type: CacheType,
+    id: String,
+    source_url: String,
+    extension: &str,
+    bytes: Vec<u8>,
+    expiry_days: u32,
+) -> Result<String> {
+    let file_name = content_addressed_file_name(&id, &source_url, extension);
+    let (path_str, entry) =
+        write_file_entry(cache_type, id, source_url, file_name, bytes, expiry_days).await?;
+    save_cached_item(entry).await?;
+    Ok(path_str)
 }
 
 /// Get cached file path if exists and valid. Waits for the start-up migrations,

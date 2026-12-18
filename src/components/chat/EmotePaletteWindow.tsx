@@ -24,6 +24,7 @@ import {
 } from '../../services/emoteService';
 import { listenForSettingsUpdates } from '../../utils/settingsBroadcast';
 import { Logger } from '../../utils/logger';
+import { useT } from '../../i18n';
 
 const EMPTY_SET: EmoteSet = { twitch: [], bttv: [], '7tv': [], ffz: [], kick: [], youtube: [] };
 // Fills the window under the titlebar instead of floating above a chat box.
@@ -31,6 +32,7 @@ const PANEL_CLASS = 'flex min-h-0 flex-1 flex-col overflow-hidden';
 
 export default function EmotePaletteWindow() {
   useThemeBoot();
+  const t = useT();
   const [channel, setChannel] = useState<PaletteChannel | null>(null);
   const [pinned, setPinned] = useState(false);
   const [youTubeRows, setYouTubeRows] = useState<{ key: string; rows: Emote[] } | null>(null);
@@ -128,7 +130,7 @@ export default function EmotePaletteWindow() {
   // Escape closes it, unless it is clearing the search box.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
       const el = e.target as HTMLInputElement | null;
       if (el?.tagName === 'INPUT' && el.value) return;
       void getCurrentWindow().close();
@@ -137,7 +139,7 @@ export default function EmotePaletteWindow() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const title = channel?.name || channel?.login || 'Emotes';
+  const title = channel?.name || channel?.login || t('emote-palette-window-title');
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-background text-textPrimary">
@@ -149,7 +151,7 @@ export default function EmotePaletteWindow() {
           {title}
         </span>
         <div className="flex space-x-1" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-          <Tooltip content={pinned ? 'Unpin from top' : 'Keep on top'} delay={200}>
+          <Tooltip content={pinned ? t('emote-palette-window-unpin') : t('emote-palette-window-keep-on-top')} delay={200}>
             <button
               type="button"
               onClick={() => void togglePin()}
@@ -162,7 +164,7 @@ export default function EmotePaletteWindow() {
               {pinned ? <PinOff size={14} /> : <Pin size={14} />}
             </button>
           </Tooltip>
-          <Tooltip content="Close" delay={200}>
+          <Tooltip content={t('common-close')} delay={200}>
             <button
               type="button"
               onClick={close}

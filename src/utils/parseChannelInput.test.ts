@@ -18,6 +18,9 @@ import {
   parseChannelInput,
   parseKickLink,
   parseTwitchLink,
+  parseStreamNookLink,
+  shareLinkAsInput,
+  chatPickerQuery,
   parseLinkInput,
   parseTikTokIdentifier,
   parseTikTokLink,
@@ -209,4 +212,57 @@ test('with a platform picked, a bare word is read on that platform and a link st
   assert.deepEqual(parseLinkInput('kathi', 'tiktok'), { provider: 'tiktok', channel: 'kathi' });
   assert.deepEqual(parseLinkInput('https://www.tiktok.com/@kathi/live', 'kick'), { provider: 'tiktok', channel: 'kathi' });
   assert.equal(parseLinkInput('not a handle!', 'tiktok'), null);
+});
+
+test('a StreamNook share link names its stream, in every form Rust builds', () => {
+  assert.deepEqual(parseStreamNookLink('https://streamnook.app/w/xqc'), { provider: 'twitch', channel: 'xqc' });
+  assert.deepEqual(parseStreamNookLink('streamnook.app/w/xqc?d=1214'), { provider: 'twitch', channel: 'xqc' });
+  assert.deepEqual(parseStreamNookLink('https://www.streamnook.app/w/kick/Some-One'), { provider: 'kick', channel: 'some-one' });
+  assert.deepEqual(parseStreamNookLink('streamnook://watch/kick/xqc'), { provider: 'kick', channel: 'xqc' });
+  assert.deepEqual(parseStreamNookLink('streamnook://w/xqc'), { provider: 'twitch', channel: 'xqc' });
+  assert.deepEqual(parseStreamNookLink('streamnook://xqc'), { provider: 'twitch', channel: 'xqc' });
+  assert.deepEqual(parseStreamNookLink('https://streamnook.app/w/tiktok/kathi.tv'), { provider: 'tiktok', channel: 'kathi.tv' });
+  assert.deepEqual(parseStreamNookLink('https://streamnook.app/w/youtube/%40mrbeast'), { provider: 'youtube', channel: '@mrbeast' });
+  assert.deepEqual(parseStreamNookLink('https://streamnook.app/w/youtube/dQw4w9WgXcQ'), { provider: 'youtube', channel: 'dQw4w9WgXcQ' });
+  assert.deepEqual(parseStreamNookLink('https://streamnook.app/w/kick'), { provider: 'twitch', channel: 'kick' });
+});
+
+test('anything else is not a share link', () => {
+  assert.equal(parseStreamNookLink('xqc'), null);
+  assert.equal(parseStreamNookLink('@xqc'), null);
+  assert.equal(parseStreamNookLink('https://streamnook.app/download'), null);
+  assert.equal(parseStreamNookLink('https://evil.example/w/xqc'), null);
+  assert.equal(parseStreamNookLink('streamnook://settings/Automations'), null);
+  assert.equal(parseStreamNookLink('streamnook://open/drops'), null);
+  assert.equal(parseStreamNookLink('streamnook:///badge/set/1'), null);
+  assert.equal(parseStreamNookLink('https://streamnook.app/w/xqc/extra words'), null);
+});
+
+test('the add-chat boxes take a share link where they refused it', () => {
+  assert.deepEqual(parseChannelInput('https://streamnook.app/w/xqc'), { provider: 'twitch', channel: 'xqc' });
+  assert.deepEqual(parseChannelInput('streamnook://watch/kick/xqc'), { provider: 'kick', channel: 'xqc' });
+  assert.equal(parseChannelInput('https://streamnook.app/w/tiktok/kathi'), null);
+  assert.equal(linkPlatformOf('https://streamnook.app/w/tiktok/kathi'), 'tiktok');
+  assert.equal(linkPlatformOf('https://streamnook.app/w/kick/xqc'), 'kick');
+  assert.deepEqual(parseLinkInput('https://streamnook.app/w/tiktok/kathi', 'kick'), { provider: 'tiktok', channel: 'kathi' });
+  assert.deepEqual(parseLinkInput('streamnook://w/xqc', 'youtube'), { provider: 'twitch', channel: 'xqc' });
+});
+
+test('MultiChat gets share links as text its own parsers already read', () => {
+  assert.deepEqual(shareLinkAsInput('https://streamnook.app/w/kick/xqc'), { provider: 'kick', text: 'xqc' });
+  assert.deepEqual(shareLinkAsInput('https://streamnook.app/w/youtube/dQw4w9WgXcQ'), {
+    provider: 'youtube',
+    text: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+  });
+  assert.equal(parseYouTubeLink(shareLinkAsInput('https://streamnook.app/w/youtube/dQw4w9WgXcQ')?.text ?? ''), 'dQw4w9WgXcQ');
+  assert.deepEqual(shareLinkAsInput('https://streamnook.app/w/youtube/%40mrbeast'), { provider: 'youtube', text: '@mrbeast' });
+  assert.equal(shareLinkAsInput('xqc'), null);
+});
+
+test('the phone picker searches what a share link or an @ names', () => {
+  assert.equal(chatPickerQuery('https://streamnook.app/w/xqc'), 'xqc');
+  assert.equal(chatPickerQuery('https://streamnook.app/w/kick/xqc'), 'kick:xqc');
+  assert.equal(chatPickerQuery('@xqc'), 'xqc');
+  assert.equal(chatPickerQuery('xqc'), 'xqc');
+  assert.equal(chatPickerQuery('kick.com/xqc'), 'kick.com/xqc');
 });

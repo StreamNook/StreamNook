@@ -49,6 +49,7 @@ import {
   uploadWithConsent,
   type UploadSource,
 } from '../../services/imageUploadService';
+import { useT } from '../../i18n';
 
 type Layout = 'menu' | 'full';
 
@@ -82,6 +83,7 @@ export default function ImageUploadSection({
   onInsert: (text: string) => void;
   layout?: Layout;
 }) {
+  const t = useT();
   const [panel, setPanel] = useState<ImageUploadPanel | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -192,10 +194,10 @@ export default function ImageUploadSection({
   const isEditing = editing && total > 0 && view === 'grid';
   const deleting = shownGroups.map((g) => g.host.deletes_from_host);
   const editHint = deleting.every(Boolean)
-    ? 'Tap a picture to delete it.'
+    ? t('image-upload-section-edit-hint-delete')
     : deleting.some(Boolean)
-      ? 'Tap a picture to delete it. Hosts marked with a bin delete the file; the others keep theirs, so their links still work.'
-      : 'Tap a picture to remove it from this list. The host keeps the file, so its link still works.';
+      ? t('image-upload-section-edit-hint-mixed')
+      : t('image-upload-section-edit-hint-remove');
 
   // Blocks of a scrolling column: shrink-0, or the clipped card collapses.
   const sendCard = (
@@ -211,11 +213,15 @@ export default function ImageUploadSection({
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-[14px] font-semibold text-textPrimary">
-            {busy ? `Uploading to ${host?.label ?? 'the host'}…` : 'Choose an image'}
+            {busy
+              ? host
+                ? t('image-upload-section-uploading', { host: host.label })
+                : t('image-upload-section-uploading-generic')
+              : t('image-upload-section-choose')}
           </span>
           {/* Kept (only hidden) while busy, so nothing moves. */}
           <span className={`text-[11px] text-textSecondary ${busy ? 'invisible' : ''}`}>
-            JPG, PNG, GIF or WebP{host ? `, up to ${host.max_mb} MB` : ''}
+            {host ? t('image-upload-section-formats-limit', { max: host.max_mb }) : t('image-upload-section-formats')}
           </span>
         </span>
       </button>
@@ -232,7 +238,7 @@ export default function ImageUploadSection({
           aria-expanded={hostsOpen}
           className={`${GLAZE_PILL} inline-flex h-7 flex-shrink-0 items-center gap-1 px-3 text-xs`}
         >
-          Change
+          {t('common-change')}
           <ChevronDown size={12} className={`transition-transform ${hostsOpen ? 'rotate-180' : ''}`} aria-hidden />
         </button>
       </div>
@@ -243,26 +249,26 @@ export default function ImageUploadSection({
   const uploads = total > 0 && (
     <div className="flex flex-shrink-0 flex-col gap-2.5">
       <div className="flex items-center gap-2 px-1">
-        <h3 className={headingClass}>Uploads</h3>
+        <h3 className={headingClass}>{t('image-upload-section-uploads')}</h3>
         <span className="text-[10px] tabular-nums text-textMuted">{total}</span>
         <span className="flex-1" />
         {!full && (
-          <Tooltip content="Open the uploads manager" side="top">
+          <Tooltip content={t('image-upload-section-open-manager')} side="top">
             <button
               type="button"
               onClick={() => setManagerOpen(true)}
-              aria-label="Open the uploads manager"
+              aria-label={t('image-upload-section-open-manager')}
               className={actionClass}
             >
               <Maximize2 size={12} aria-hidden />
             </button>
           </Tooltip>
         )}
-        <div className="glaze-inset flex items-center gap-0.5 rounded-full bg-white/[0.08] p-0.5" role="group" aria-label="Show uploads as">
+        <div className="glaze-inset flex items-center gap-0.5 rounded-full bg-white/[0.08] p-0.5" role="group" aria-label={t('image-upload-section-show-as')}>
           {(
             [
-              ['grid', LayoutGrid, 'Pictures'],
-              ['list', List, 'Details'],
+              ['grid', LayoutGrid, t('image-upload-section-view-pictures')],
+              ['list', List, t('image-upload-section-view-details')],
             ] as const
           ).map(([id, Icon, label]) => (
             <Tooltip key={id} content={label} side="top">
@@ -289,26 +295,26 @@ export default function ImageUploadSection({
             style={isEditing ? ACCENT_FILL : undefined}
           >
             {isEditing ? <Check size={12} aria-hidden /> : <Pencil size={11} aria-hidden />}
-            {isEditing ? 'Done' : 'Edit'}
+            {isEditing ? t('common-done') : t('common-edit')}
           </button>
         )}
       </div>
       {groups.length > 1 && (
         <div className="flex gap-1">
-          {[{ id: 'all', short: 'All', count: total }, ...groups.map((g) => ({ id: g.host.id, short: g.host.short, count: g.items.length }))].map(
-            (t) => (
+          {[{ id: 'all', short: t('common-all'), count: total }, ...groups.map((g) => ({ id: g.host.id, short: g.host.short, count: g.items.length }))].map(
+            (tab) => (
               <button
-                key={t.id}
+                key={tab.id}
                 type="button"
-                onClick={() => setFilter(t.id)}
-                aria-pressed={activeFilter === t.id}
+                onClick={() => setFilter(tab.id)}
+                aria-pressed={activeFilter === tab.id}
                 className={`flex h-7 min-w-0 flex-1 items-center justify-center gap-1 px-2 ${
-                  activeFilter === t.id ? `${ACCENT_BUTTON} !text-[11.5px]` : `${GLAZE_PILL} text-[11.5px]`
+                  activeFilter === tab.id ? `${ACCENT_BUTTON} !text-[11.5px]` : `${GLAZE_PILL} text-[11.5px]`
                 }`}
-                style={activeFilter === t.id ? ACCENT_FILL : undefined}
+                style={activeFilter === tab.id ? ACCENT_FILL : undefined}
               >
-                <span className="truncate">{t.short}</span>
-                <span className="text-[10px] tabular-nums opacity-70">{t.count}</span>
+                <span className="truncate">{tab.short}</span>
+                <span className="text-[10px] tabular-nums opacity-70">{tab.count}</span>
               </button>
             ),
           )}
@@ -384,7 +390,7 @@ export default function ImageUploadSection({
               className={`${GLAZE_PILL} ml-1 inline-flex h-7 items-center gap-1 px-3 text-xs`}
             >
               <FolderOpen size={12} aria-hidden />
-              Open folder
+              {t('image-upload-section-open-folder')}
             </button>
           )}
         </div>
@@ -407,6 +413,7 @@ export default function ImageUploadSection({
  *  there. Rendered from inside the emote menu, so a press in it counts as
  *  inside the menu, which stays open behind it. */
 function UploadsManager({ onClose, onInsert }: { onClose: () => void; onInsert: (text: string) => void }) {
+  const t = useT();
   useEffect(() => {
     if (IS_MOBILE) return;
     const onKey = (e: KeyboardEvent) => {
@@ -421,7 +428,7 @@ function UploadsManager({ onClose, onInsert }: { onClose: () => void; onInsert: 
 
   if (IS_MOBILE) {
     return (
-      <MobileSheet open onClose={onClose} title="Image uploads" maxHeightFraction={0.94} fill flush>
+      <MobileSheet open onClose={onClose} title={t('image-upload-section-title')} maxHeightFraction={0.94} fill flush>
         <div className="flex h-full min-h-0 flex-col">
           <ImageUploadSection layout="full" onInsert={onInsert} />
         </div>
@@ -438,18 +445,18 @@ function UploadsManager({ onClose, onInsert }: { onClose: () => void; onInsert: 
       <div
         role="dialog"
         aria-modal
-        aria-label="Image uploads"
+        aria-label={t('image-upload-section-title')}
         className="glass-flyout flex h-[min(760px,92vh)] w-[min(1000px,96vw)] flex-col overflow-hidden rounded-2xl !p-0"
       >
         <div className={`flex items-center gap-2 border-b ${DIVIDER} px-4 py-3`}>
           <ImageUp size={16} className="text-accent" aria-hidden />
-          <h2 className="text-[14px] font-semibold text-textPrimary">Image uploads</h2>
+          <h2 className="text-[14px] font-semibold text-textPrimary">{t('image-upload-section-title')}</h2>
           <span className="flex-1" />
-          <Tooltip content="Close" side="bottom">
+          <Tooltip content={t('common-close')} side="bottom">
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close"
+              aria-label={t('common-close')}
               className={actionClass}
             >
               <X size={14} aria-hidden />
@@ -516,26 +523,30 @@ function Chip({ icon: Icon, tone = 'plain', children }: { icon: typeof Clock3; t
 
 /** A host's facts as chips: its size limit, how long links last, deleting. */
 function HostChips({ host }: { host: UploadHost }) {
+  const t = useT();
   return (
     <span className="flex flex-wrap items-center gap-1">
-      <Chip icon={HardDrive}>Up to {host.max_mb} MB</Chip>
+      <Chip icon={HardDrive}>{t('image-upload-section-up-to-mb', { max: host.max_mb })}</Chip>
       {host.expires ? (
         <Chip icon={Clock3} tone="warn">
-          {host.lifetime_hours ? `Links last ${host.lifetime_hours} h` : 'Links expire'}
+          {host.lifetime_hours
+            ? t('image-upload-section-links-last', { hours: host.lifetime_hours })
+            : t('image-upload-section-links-expire')}
         </Chip>
       ) : (
         <Chip icon={InfinityIcon} tone="good">
-          Kept
+          {t('image-upload-section-kept')}
         </Chip>
       )}
-      {host.deletes_from_host && <Chip icon={Trash2}>Deletable</Chip>}
+      {host.deletes_from_host && <Chip icon={Trash2}>{t('image-upload-section-deletable')}</Chip>}
     </span>
   );
 }
 
 function HostList({ hosts, current, onPick }: { hosts: UploadHost[]; current: string; onPick: (h: UploadHost) => void }) {
+  const t = useT();
   return (
-    <div className={`flex flex-col gap-1 border-t ${DIVIDER} p-1.5`} role="listbox" aria-label="Where uploads go">
+    <div className={`flex flex-col gap-1 border-t ${DIVIDER} p-1.5`} role="listbox" aria-label={t('image-upload-section-where')}>
       {hosts.map((h) => {
         const active = h.id === current;
         return (
@@ -566,6 +577,7 @@ function HostList({ hosts, current, onPick }: { hosts: UploadHost[]; current: st
 }
 
 function GroupHeading({ group }: { group: UploadGroup }) {
+  const t = useT();
   return (
     <div className="flex items-center gap-2 px-1 pt-1">
       <HostBadge host={group.host} size={18} />
@@ -573,11 +585,13 @@ function GroupHeading({ group }: { group: UploadGroup }) {
       <span className="flex-1" />
       {group.host.expires ? (
         <Chip icon={Clock3} tone="warn">
-          {group.host.lifetime_hours ? `Links last ${group.host.lifetime_hours} h` : 'Links expire'}
+          {group.host.lifetime_hours
+            ? t('image-upload-section-links-last', { hours: group.host.lifetime_hours })
+            : t('image-upload-section-links-expire')}
         </Chip>
       ) : (
         <Chip icon={InfinityIcon} tone="good">
-          Kept
+          {t('image-upload-section-kept')}
         </Chip>
       )}
     </div>
@@ -627,17 +641,18 @@ function Tile({
   onPick: () => void;
   onReupload: () => void;
 }) {
+  const t = useT();
   const shape = item.width > 0 && item.height > 0 ? item.width / item.height : 1;
   const aspect = Math.min(MAX_ASPECT, Math.max(MIN_ASPECT, shape));
   const fits = aspect === shape;
   const label = editing
     ? deletes
-      ? 'Delete this picture'
-      : 'Remove this picture from the list'
+      ? t('image-upload-section-delete-picture')
+      : t('image-upload-section-remove-picture')
     : item.expired
-      ? 'Send this picture again and insert its new link'
-      : "Insert this picture's link";
-  const tipLines = [item.details, `Uploaded ${item.uploaded_at}`, item.expiry].filter(Boolean);
+      ? t('image-upload-section-send-again-insert')
+      : t('image-upload-section-insert-picture-link');
+  const tipLines = [item.details, t('image-upload-section-uploaded', { when: item.uploaded_at }), item.expiry].filter(Boolean);
   // One line each, as the native title drew them; the screen reader gets them
   // as the button's description.
   const tip = (
@@ -680,11 +695,11 @@ function Tile({
       {/* Sending it again sits on the picture's corner (a glyph, never words
           over the art); its age or time left sits under it. */}
       {item.can_reupload && (item.expires_ms || item.expired) && !editing && !working && (
-        <Tooltip content="Send it again for a fresh link">
+        <Tooltip content={t('image-upload-section-send-it-again')}>
           <button
             type="button"
             onClick={onReupload}
-            aria-label="Send it again for a fresh link"
+            aria-label={t('image-upload-section-send-it-again')}
             className={`${badgeClass} transition-colors hover:bg-glass-ink/95`}
           >
             <RefreshCw size={12} aria-hidden />
@@ -724,6 +739,7 @@ function Row({
   onReupload: () => void;
   onDelete: () => void;
 }) {
+  const t = useT();
   const thumb = full ? (IS_MOBILE ? 88 : 96) : IS_MOBILE ? 76 : 68;
   return (
     <div
@@ -735,7 +751,7 @@ function Row({
         type="button"
         onClick={onInsert}
         disabled={working}
-        aria-label={item.expired ? 'Send this picture again and insert its new link' : "Insert this picture's link"}
+        aria-label={item.expired ? t('image-upload-section-send-again-insert') : t('image-upload-section-insert-picture-link')}
         className="flex flex-shrink-0 items-center justify-center overflow-hidden rounded-lg bg-black/30 transition-opacity hover:opacity-90"
         style={{ width: thumb, height: thumb }}
       >
@@ -763,30 +779,30 @@ function Row({
         </span>
         {item.details && <span className="text-[11px] text-textMuted">{item.details}</span>}
         <div className="mt-1 flex items-center gap-1.5">
-          <Tooltip content={item.expired ? 'Send again and insert' : 'Insert link'} side="top">
-            <button type="button" onClick={onInsert} disabled={working} aria-label="Insert link" className={`${ACCENT_BUTTON} ${ROUND}`} style={ACCENT_FILL}>
+          <Tooltip content={item.expired ? t('image-upload-section-send-again-short') : t('image-upload-section-insert-link')} side="top">
+            <button type="button" onClick={onInsert} disabled={working} aria-label={t('image-upload-section-insert-link')} className={`${ACCENT_BUTTON} ${ROUND}`} style={ACCENT_FILL}>
               <MessageSquarePlus size={14} aria-hidden />
             </button>
           </Tooltip>
-          <Tooltip content={copied ? 'Copied' : 'Copy link'} side="top">
-            <button type="button" onClick={onCopy} disabled={working || item.expired} aria-label="Copy link" className={actionClass}>
+          <Tooltip content={copied ? t('common-copied') : t('common-copy-link')} side="top">
+            <button type="button" onClick={onCopy} disabled={working || item.expired} aria-label={t('common-copy-link')} className={actionClass}>
               {copied ? <Check size={14} className="text-accent" aria-hidden /> : <Copy size={13} aria-hidden />}
             </button>
           </Tooltip>
           {item.can_reupload && (item.expires_ms || item.expired) && (
-            <Tooltip content="Send again for a fresh link" side="top">
-              <button type="button" onClick={onReupload} disabled={working} aria-label="Send again for a fresh link" className={actionClass}>
+            <Tooltip content={t('image-upload-section-send-again-fresh')} side="top">
+              <button type="button" onClick={onReupload} disabled={working} aria-label={t('image-upload-section-send-again-fresh')} className={actionClass}>
                 {working ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <RefreshCw size={13} aria-hidden />}
               </button>
             </Tooltip>
           )}
           <span className="flex-1" />
-          <Tooltip content={deletes ? `Delete from ${hostLabel}` : 'Remove from this list (the host keeps the file)'} side="top">
+          <Tooltip content={deletes ? t('image-upload-section-delete-from', { host: hostLabel }) : t('image-upload-section-remove-tip')} side="top">
             <button
               type="button"
               onClick={onDelete}
               disabled={working}
-              aria-label={deletes ? 'Delete' : 'Remove from list'}
+              aria-label={deletes ? t('common-delete') : t('image-upload-section-remove-from-list')}
               className={`${actionClass} hover:!text-error`}
             >
               {deletes ? <Trash2 size={13} aria-hidden /> : <X size={14} aria-hidden />}

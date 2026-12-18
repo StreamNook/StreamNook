@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { ChatCircleText } from 'phosphor-react';
+import { t as translate, useT } from '../../i18n';
 import type { ChatWarningView } from '../../stores/chatConnectionStore';
 
 interface Props {
@@ -14,6 +15,7 @@ interface Props {
 }
 
 export function WarningBox({ warning, roomId }: Props) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -24,7 +26,7 @@ export function WarningBox({ warning, roomId }: Props) {
     try {
       await invoke('acknowledge_chat_warning', { roomId });
     } catch (err) {
-      setError(typeof err === 'string' ? err : 'Could not acknowledge the warning');
+      setError(typeof err === 'string' ? err : translate('m-warning-box-acknowledge-failed'));
     } finally {
       setBusy(false);
     }
@@ -43,7 +45,7 @@ export function WarningBox({ warning, roomId }: Props) {
         disabled={busy}
         className="mt-2.5 flex h-10 w-full items-center justify-center rounded-xl bg-info text-[15px] font-semibold text-background active:opacity-80 disabled:opacity-60"
       >
-        {busy ? 'Acknowledging…' : warning.action}
+        {busy ? t('m-warning-box-acknowledging') : warning.action}
       </button>
       {error && <p className="mt-1.5 text-[12px] text-error">{error}</p>}
     </div>

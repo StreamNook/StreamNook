@@ -4,19 +4,21 @@
 
 import type { ProviderId } from '../../types/providers';
 import { badgeFoldLimit } from '../../utils/badgeFold';
+import type { PrimitiveTranslateFn } from '../settings/_primitives';
 
 // A watch streak is a Milestone, never a Subscription.
-export type EventCategory = 'subscription' | 'gift' | 'raid' | 'cheer' | 'milestone' | 'redemption' | 'follow' | 'announcement';
+export type EventCategory = 'subscription' | 'gift' | 'raid' | 'cheer' | 'milestone' | 'redemption' | 'follow' | 'announcement' | 'legendary';
 
-export const EVENT_CATEGORIES: { id: EventCategory; label: string }[] = [
-  { id: 'subscription', label: 'Subscriptions' },
-  { id: 'gift', label: 'Gifts' },
-  { id: 'raid', label: 'Raids' },
-  { id: 'cheer', label: 'Bits & Super Chats' },
-  { id: 'milestone', label: 'Milestones' },
-  { id: 'redemption', label: 'Channel points' },
-  { id: 'follow', label: 'Follows' },
-  { id: 'announcement', label: 'Announcements' },
+export const EVENT_CATEGORIES: { id: EventCategory; label: string; labelKey: string }[] = [
+  { id: 'subscription', label: 'Subscriptions', labelKey: 'chat-event-category-subscription' },
+  { id: 'gift', label: 'Gifts', labelKey: 'chat-event-category-gift' },
+  { id: 'raid', label: 'Raids', labelKey: 'chat-event-category-raid' },
+  { id: 'cheer', label: 'Bits & Super Chats', labelKey: 'chat-event-category-cheer' },
+  { id: 'milestone', label: 'Milestones', labelKey: 'chat-event-category-milestone' },
+  { id: 'redemption', label: 'Channel points', labelKey: 'chat-event-category-redemption' },
+  { id: 'follow', label: 'Follows', labelKey: 'chat-event-category-follow' },
+  { id: 'announcement', label: 'Announcements', labelKey: 'chat-event-category-announcement' },
+  { id: 'legendary', label: 'Emote Chests', labelKey: 'chat-event-category-legendary' },
 ];
 
 export type CheerDisplay = 'message' | 'event';
@@ -398,6 +400,9 @@ export interface EventTemplateContext {
   /** What that reward cost, in channel points, with thousands separators. */
   cost?: string;
 
+  /** The emotes pulled from an Emote Chest, space-separated. */
+  emotes?: string;
+
   /** Viewers brought by a raid. */
   viewers?: number;
 
@@ -420,35 +425,38 @@ export interface EventTemplateContext {
 export const EVENT_TEMPLATE_TOKENS: {
   token: keyof EventTemplateContext;
   label: string;
+  labelKey: string;
   example: string;
   group: string;
+  groupKey: string;
 }[] = [
-  { token: 'username', label: 'Who triggered it', example: 'Winters27', group: 'Who' },
-  { token: 'userLogin', label: 'The same name, all lowercase', example: 'winters27', group: 'Who' },
-  { token: 'tier', label: 'Sub tier, worded the way the platform words it', example: 'Tier 1', group: 'Subscription' },
-  { token: 'tierNumber', label: 'Just the tier digit. Prime subs have none', example: '1', group: 'Subscription' },
-  { token: 'planName', label: "The channel's own name for the sub plan", example: 'Channel Subscription (mathox)', group: 'Subscription' },
-  { token: 'months', label: 'Months subscribed in total', example: '94', group: 'Subscription' },
-  { token: 'years', label: 'Whole years subscribed. Nothing under 12 months', example: '7', group: 'Subscription' },
-  { token: 'streak', label: 'Months in a row subscribed, or days in a watch streak', example: '12', group: 'Subscription' },
-  { token: 'giftMonths', label: 'How many months the gift covers', example: '3', group: 'Subscription' },
-  { token: 'multimonth', label: 'Months bought in one go', example: '6', group: 'Subscription' },
-  { token: 'priorGifter', label: 'Who gifted the sub being continued', example: 'Zo0x_', group: 'Subscription' },
-  { token: 'recipient', label: 'Who got the gift', example: 'Mathox', group: 'Gifts' },
-  { token: 'recipientLogin', label: 'The same name, all lowercase', example: 'mathox', group: 'Gifts' },
-  { token: 'count', label: 'How many subs were gifted at once', example: '50', group: 'Gifts' },
-  { token: 'gifterTotal', label: 'How many they have gifted here in total', example: '412', group: 'Gifts' },
-  { token: 'bits', label: 'Bits cheered, or the Super Chat amount', example: '1000', group: 'Money' },
-  { token: 'charity', label: 'Which charity a donation went to', example: 'Direct Relief', group: 'Money' },
-  { token: 'amount', label: 'Donation amount, currency symbol included', example: '$12.34', group: 'Money' },
-  { token: 'viewers', label: 'How many viewers the raid brought', example: '237', group: 'Raid' },
-  { token: 'points', label: 'Channel points earned from a watch streak', example: '350', group: 'Milestones' },
-  { token: 'reward', label: 'The reward they spent points on', example: 'Hydrate', group: 'Channel points' },
-  { token: 'cost', label: 'What the reward cost in points', example: '5,000', group: 'Channel points' },
-  { token: 'channel', label: 'The channel it happened in', example: 'mathox', group: 'Context' },
-  { token: 'platform', label: 'Which platform it came from', example: 'Twitch', group: 'Context' },
-  { token: 'time', label: 'When it happened', example: '3:45 PM', group: 'Context' },
-  { token: 'default', label: 'What the platform would have said on its own', example: 'subscribed at Tier 1 for 94 months', group: 'Context' },
+  { token: 'username', label: 'Who triggered it', labelKey: 'overlay-config-token-username', example: 'Winters27', group: 'Who', groupKey: 'overlay-config-group-who' },
+  { token: 'userLogin', label: 'The same name, all lowercase', labelKey: 'overlay-config-token-user-login', example: 'winters27', group: 'Who', groupKey: 'overlay-config-group-who' },
+  { token: 'tier', label: 'Sub tier, worded the way the platform words it', labelKey: 'overlay-config-token-tier', example: 'Tier 1', group: 'Subscription', groupKey: 'overlay-config-group-subscription' },
+  { token: 'tierNumber', label: 'Just the tier digit. Prime subs have none', labelKey: 'overlay-config-token-tier-number', example: '1', group: 'Subscription', groupKey: 'overlay-config-group-subscription' },
+  { token: 'planName', label: "The channel's own name for the sub plan", labelKey: 'overlay-config-token-plan-name', example: 'Channel Subscription (mathox)', group: 'Subscription', groupKey: 'overlay-config-group-subscription' },
+  { token: 'months', label: 'Months subscribed in total', labelKey: 'overlay-config-token-months', example: '94', group: 'Subscription', groupKey: 'overlay-config-group-subscription' },
+  { token: 'years', label: 'Whole years subscribed. Nothing under 12 months', labelKey: 'overlay-config-token-years', example: '7', group: 'Subscription', groupKey: 'overlay-config-group-subscription' },
+  { token: 'streak', label: 'Months in a row subscribed, or days in a watch streak', labelKey: 'overlay-config-token-streak', example: '12', group: 'Subscription', groupKey: 'overlay-config-group-subscription' },
+  { token: 'giftMonths', label: 'How many months the gift covers', labelKey: 'overlay-config-token-gift-months', example: '3', group: 'Subscription', groupKey: 'overlay-config-group-subscription' },
+  { token: 'multimonth', label: 'Months bought in one go', labelKey: 'overlay-config-token-multimonth', example: '6', group: 'Subscription', groupKey: 'overlay-config-group-subscription' },
+  { token: 'priorGifter', label: 'Who gifted the sub being continued', labelKey: 'overlay-config-token-prior-gifter', example: 'Zo0x_', group: 'Subscription', groupKey: 'overlay-config-group-subscription' },
+  { token: 'recipient', label: 'Who got the gift', labelKey: 'overlay-config-token-recipient', example: 'Mathox', group: 'Gifts', groupKey: 'overlay-config-group-gifts' },
+  { token: 'recipientLogin', label: 'The same name, all lowercase', labelKey: 'overlay-config-token-recipient-login', example: 'mathox', group: 'Gifts', groupKey: 'overlay-config-group-gifts' },
+  { token: 'count', label: 'How many subs were gifted at once', labelKey: 'overlay-config-token-count', example: '50', group: 'Gifts', groupKey: 'overlay-config-group-gifts' },
+  { token: 'gifterTotal', label: 'How many they have gifted here in total', labelKey: 'overlay-config-token-gifter-total', example: '412', group: 'Gifts', groupKey: 'overlay-config-group-gifts' },
+  { token: 'bits', label: 'Bits cheered, or the Super Chat amount', labelKey: 'overlay-config-token-bits', example: '1000', group: 'Money', groupKey: 'overlay-config-group-money' },
+  { token: 'charity', label: 'Which charity a donation went to', labelKey: 'overlay-config-token-charity', example: 'Direct Relief', group: 'Money', groupKey: 'overlay-config-group-money' },
+  { token: 'amount', label: 'Donation amount, currency symbol included', labelKey: 'overlay-config-token-amount', example: '$12.34', group: 'Money', groupKey: 'overlay-config-group-money' },
+  { token: 'viewers', label: 'How many viewers the raid brought', labelKey: 'overlay-config-token-viewers', example: '237', group: 'Raid', groupKey: 'overlay-config-group-raid' },
+  { token: 'points', label: 'Channel points earned from a watch streak', labelKey: 'overlay-config-token-points', example: '350', group: 'Milestones', groupKey: 'overlay-config-group-milestones' },
+  { token: 'reward', label: 'The reward they spent points on', labelKey: 'overlay-config-token-reward', example: 'Hydrate', group: 'Channel points', groupKey: 'overlay-config-group-channel-points' },
+  { token: 'cost', label: 'What the reward cost in points', labelKey: 'overlay-config-token-cost', example: '5,000', group: 'Channel points', groupKey: 'overlay-config-group-channel-points' },
+  { token: 'emotes', label: 'The emotes pulled from the Emote Chest', labelKey: 'overlay-config-token-emotes', example: 'PogChampDivine LULEpic', group: 'Emote Chests', groupKey: 'overlay-config-group-emote-chests' },
+  { token: 'channel', label: 'The channel it happened in', labelKey: 'overlay-config-token-channel', example: 'mathox', group: 'Context', groupKey: 'overlay-config-group-context' },
+  { token: 'platform', label: 'Which platform it came from', labelKey: 'overlay-config-token-platform', example: 'Twitch', group: 'Context', groupKey: 'overlay-config-group-context' },
+  { token: 'time', label: 'When it happened', labelKey: 'overlay-config-token-time', example: '3:45 PM', group: 'Context', groupKey: 'overlay-config-group-context' },
+  { token: 'default', label: 'What the platform would have said on its own', labelKey: 'overlay-config-token-default', example: 'subscribed at Tier 1 for 94 months', group: 'Context', groupKey: 'overlay-config-group-context' },
 ];
 
 /** Every token resolves here, so the preview shows the shape of the sentence.
@@ -469,11 +477,24 @@ export const CATEGORY_DEFAULT_EXAMPLES: Record<EventCategory, string> = {
   redemption: 'redeemed Hydrate',
   follow: 'followed',
   announcement: 'we go live an hour early tomorrow',
+  legendary: 'Opened a chest and got 2 emote(s)!',
 };
 
-export const sampleContextFor = (category: EventCategory): EventTemplateContext => ({
+export const CATEGORY_DEFAULT_EXAMPLE_KEYS: Record<EventCategory, string> = {
+  subscription: 'overlay-config-default-example-subscription',
+  gift: 'overlay-config-default-example-gift',
+  raid: 'overlay-config-default-example-raid',
+  cheer: 'overlay-config-default-example-cheer',
+  milestone: 'overlay-config-default-example-milestone',
+  redemption: 'overlay-config-default-example-redemption',
+  follow: 'overlay-config-default-example-follow',
+  announcement: 'overlay-config-default-example-announcement',
+  legendary: 'overlay-config-default-example-legendary',
+};
+
+export const sampleContextFor = (category: EventCategory, pt: PrimitiveTranslateFn): EventTemplateContext => ({
   ...SAMPLE_TEMPLATE_CONTEXT,
-  default: CATEGORY_DEFAULT_EXAMPLES[category],
+  default: pt(CATEGORY_DEFAULT_EXAMPLE_KEYS[category], CATEGORY_DEFAULT_EXAMPLES[category]),
 });
 
 const COMMON_TOKENS: (keyof EventTemplateContext)[] = [
@@ -489,6 +510,7 @@ export const CATEGORY_TEMPLATE_TOKENS: Record<EventCategory, (keyof EventTemplat
   redemption: ['reward', 'cost', ...COMMON_TOKENS],
   follow: [...COMMON_TOKENS],
   announcement: [...COMMON_TOKENS],
+  legendary: [...COMMON_TOKENS, 'emotes'],
 };
 
 export const EVENT_TEMPLATE_EXAMPLES: Record<EventCategory, string> = {
@@ -500,6 +522,19 @@ export const EVENT_TEMPLATE_EXAMPLES: Record<EventCategory, string> = {
   redemption: '{username} spent {cost} points on {reward}',
   follow: 'Welcome in, {username}!',
   announcement: '{username} says: {default}',
+  legendary: '{username} opened an Emote Chest: {emotes}',
+};
+
+export const EVENT_TEMPLATE_EXAMPLE_KEYS: Record<EventCategory, string> = {
+  subscription: 'overlay-config-template-example-subscription',
+  gift: 'overlay-config-template-example-gift',
+  raid: 'overlay-config-template-example-raid',
+  cheer: 'overlay-config-template-example-cheer',
+  milestone: 'overlay-config-template-example-milestone',
+  redemption: 'overlay-config-template-example-redemption',
+  follow: 'overlay-config-template-example-follow',
+  announcement: 'overlay-config-template-example-announcement',
+  legendary: 'overlay-config-template-example-legendary',
 };
 
 const TOKEN_RE = /\{([a-zA-Z]+)\}/g;
@@ -532,7 +567,7 @@ export function sanitizeEventTemplates(raw: unknown): Partial<Record<EventCatego
 }
 
 export const PROVIDER_EVENT_CATEGORIES: Partial<Record<ProviderId, EventCategory[]>> = {
-  twitch: ['subscription', 'gift', 'cheer', 'raid', 'milestone', 'redemption', 'announcement'],
+  twitch: ['subscription', 'gift', 'cheer', 'raid', 'milestone', 'redemption', 'announcement', 'legendary'],
   kick: ['subscription', 'gift', 'follow', 'raid'],
   youtube: ['subscription', 'gift', 'cheer'],
   tiktok: ['gift', 'cheer', 'follow'],

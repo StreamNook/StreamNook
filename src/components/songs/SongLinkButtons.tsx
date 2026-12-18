@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, Globe, QrCode } from 'lucide-react';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { useT } from '../../i18n';
 import { IS_MOBILE } from '../../utils/platform';
 import {
   openSongLink,
@@ -73,6 +74,7 @@ function AppMenu({
   toggle: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 }) {
+  const t = useT();
   const open = at !== null;
   const menuRef = useRef<HTMLDivElement>(null);
   const pressedInside = useOutsidePress(open, [menuRef, toggle], onClose);
@@ -135,7 +137,7 @@ function AppMenu({
           ref={menuRef}
           {...{ [SONG_LAYER_ATTR]: '' }}
           role="menu"
-          aria-label={`Open in ${service}`}
+          aria-label={t('songs-link-open-in', { name: service })}
           onPointerDownCapture={pressedInside}
           onKeyDown={onKeyDown}
           className="glass-flyout no-live-blur fixed shadow-[0_16px_36px_-12px_rgba(0,0,0,0.6)]"
@@ -153,7 +155,7 @@ function AppMenu({
           {apps.map((app) => (
             <button key={app.target} type="button" role="menuitem" onClick={() => choose({ app: app.target })} className={item}>
               <Mark service={service} px={16} />
-              <span className="truncate">{`Open in ${app.app}`}</span>
+              <span className="truncate">{t('songs-link-open-in', { name: app.app })}</span>
             </button>
           ))}
           <div role="separator" className="mx-1.5 my-1 h-px bg-borderSubtle" />
@@ -161,7 +163,7 @@ function AppMenu({
             <span className="flex h-[17px] w-[17px] shrink-0 items-center justify-center" aria-hidden="true">
               <Globe size={15} className="text-textSecondary" />
             </span>
-            <span className="truncate">Open in your browser</span>
+            <span className="truncate">{t('songs-link-open-in-browser')}</span>
           </button>
         </motion.div>
       )}
@@ -179,6 +181,7 @@ function ListenPill({
   apps: SongApp[];
   onQr: (from: HTMLElement) => void;
 }) {
+  const t = useT();
   const shellRef = useRef<HTMLSpanElement>(null);
   const chevronRef = useRef<HTMLButtonElement>(null);
   const [menuAt, setMenuAt] = useState<MenuPlace | null>(null);
@@ -187,7 +190,7 @@ function ListenPill({
   const coded = qrFits(link.url);
   return (
     <span ref={shellRef} className={`${PILL_SHELL} text-[12.5px]`}>
-      <Tooltip content={songLinkTip(link.url, apps)} side="top" describe>
+      <Tooltip content={songLinkTip(link.url, apps, t)} side="top" describe>
         <button
           type="button"
           onClick={() => void openSongLink(link.url)}
@@ -198,11 +201,11 @@ function ListenPill({
         </button>
       </Tooltip>
       {several && (
-        <Tooltip content="Choose the app" side="top" disabled={menuAt !== null}>
+        <Tooltip content={t('songs-link-choose-app')} side="top" disabled={menuAt !== null}>
           <button
             ref={chevronRef}
             type="button"
-            aria-label={`Choose the app for ${link.name}`}
+            aria-label={t('songs-link-choose-app-for', { name: link.name })}
             aria-haspopup="menu"
             aria-expanded={menuAt !== null}
             onClick={() => setMenuAt(menuAt || !shellRef.current ? null : placeMenu(shellRef.current))}
@@ -220,10 +223,10 @@ function ListenPill({
       {coded && (
         <>
           <span aria-hidden="true" className="my-2 w-px shrink-0 bg-white/[0.14]" />
-          <Tooltip content="Open on your phone" side="top">
+          <Tooltip content={t('songs-link-open-on-phone')} side="top">
             <button
               type="button"
-              aria-label={`Show a QR code for ${link.name}`}
+              aria-label={t('songs-link-qr-for', { name: link.name })}
               onClick={(e) => onQr(e.currentTarget)}
               className={`${PART} w-9 justify-center pr-0.5 text-textMuted hover:text-textPrimary`}
             >
@@ -248,6 +251,7 @@ export interface SongLinkButtonsProps {
 }
 
 export function SongLinkButtons({ links, title, artist, screen }: SongLinkButtonsProps) {
+  const t = useT();
   const allApps = useSongApps();
   // Phones open links on themselves: no code to scan, no app to choose.
   const desk = !IS_MOBILE && !screen;
@@ -284,13 +288,13 @@ export function SongLinkButtons({ links, title, artist, screen }: SongLinkButton
         ))}
       {links.search.length > 0 && (
         <div className={`flex flex-wrap items-center gap-2 ${links.listen.length ? 'mt-3' : ''}`}>
-          {links.listen.length > 0 && <span className="mr-1 text-[12px] font-medium text-textMuted">Search on</span>}
+          {links.listen.length > 0 && <span className="mr-1 text-[12px] font-medium text-textMuted">{t('songs-link-search-label')}</span>}
           {links.search.map((l) => (
             <span key={l.url} className="group/search flex items-center">
-              <Tooltip content={`Search on ${l.name}`} side="top">
+              <Tooltip content={t('songs-link-search-on', { name: l.name })} side="top">
                 <button
                   type="button"
-                  aria-label={`Search on ${l.name}`}
+                  aria-label={t('songs-link-search-on', { name: l.name })}
                   onClick={() => void openSongLink(l.url)}
                   className={`${GLAZE_PILL} flex h-8 w-8 items-center justify-center`}
                 >
@@ -300,10 +304,10 @@ export function SongLinkButtons({ links, title, artist, screen }: SongLinkButton
               {desk && qrFits(l.url) && (
                 // Shown under the pointer or the keyboard; its room is kept,
                 // so nothing beside it moves.
-                <Tooltip content="Open this search on your phone" side="top">
+                <Tooltip content={t('songs-link-search-on-phone')} side="top">
                   <button
                     type="button"
-                    aria-label={`Show a QR code for the ${l.name} search`}
+                    aria-label={t('songs-link-search-qr-for', { name: l.name })}
                     onClick={(e) => showQr(l, true, e.currentTarget)}
                     className="flex h-8 w-6 items-center justify-center rounded-full text-textMuted opacity-0 outline-none transition-[opacity,color] duration-150 hover:text-textPrimary focus-visible:opacity-100 group-hover/search:opacity-100 group-focus-within/search:opacity-100"
                   >

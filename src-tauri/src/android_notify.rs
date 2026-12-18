@@ -23,14 +23,31 @@ use jni::JNIEnv;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use crate::services::app_paths;
+use crate::services::i18n::{t, t_args};
 use crate::services::live_poll::poll::{notif_flag, read_settings};
 use crate::services::twitch_service::TwitchService;
+use sn_i18n::FluentValue;
 
 // The live check itself, its `notify_state.json` record and the lock around
 // it are shared with the iPhone in `services::live_poll`; this file keeps what
 // only Android does with them (JNI, badges, avatars, notification channels).
+
+static WORKER_RUNTIME: OnceLock<Option<tokio::runtime::Runtime>> = OnceLock::new();
+
+fn worker_runtime() -> Option<&'static tokio::runtime::Runtime> {
+    WORKER_RUNTIME
+        .get_or_init(|| {
+            tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .ok()
+        })
+        .as_ref()
+}
 
 /// Badge drops, from the same edge-cached feed the app polls as its socket
 /// fallback (`src/services/badgeSocketService.ts`).
@@ -132,10 +149,11 @@ async fn collect_badges() -> Vec<OutItem> {
             out.push(OutItem {
                 channel_id: format!("badge:{feed_id}"),
                 login: String::new(),
-                title: format!("New badge: {}", badge.badge_name),
+                title: t_args("rs-android-notify-new-badge", &[("name", FluentValue::from(badge.badge_name.as_str()))]),
                 body: badge.badge_description.clone().unwrap_or_default(),
                 avatar: Some(badge.badge_image_url.clone()),
                 channel: NOTIFY_CHANNEL_BADGES.to_string(),
+                open: None,
             });
         }
 
@@ -165,6 +183,9 @@ struct OutItem {
     avatar: Option<String>,
     /// Which OS category to post under.
     channel: String,
+    /// A `streamnook:///…` link the tap opens instead of a channel.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    open: Option<String>,
 }
 
 /// OS notification channel ids. Mirrored in `src/mobile/notifications.ts` and in
@@ -172,6 +193,10 @@ struct OutItem {
 /// wrong category (or a default one the user cannot configure).
 const NOTIFY_CHANNEL_LIVE: &str = "live-channels";
 const NOTIFY_CHANNEL_BADGES: &str = "badges";
+const NOTIFY_CHANNEL_BADGE_REMINDERS: &str = "badge-reminders";
+const NOTIFY_CHANNEL_DROPS: &str = "drops";
+const EMOTE_CATALOG_LINK: &str = "streamnook://rewards/emotes";
+const EMOTE_COPY_MAX_AGE_MS: i64 = 6 * 3_600_000;
 
 /// Work out which directory the app actually stores things in.
 ///
@@ -266,12 +291,9 @@ pub extern "system" fn Java_app_streamnook_NotifyBridge_pollOnce<'local>(
     // it, since both sides end up at the same directory.
     app_paths::set_base(base);
 
-    let runtime = match tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    {
-        Ok(rt) => rt,
-        Err(_) => return empty(&mut env),
+    let runtime = match worker_runtime() {
+        Some(rt) => rt,
+        None => return empty(&mut env),
     };
 
     let items = runtime.block_on(collect_all());
@@ -284,8 +306,45 @@ pub extern "system" fn Java_app_streamnook_NotifyBridge_pollOnce<'local>(
     // as seen is written at once, so the app would skip the drop as unchanged
     // and never learn its window: missing badges that never read Available.
     let _ = crate::services::universal_cache_service::flush_manifest_now();
-    drop(runtime);
     let json = serde_json::to_string(&items).unwrap_or_else(|_| "[]".to_string());
+    match env.new_string(json) {
+        Ok(s) => s.into_raw(),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_streamnook_NotifyBridge_widgetSnapshot<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    base_dir: JString<'local>,
+    include_emotes: jboolean,
+) -> jstring {
+    let empty = |env: &mut JNIEnv<'local>| -> jstring {
+        match env.new_string("") {
+            Ok(s) => s.into_raw(),
+            Err(_) => std::ptr::null_mut(),
+        }
+    };
+
+    let candidate: String = match env.get_string(&base_dir) {
+        Ok(s) => s.into(),
+        Err(_) => return empty(&mut env),
+    };
+    let Some(base) = resolve_base(&candidate) else {
+        return empty(&mut env);
+    };
+    app_paths::set_base(base);
+
+    let Some(runtime) = worker_runtime() else {
+        return empty(&mut env);
+    };
+    let snapshot = runtime.block_on(
+        crate::services::badge_widget_snapshot::build_widget_snapshot_headless(
+            include_emotes != 0,
+        ),
+    );
+    let json = serde_json::to_string(&snapshot).unwrap_or_default();
     match env.new_string(json) {
         Ok(s) => s.into_raw(),
         Err(_) => std::ptr::null_mut(),
@@ -428,6 +487,7 @@ async fn fetch_avatars(ids: &[String]) -> HashMap<String, String> {
 /// categories get added later.
 async fn collect_all() -> Vec<OutItem> {
     let settings = read_settings();
+    crate::services::i18n::refresh_language(settings["app_language"].as_str().map(str::to_string));
     // The single master switch. This worker is the only delivery lane whether
     // the app is open or not, so there is deliberately no "app is awake, stand
     // down" check anymore: the started_at dedupe below is what prevents a
@@ -437,13 +497,124 @@ async fn collect_all() -> Vec<OutItem> {
     }
 
     let mut out = Vec::new();
+    let badges_on = notif_flag(&settings, "show_badge_notifications");
     if notif_flag(&settings, "show_live_notifications") {
         out.extend(collect_live(&settings).await);
     }
-    if notif_flag(&settings, "show_badge_notifications") {
+    if badges_on {
         out.extend(collect_badges().await);
     }
+    if notif_flag(&settings, "show_emote_drop_notifications") {
+        out.extend(collect_emote_drops(&settings).await);
+    }
+    out.extend(collect_badge_reminders(&settings, badges_on).await);
     out
+}
+
+async fn collect_badge_reminders(
+    settings: &serde_json::Value,
+    badges_synced: bool,
+) -> Vec<OutItem> {
+    let Some(account) = crate::services::account_store::AccountStore::primary()
+        .filter(|a| !a.user_id.is_empty())
+    else {
+        return Vec::new();
+    };
+    let live = settings.get("live_notifications");
+    let global_on = live
+        .and_then(|l| l.get("show_badge_ending_soon_notifications"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let has_tracked = crate::services::badge_reminders::has_tracked(&account.user_id);
+    if !global_on && !has_tracked {
+        return Vec::new();
+    }
+    if !badges_synced {
+        let _ = collect_badges().await;
+    }
+    let timing_str = live
+        .and_then(|l| l.get("badge_ending_soon_timing"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("24h_and_2h");
+    let timing = crate::services::badge_reminders::ReminderTiming::from_setting(timing_str);
+    let enabled_24h_ms = settings
+        .get("badge_ending_soon_24h_enabled_at_ms")
+        .and_then(|v| v.as_i64());
+    let enabled_2h_ms = settings
+        .get("badge_ending_soon_2h_enabled_at_ms")
+        .and_then(|v| v.as_i64());
+    let app_language = settings["app_language"].as_str().map(str::to_string);
+
+    crate::services::badge_reminders::flush_android(
+        &account.user_id,
+        &account.login,
+        global_on,
+        timing,
+        enabled_24h_ms,
+        enabled_2h_ms,
+        app_language,
+    )
+    .await
+    .into_iter()
+    .map(|view| OutItem {
+        channel_id: format!("badge-rem:{}", view.id),
+        login: String::new(),
+        title: view.title,
+        body: view.body,
+        avatar: Some(view.image_url).filter(|u| !u.is_empty()),
+        channel: NOTIFY_CHANNEL_BADGE_REMINDERS.to_string(),
+        open: Some(view.deep_link),
+    })
+    .collect()
+}
+
+/// Emote drops alerts: the campaign copy the app keeps (read here only when
+/// it is over six hours old and a Drops sign-in loads), the inventory on
+/// disk, and `emote_alerts` deciding what is news, worded in the app language.
+async fn collect_emote_drops(settings: &serde_json::Value) -> Vec<OutItem> {
+    use crate::services::drops_service::DropsService;
+    use crate::services::emote_standing;
+    let Some(user_id) = crate::services::account_store::AccountStore::primary()
+        .map(|a| a.user_id)
+        .filter(|u| !u.is_empty())
+    else {
+        return Vec::new();
+    };
+    let now = chrono::Utc::now().timestamp_millis();
+    let client = crate::services::http::client().clone();
+    let (device_id, session_id) = (uuid::Uuid::new_v4().simple().to_string(), uuid::Uuid::new_v4().simple().to_string());
+    let old = emote_standing::read_campaign_copy().map(|c| now - c.fetched_ms > EMOTE_COPY_MAX_AGE_MS).unwrap_or(true);
+    if old && crate::services::drops_auth_service::DropsAuthService::is_authenticated().await {
+        if let Ok(list) = DropsService::fetch_active_campaigns(&client, &device_id, &session_id).await {
+            emote_standing::write_campaign_copy(&emote_standing::CampaignCopy {
+                fetched_ms: now,
+                drops_user_id: crate::services::drops_service::drops_user_id(),
+                campaigns: emote_standing::emote_campaigns(&list, now),
+            });
+        }
+    }
+    let mut inventory = emote_standing::cached_inventory().await;
+    let closing_soon = emote_standing::read_campaign_copy()
+        .is_some_and(|c| c.campaigns.iter().any(|c| c.end_ms > now && c.end_ms - now <= 24 * 3_600_000));
+    if inventory.is_none() && closing_soon {
+        inventory = DropsService::fetch_inventory_with(&client, &device_id, &session_id, 120)
+            .await
+            .ok()
+            .map(|(inv, _)| inv);
+    }
+    crate::services::emote_alerts::flush_android(&user_id, settings, inventory, now)
+        .await
+        .into_iter()
+        .map(|alert| OutItem {
+            channel_id: alert.id,
+            login: String::new(),
+            title: alert.title,
+            body: alert.body,
+            avatar: Some(alert.image_url).filter(|u| !u.is_empty()),
+            channel: NOTIFY_CHANNEL_DROPS.to_string(),
+            open: Some(EMOTE_CATALOG_LINK.to_string()),
+        })
+        .collect()
 }
 
 async fn collect_live(settings: &serde_json::Value) -> Vec<OutItem> {
@@ -459,6 +630,7 @@ async fn collect_live(settings: &serde_json::Value) -> Vec<OutItem> {
             body: alert.body,
             avatar: None,
             channel: NOTIFY_CHANNEL_LIVE.to_string(),
+            open: None,
         })
         .collect();
 
@@ -668,8 +840,10 @@ fn reply_whisper(
     if let Some(base) = resolve_base(candidate) {
         app_paths::set_base(base);
     }
-    let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
-        return "Failed to send message. Please try again.".into();
+    let settings = read_settings();
+    crate::services::i18n::refresh_language(settings["app_language"].as_str().map(str::to_string));
+    let Some(runtime) = worker_runtime() else {
+        return t("rs-android-notify-reply-failed");
     };
     runtime
         .block_on(crate::services::whisper_send::cold_reply(owner_id, owner_name, user_id, login, name, text))

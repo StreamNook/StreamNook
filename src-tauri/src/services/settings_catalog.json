@@ -277,6 +277,24 @@
   {
    "page": "player",
    "section": "Playback",
+   "title": "Flip video horizontally",
+   "paths": [
+    "video_player.flip_video_horizontal"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Mirrors the stream picture left to right without flipping controls or overlays.",
+   "aliases": [
+    "flip",
+    "mirror",
+    "horizontal",
+    "invert",
+    "reverse"
+   ]
+  },
+  {
+   "page": "player",
+   "section": "Playback",
    "title": "Start quality",
    "paths": [
     "quality"
@@ -3204,6 +3222,23 @@
   {
    "page": "notifications",
    "section": "Notify me about",
+   "title": "Emote drops",
+   "paths": [
+    "live_notifications.show_emote_drop_notifications"
+   ],
+   "nested": false,
+   "detail": "When a new emote you can earn appears, and before one you started closes",
+   "logo": null,
+   "aliases": [
+    "emote catalog",
+    "limited-time emotes",
+    "emote rewards"
+   ],
+   "needs": "alert:emote_drops"
+  },
+  {
+   "page": "notifications",
+   "section": "Notify me about",
    "title": "New badges",
    "paths": [
     "live_notifications.show_badge_notifications"
@@ -3213,6 +3248,32 @@
    "logo": null,
    "aliases": [],
    "needs": "alert:badges"
+  },
+  {
+   "page": "notifications",
+   "section": "Notify me about",
+   "title": "Ending-soon badges",
+   "paths": [
+    "live_notifications.show_badge_ending_soon_notifications"
+   ],
+   "nested": false,
+   "detail": "Before an earnable badge you do not own closes",
+   "logo": null,
+   "aliases": [],
+   "needs": "alert:badge_ending_soon"
+  },
+  {
+   "page": "notifications",
+   "section": "Notify me about",
+   "title": "Reminder timing",
+   "paths": [
+    "live_notifications.badge_ending_soon_timing"
+   ],
+   "nested": true,
+   "detail": "When to warn before a badge closes",
+   "logo": null,
+   "aliases": [],
+   "needs": "alert:badge_ending_soon"
   },
   {
    "page": "notifications",
@@ -3312,6 +3373,23 @@
     "small notices"
    ],
    "needs": "notice:vod_resumed"
+  },
+  {
+   "page": "notifications",
+   "section": "Small notices",
+   "title": "Emote Chests",
+   "paths": [
+    "live_notifications.notice_legendary_chests"
+   ],
+   "nested": false,
+   "detail": "The strip above the chat box when an Emote Chest is waiting",
+   "logo": null,
+   "aliases": [
+    "legendary emotes",
+    "emote chest strip",
+    "small notices"
+   ],
+   "needs": "notice:legendary_chests"
   },
   {
    "page": "notifications",
@@ -3844,6 +3922,45 @@
     "long press",
     "mod tiles",
     "fan"
+   ]
+  },
+  {
+   "page": "moderation",
+   "section": "Removed Messages",
+   "title": "Action notices",
+   "paths": [
+    "moderation.show_mod_messages"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Announces mod actions inline: an extra row in chat when a mod times someone out, bans, or deletes a message.",
+   "aliases": [
+    "ban",
+    "banned",
+    "timeout",
+    "timed out",
+    "ban notice",
+    "timeout notice",
+    "mod notices",
+    "chatterino",
+    "deleted"
+   ]
+  },
+  {
+   "page": "moderation",
+   "section": "Removed Messages",
+   "title": "Hide strikethrough",
+   "paths": [
+    "moderation.ignore_clear_chat"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Banned, timed-out, and deleted messages stay exactly as they were, with no line through them.",
+   "aliases": [
+    "strikethrough",
+    "deleted",
+    "cleared",
+    "removed"
    ]
   },
   {

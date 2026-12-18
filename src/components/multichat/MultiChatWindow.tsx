@@ -19,7 +19,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { helixGet } from '../../services/helix';
-import { Minus, X, CornersOut, CornersIn, ArrowLineLeft, ChatCircle, ArrowsDownUp, ChatText } from 'phosphor-react';
+import { Minus, X, CornersOut, CornersIn, ArrowLineLeft, ChatCircle, ArrowsDownUp, ChatText, WarningCircle } from 'phosphor-react';
 import { Activity, Settings, ShieldCheck, House } from 'lucide-react';
 import MultiChatPane from './MultiChatPane';
 import { ModLogsWidget } from '../chat/ModLogsWidget';
@@ -44,9 +44,11 @@ import {
   kickSlugFromInput,
   kickSlugHasTwoSpellings,
   parseKickLink,
+  parseTwitchLink,
   parseTikTokLink,
   parseYouTubeIdentifier,
   parseYouTubeLink,
+  shareLinkAsInput,
 } from '../../utils/parseChannelInput';
 import {
   lookupError,
@@ -147,6 +149,8 @@ import SplitLayout from './SplitLayout';
 import BadgeSpotlightHost from '../BadgeSpotlightHost';
 import { SongsPanelHost } from '../songs/SongsPanelHost';
 import { registerPaneFocusController } from '../../keybindings/paneFocusController';
+import { t as translate, useT } from '../../i18n';
+import { Rich } from '../../i18n/Rich';
 import {
   columnCount,
   findLeaf,
@@ -501,6 +505,7 @@ async function minimizeWindow(): Promise<void> {
 }
 
 export default function MultiChatWindow() {
+  const t = useT();
   useCommandPaletteHotkey();
   // Keeps this window's composers in step with an account connected in the main
   // window. Event-driven; the periodic session check stays main-window only.
@@ -806,6 +811,10 @@ export default function MultiChatWindow() {
   const [addError, setAddError] = useState<string | null>(null);
   const [addBusy, setAddBusy] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
+  const showAddRef = useRef(showAdd);
+  useEffect(() => {
+    showAddRef.current = showAdd;
+  }, [showAdd]);
   const [modChannel, setModChannel] = useState<string | null>(null);
   const [modStatus, setModStatus] = useState<{
     memberCount: number;
@@ -1180,8 +1189,10 @@ export default function MultiChatWindow() {
   }, []);
 
   const addChannel = useCallback(
-    async (rawLogin: string, provider: ProviderId = 'twitch', providedDisplayName?: string) => {
-      const trimmed = rawLogin.trim();
+    async (rawLogin: string, requestedProvider: ProviderId = 'twitch', providedDisplayName?: string) => {
+      const shared = shareLinkAsInput(rawLogin);
+      const trimmed = shared ? shared.text : rawLogin.trim();
+      const provider = shared ? shared.provider : requestedProvider;
       // A Kick source: chosen via the provider dropdown, or auto-detected from a
       // pasted kick.com link / "kick:" / "kick/" prefix. Read anonymously over
       // Kick's Pusher socket; no Twitch resolve.
@@ -1189,7 +1200,7 @@ export default function MultiChatWindow() {
       if (provider === 'kick' || kickFromLink) {
         let slug = kickSlugFromInput(trimmed);
         if (!slug) {
-          setAddError('Channel name is required');
+          setAddError(translate('multi-chat-window-channel-required'));
           return;
         }
         if (kickSlugHasTwoSpellings(slug)) {
@@ -1199,14 +1210,14 @@ export default function MultiChatWindow() {
           try {
             slug = await resolveKickSlug(slug);
           } catch (err) {
-            setAddError(lookupError(err, 'Kick'));
+            setAddError(lookupError(err, 'Kick', t));
             return;
           } finally {
             setAddBusy(false);
           }
         }
         if (channels.some((c) => c.channel === slug && (c.provider ?? 'twitch') === 'kick')) {
-          setAddError(`#${slug} is already open`);
+          setAddError(translate('multi-chat-window-already-open', { name: `#${slug}` }));
           return;
         }
         setChannels((prev) => [
@@ -1231,7 +1242,7 @@ export default function MultiChatWindow() {
         const ytParsed =
           ytFromLink ?? parseYouTubeIdentifier(trimmed.replace(/^youtube[:/]/i, '').replace(/^#/, ''));
         if (!ytParsed) {
-          setAddError('Enter a YouTube channel (@handle) or a live URL');
+          setAddError(translate('multi-chat-window-youtube-required'));
           return;
         }
         let identifier = ytParsed;
@@ -1242,7 +1253,7 @@ export default function MultiChatWindow() {
           try {
             identifier = await resolveYouTubeIdentifier(ytParsed);
           } catch (err) {
-            setAddError(lookupError(err, 'YouTube'));
+            setAddError(lookupError(err, 'YouTube', t));
             return;
           } finally {
             setAddBusy(false);
@@ -1255,7 +1266,7 @@ export default function MultiChatWindow() {
               (c.provider ?? 'twitch') === 'youtube',
           )
         ) {
-          setAddError(`${identifier} is already open`);
+          setAddError(translate('multi-chat-window-already-open', { name: identifier }));
           return;
         }
         setChannels((prev) => [
@@ -1280,7 +1291,7 @@ export default function MultiChatWindow() {
       if (provider === 'tiktok' || ttFromLink) {
         const handle = (ttFromLink ?? trimmed.replace(/^tiktok[:/]/i, '').replace(/^[@#]/, '')).trim();
         if (!handle) {
-          setAddError('Enter a TikTok @handle or a LIVE link');
+          setAddError(translate('multi-chat-window-tiktok-required'));
           return;
         }
         if (
@@ -1290,7 +1301,7 @@ export default function MultiChatWindow() {
               (c.provider ?? 'twitch') === 'tiktok',
           )
         ) {
-          setAddError(`@${handle} is already open`);
+          setAddError(translate('multi-chat-window-already-open', { name: `@${handle}` }));
           return;
         }
         setChannels((prev) => [
@@ -1303,13 +1314,13 @@ export default function MultiChatWindow() {
         setShowAdd(false);
         return;
       }
-      const login = trimmed.toLowerCase().replace(/^#/, '');
+      const login = parseTwitchLink(trimmed) ?? trimmed.toLowerCase().replace(/^[#@]/, '');
       if (!login) {
-        setAddError('Channel name is required');
+        setAddError(translate('multi-chat-window-channel-required'));
         return;
       }
       if (channels.some((c) => c.channel === login && (c.provider ?? 'twitch') === 'twitch')) {
-        setAddError(`#${login} is already open`);
+        setAddError(translate('multi-chat-window-already-open', { name: `#${login}` }));
         return;
       }
       setAddBusy(true);
@@ -1331,10 +1342,12 @@ export default function MultiChatWindow() {
         } catch (err) {
           const reason = typeof err === 'string' ? err : err instanceof Error ? err.message : '';
           const msg = /not found/i.test(reason)
-            ? `No Twitch channel called "${login}". Check the spelling.`
-            : `Couldn't add "${login}" right now. ${reason || 'Please try again.'}`;
+            ? translate('multi-chat-window-no-twitch-channel', { name: login })
+            : reason
+              ? translate('multi-chat-window-add-failed-reason', { name: login, reason })
+              : translate('multi-chat-window-add-failed', { name: login });
           setAddError(msg);
-          useAppStore.getState().addToast(msg, 'error');
+          if (!showAddRef.current) useAppStore.getState().addToast(msg, 'error');
           return; // don't add a tab that will never connect
         }
         setChannels((prev) => [...prev, { channel: login, channelId, channelName, provider: 'twitch' }]);
@@ -1912,12 +1925,12 @@ export default function MultiChatWindow() {
   const heading = useMemo(() => {
     if (channels.length === 0) return 'MultiChat';
     if (layoutMode > 1 || (layoutTree && leafCount(layoutTree) > 1)) {
-      return `MultiChat · ${channels.length} channel${channels.length === 1 ? '' : 's'}`;
+      return t('multi-chat-window-heading-split', { count: channels.length });
     }
     const active = channels.find((c) => entryKey(c) === activeKey);
     if (active) return active.channelName || active.channel;
     return 'MultiChat';
-  }, [channels, activeKey, layoutMode]);
+  }, [channels, activeKey, layoutMode, t]);
 
   // login -> proper display name, so the mod-logs header chips show real
   // capitalization for every open channel rather than the bare login. Map BOTH
@@ -2287,9 +2300,9 @@ export default function MultiChatWindow() {
       if (!alert?.id || !alert?.open_key) return;
       const { addToast, settings } = useAppStore.getState();
       addToast(
-        formatStreamnookAlertText(alert),
+        formatStreamnookAlertText(alert, translate),
         'info',
-        { label: 'View', onClick: () => jumpStreamnookAlertRef.current(alert) },
+        { label: translate('multi-chat-window-view'), onClick: () => jumpStreamnookAlertRef.current(alert) },
         { skipIsland: true, alwaysShow: true },
       );
       if (!alert.silent) {
@@ -2344,11 +2357,16 @@ export default function MultiChatWindow() {
   // With Go Live on, the row stays for its red switch.
   const soloBar = channels.length === 1 && !live;
   const soloMenuActions: ViewAction[] = [
-    { id: 'main', label: 'Open main app', detail: 'Brings the StreamNook window forward', onPick: () => void showMainApp() },
+    {
+      id: 'main',
+      label: t('multi-chat-window-open-main'),
+      detail: t('multi-chat-window-open-main-detail'),
+      onPick: () => void showMainApp(),
+    },
     {
       id: 'restore',
-      label: 'Watch in main app',
-      detail: 'Moves this chat there and closes this window',
+      label: t('multi-chat-window-watch-in-main'),
+      detail: t('multi-chat-window-watch-in-main-detail'),
       onPick: () =>
         void (async () => {
           if (channels.length !== 1) return;
@@ -2356,11 +2374,16 @@ export default function MultiChatWindow() {
           await closeWindow();
         })(),
     },
-    { id: 'window', label: 'New window', detail: 'Another MultiChat window. Splitting this one uses less memory', onPick: () => void openMultiChatWindow({ newWindow: true }) },
+    {
+      id: 'window',
+      label: t('multi-chat-window-new-window'),
+      detail: t('multi-chat-window-new-window-detail'),
+      onPick: () => void openMultiChatWindow({ newWindow: true }),
+    },
     {
       id: 'live',
-      label: 'Go Live',
-      detail: goLiveExists ? 'Load my sources and close the main app' : 'Set up the chats you stream with',
+      label: t('multi-chat-window-go-live'),
+      detail: goLiveExists ? t('multi-chat-window-go-live-detail-load') : t('multi-chat-window-go-live-detail-setup'),
       onPick: goLiveExists ? applyGoLive : startGoLiveSetup,
     },
   ];
@@ -2550,7 +2573,10 @@ export default function MultiChatWindow() {
           >
             <AddChannelPanel
               value={addInput}
-              onChange={setAddInput}
+              onChange={(value) => {
+                setAddInput(value);
+                setAddError(null);
+              }}
               provider={addProvider}
               onProviderChange={(p) => {
                 setAddProvider(p);
@@ -2579,11 +2605,11 @@ export default function MultiChatWindow() {
               <button
                 type="button"
                 onClick={() => setModsMode(false)}
-                aria-label="Back to chat"
+                aria-label={t('multi-chat-window-back-to-chat')}
                 className="chat-header-pill chat-header-seg text-textPrimary hover:text-accent transition-colors"
               >
                 <ChatCircle size={13} weight="fill" className="relative z-10" aria-hidden />
-                <span className="relative z-10">Chat</span>
+                <span className="relative z-10">{t('multi-chat-window-chat')}</span>
               </button>
             </div>
             {moderatedTwitch.length === 1 && modChannelEntry && (
@@ -2608,7 +2634,9 @@ export default function MultiChatWindow() {
                   onClick={() => setPickerOpen((v) => !v)}
                   aria-haspopup="listbox"
                   aria-expanded={pickerOpen}
-                  aria-label={`Switch mod room channel (${modChannelEntry?.channelName ?? 'Select channel'})`}
+                  aria-label={t('multi-chat-window-switch-mod-room', {
+                    channel: modChannelEntry?.channelName ?? t('multi-chat-window-select-channel'),
+                  })}
                   className="flex items-center gap-1.5 rounded-md border border-borderSubtle bg-surface px-2.5 py-1 text-xs text-textPrimary transition-colors hover:bg-surface-hover"
                 >
                   {modChannelEntry && avatarMap[modChannelEntry.channel] && (
@@ -2620,7 +2648,7 @@ export default function MultiChatWindow() {
                       className="h-4 w-4 shrink-0 rounded-full object-cover"
                     />
                   )}
-                  <span className="max-w-[140px] truncate">{modChannelEntry?.channelName ?? 'Select channel'}</span>
+                  <span className="max-w-[140px] truncate">{modChannelEntry?.channelName ?? t('multi-chat-window-select-channel')}</span>
                   <svg
                     width="10"
                     height="10"
@@ -2637,8 +2665,8 @@ export default function MultiChatWindow() {
                 {pickerOpen && (
                   <div
                     role="listbox"
-                    aria-label="Moderated channels"
-                    className="glass-flyout absolute left-0 top-full z-50 mt-1 min-w-[180px] overflow-hidden !p-1"
+                    aria-label={t('multi-chat-window-moderated-channels')}
+                    className="glass-flyout absolute left-0 top-full z-50 mt-1 min-w-[180px] max-h-[min(60vh,320px)] overflow-y-auto custom-scrollbar !p-1"
                   >
                     {moderatedTwitch.map((c) => {
                       const active = c.channel === modChannelEntry?.channel;
@@ -2713,12 +2741,18 @@ export default function MultiChatWindow() {
                         ))}
                       </div>
                     ) : (
-                      'Just you'
+                      t('multi-chat-window-just-you')
                     )
                   }
                 >
                   <span className="cursor-default text-[11px] text-textSecondary">
-                    <span className="font-semibold tabular-nums text-textPrimary">{modStatus.memberCount || 1}</span> in the room
+                    <Rich
+                      id="multi-chat-window-in-room"
+                      args={{ count: modStatus.memberCount || 1 }}
+                      tags={{
+                        b: (c) => <span className="font-semibold tabular-nums text-textPrimary">{c}</span>,
+                      }}
+                    />
                   </span>
                 </Tooltip>
               )}
@@ -2728,7 +2762,7 @@ export default function MultiChatWindow() {
                     <rect x="3" y="11" width="18" height="11" rx="2" />
                     <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                   </svg>
-                  Encrypted
+                  {t('multi-chat-window-encrypted')}
                 </span>
               )}
             </span>
@@ -2775,7 +2809,7 @@ export default function MultiChatWindow() {
               tree={layoutTree}
               onChange={(next) => setLayoutTree(next)}
               options={channels.map((c) => ({ value: entryKey(c), label: c.channelName || c.channel }))}
-              activeLabel="Active tab"
+              activeLabel={t('multi-chat-window-active-tab')}
               focusedLeafId={effectiveFocusedLeafId}
               litLeafIds={litLeafIds}
               onFocusLeaf={selectSplitPane}
@@ -2923,7 +2957,7 @@ export default function MultiChatWindow() {
             className="flex flex-shrink-0 flex-col overflow-hidden"
             style={{ height: modLogsHeight }}
           >
-            <Tooltip content="Drag to resize mod logs">
+            <Tooltip content={t('multi-chat-window-resize-mod-logs')}>
             <div
               onMouseDown={startModLogsResize}
               className="group flex h-1 w-full flex-shrink-0 cursor-ns-resize items-center justify-center"
@@ -2943,7 +2977,7 @@ export default function MultiChatWindow() {
             className="flex flex-shrink-0 flex-col overflow-hidden"
             style={activityOpen ? { height: activityHeight } : undefined}
           >
-            {activityOpen && <Tooltip content="Drag to resize activity">
+            {activityOpen && <Tooltip content={t('multi-chat-window-resize-activity')}>
               <div
                 onMouseDown={startActivityResize}
                 className="group flex h-1 w-full flex-shrink-0 cursor-ns-resize items-center justify-center"
@@ -3012,6 +3046,7 @@ function GoLiveControl({
   onStartSetup: () => void;
   onExitLive: () => void;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
@@ -3075,10 +3110,10 @@ function GoLiveControl({
       <Tooltip
         content={
           live
-            ? "You're live (main app closed). Click to bring it back"
+            ? t('multi-chat-window-live-tip')
             : hasProfile
-              ? 'Go live: load my sources + close the main app'
-              : 'Set up your Go Live channels'
+              ? t('multi-chat-window-go-live-tip')
+              : t('multi-chat-window-go-live-setup-tip')
         }
       >
         <button
@@ -3098,14 +3133,14 @@ function GoLiveControl({
               <path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14" />
             </svg>
           )}
-          {live ? 'Live Chat' : 'Go Live'}
+          {live ? t('multi-chat-window-live-chat') : t('multi-chat-window-go-live')}
         </button>
       </Tooltip>
-      <Tooltip content="Go Live options" disabled={open}>
+      <Tooltip content={t('multi-chat-window-go-live-options')} disabled={open}>
         <button
           type="button"
           onClick={openMenu}
-          aria-label="Go Live options"
+          aria-label={t('multi-chat-window-go-live-options')}
           className={`flex items-center py-1 pl-1 pr-1.5 transition-colors ${tone}`}
           style={{ backdropFilter: 'none', WebkitBackdropFilter: 'none' }}
         >
@@ -3116,8 +3151,8 @@ function GoLiveControl({
       </Tooltip>
       {open && pos && createPortal(
           <div
-            className="glass-flyout fixed z-[1001] w-56 rounded-xl"
-            style={{ top: pos.top, left: pos.left }}
+            className="glass-flyout fixed z-[1001] w-56 overflow-y-auto custom-scrollbar rounded-xl"
+            style={{ top: pos.top, left: pos.left, maxHeight: Math.max(120, window.innerHeight - pos.top - 8) }}
           >
             {view === 'edit' ? (
               <div>
@@ -3125,7 +3160,7 @@ function GoLiveControl({
                   <button
                     type="button"
                     onClick={() => setView('menu')}
-                    aria-label="Back"
+                    aria-label={t('common-back')}
                     className="text-textMuted transition-colors hover:text-white"
                   >
                     <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
@@ -3133,11 +3168,11 @@ function GoLiveControl({
                     </svg>
                   </button>
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
-                    Edit sources
+                    {t('multi-chat-window-edit-sources')}
                   </span>
                 </div>
                 {savedSources.length === 0 ? (
-                  <div className="px-2 py-2 text-[11px] text-textMuted">No sources saved yet.</div>
+                  <div className="px-2 py-2 text-[11px] text-textMuted">{t('multi-chat-window-no-sources')}</div>
                 ) : (
                   savedSources.map((s) => (
                     <div key={entryKey(s)} className="flex items-center gap-2 rounded-lg px-2 py-2 text-xs">
@@ -3146,7 +3181,7 @@ function GoLiveControl({
                       <button
                         type="button"
                         onClick={() => removeSource(entryKey(s))}
-                        aria-label="Remove"
+                        aria-label={t('common-remove')}
                         className="flex-shrink-0 text-textMuted transition-colors hover:text-red-400"
                       >
                         <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
@@ -3159,7 +3194,7 @@ function GoLiveControl({
                 {addable.length > 0 ? (
                   <>
                     <div className="mt-1 px-2 pb-0.5 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/50">
-                      Add from open chats
+                      {t('multi-chat-window-add-from-open')}
                     </div>
                     {addable.map((c) => (
                       <button
@@ -3178,14 +3213,14 @@ function GoLiveControl({
                   </>
                 ) : (
                   <div className="px-2 py-1.5 text-[12px] leading-relaxed text-textMuted">
-                    Open a channel with the + button to add it to your setup.
+                    {t('multi-chat-window-open-channel-hint')}
                   </div>
                 )}
               </div>
             ) : (
               <>
                 <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-white/50">
-                  Go Live setup
+                  {t('multi-chat-window-go-live-setup')}
                 </div>
                 <button
                   type="button"
@@ -3199,7 +3234,7 @@ function GoLiveControl({
                   <svg width={13} height={13} viewBox="0 0 24 24" fill="currentColor">
                     <path d="M8 5v14l11-7z" />
                   </svg>
-                  Load my sources
+                  {t('multi-chat-window-load-sources')}
                 </button>
                 <button
                   type="button"
@@ -3215,7 +3250,7 @@ function GoLiveControl({
                     <polyline points="17 21 17 13 7 13 7 21" />
                     <polyline points="7 3 7 8 15 8" />
                   </svg>
-                  {hasProfile ? 'Update with current setup' : 'Save current as my setup'}
+                  {hasProfile ? t('multi-chat-window-update-setup') : t('multi-chat-window-save-setup')}
                 </button>
                 <button
                   type="button"
@@ -3227,7 +3262,7 @@ function GoLiveControl({
                     <path d="M12 20h9" />
                     <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
                   </svg>
-                  Edit sources
+                  {t('multi-chat-window-edit-sources')}
                 </button>
               </>
             )}
@@ -3314,6 +3349,7 @@ function TitleBar({
   tabs,
   menuActions,
 }: TitleBarProps) {
+  const t = useT();
   // Track maximized state so the corner-control icon swaps between
   // CornersOut (maximize) and CornersIn (restore) — same behavior as
   // the main app's TitleBar.
@@ -3436,7 +3472,7 @@ function TitleBar({
             pair whenever it is hidden, which is most of the time. The divider is
             the same one the layout cluster above already uses. */}
         <div className="chrome-glaze chrome-glaze--flat titlebar-icon-group">
-          {!actionsInMenu && <Tooltip content="Open main app" delay={200}>
+          {!actionsInMenu && <Tooltip content={t('multi-chat-window-open-main')} delay={200}>
             <button
               type="button"
               onClick={onOpenMainApp}
@@ -3447,7 +3483,7 @@ function TitleBar({
             </button>
           </Tooltip>}
           {canRestore && !actionsInMenu && (
-            <Tooltip content="Restore to main app" delay={200}>
+            <Tooltip content={t('multi-chat-window-restore-to-main')} delay={200}>
               <button
                 type="button"
                 onClick={onRestore}
@@ -3466,14 +3502,18 @@ function TitleBar({
               {!compact && splitTools && (
                 <>
                   <Tooltip
-                    content={splitTools.sharedInput ? 'Disable shared composer' : 'Enable shared composer'}
+                    content={
+                      splitTools.sharedInput
+                        ? t('multi-chat-window-shared-composer-off')
+                        : t('multi-chat-window-shared-composer-on')
+                    }
                     delay={200}
                   >
                     <button
                       type="button"
                       onClick={splitTools.onToggleSharedInput}
                       data-tauri-drag-region="false"
-                      aria-label="Shared composer"
+                      aria-label={t('multi-chat-window-shared-composer')}
                       aria-pressed={splitTools.sharedInput}
                       className={`titlebar-icon-btn ${splitTools.sharedInput ? 'is-active' : ''}`}
                     >
@@ -3481,14 +3521,18 @@ function TitleBar({
                     </button>
                   </Tooltip>
                   <Tooltip
-                    content={splitTools.syncScroll ? 'Stop scrolling these chats together' : 'Scroll these chats together'}
+                    content={
+                      splitTools.syncScroll
+                        ? t('multi-chat-window-sync-scroll-off')
+                        : t('multi-chat-window-sync-scroll-on')
+                    }
                     delay={200}
                   >
                     <button
                       type="button"
                       onClick={splitTools.onToggleSyncScroll}
                       data-tauri-drag-region="false"
-                      aria-label="Sync scroll"
+                      aria-label={t('multi-chat-window-sync-scroll')}
                       aria-pressed={splitTools.syncScroll}
                       className={`titlebar-icon-btn ${splitTools.syncScroll ? 'is-active' : ''}`}
                     >
@@ -3497,7 +3541,10 @@ function TitleBar({
                   </Tooltip>
                 </>
               )}
-              <Tooltip content={showModLogs ? 'Hide mod logs' : 'Show mod logs'} delay={200}>
+              <Tooltip
+                content={showModLogs ? t('multi-chat-window-hide-mod-logs') : t('multi-chat-window-show-mod-logs')}
+                delay={200}
+              >
                 <button
                   type="button"
                   onClick={onToggleModLogs}
@@ -3508,7 +3555,10 @@ function TitleBar({
                   <ShieldCheck size={17} />
                 </button>
               </Tooltip>
-              <Tooltip content={showActivityFeed ? 'Hide activity' : 'Show activity'} delay={200}>
+              <Tooltip
+                content={showActivityFeed ? t('multi-chat-window-hide-activity') : t('multi-chat-window-show-activity')}
+                delay={200}
+              >
                 <button
                   type="button"
                   onClick={onToggleActivityFeed}
@@ -3521,7 +3571,7 @@ function TitleBar({
               </Tooltip>
             </>
           )}
-          <Tooltip content="Chat settings" delay={200}>
+          <Tooltip content={t('multi-chat-window-chat-settings')} delay={200}>
             <button
               type="button"
               onClick={onOpenSettings}
@@ -3538,7 +3588,7 @@ function TitleBar({
             Same caption geometry as the main window: this is a real window with
             a real corner, and the two bars are the same 40px over the same px-3. */}
         <div className={`flex items-center titlebar-window-controls -mr-3 ${actionsInMenu ? '[&_.titlebar-window-btn]:!w-10' : ''}`}>
-          <Tooltip content="Minimize" delay={200}>
+          <Tooltip content={t('multi-chat-window-minimize')} delay={200}>
             <button
               type="button"
               onClick={onMinimize}
@@ -3548,7 +3598,10 @@ function TitleBar({
               <Minus size={14} />
             </button>
           </Tooltip>
-          <Tooltip content={isMaximized ? 'Restore' : 'Maximize'} delay={200}>
+          <Tooltip
+            content={isMaximized ? t('multi-chat-window-restore') : t('multi-chat-window-maximize')}
+            delay={200}
+          >
             <button
               type="button"
               onClick={onMaximize}
@@ -3558,7 +3611,7 @@ function TitleBar({
               {isMaximized ? <CornersIn size={14} /> : <CornersOut size={14} />}
             </button>
           </Tooltip>
-          <Tooltip content="Close" delay={200}>
+          <Tooltip content={t('common-close')} delay={200}>
             <button
               type="button"
               onClick={onClose}
@@ -3645,6 +3698,7 @@ function TabStrip({
   onGoLiveExit,
   inTitleBar = false,
 }: TabStripProps) {
+  const t = useT();
   const compact = useWindowWidth() < COMPACT_TITLE_BAR_BELOW;
   // A narrow title bar has room for the tab and the add button; the rest is in
   // the View menu.
@@ -3773,11 +3827,11 @@ function TabStrip({
         <TabScroller activeKey={active} count={channels.length}>{tabs}</TabScroller>
       )}
       <div className="flex flex-shrink-0 items-center gap-1.5">
-        {!bare && <Tooltip content="New MultiChat window. Each window uses its own memory; splitting this one costs nothing extra." side="bottom">
+        {!bare && <Tooltip content={t('multi-chat-window-new-window-tip')} side="bottom">
           <button
             type="button"
             onClick={onNewWindow}
-            aria-label="New MultiChat window"
+            aria-label={t('multi-chat-window-new-window-label')}
             className={`chrome-glaze chrome-glaze--flat chrome-glaze--control flex ${barButton} items-center justify-center text-textSecondary hover:text-accent`}
             style={{
               transition: 'color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease',
@@ -3792,7 +3846,7 @@ function TabStrip({
         <button
           type="button"
           onClick={onAddClick}
-          aria-label="Add channel"
+          aria-label={t('multi-chat-window-add-channel')}
           className={`chrome-glaze chrome-glaze--flat chrome-glaze--control flex ${barButton} items-center justify-center text-textSecondary hover:text-accent`}
           // Same blur-compositing fix as the tabs: `--flat` has no live
           // backdrop-filter, and transition only cheap properties (never `all`).
@@ -3883,6 +3937,7 @@ function TabButton({
   onDragLeave,
   onDrop,
 }: TabButtonProps) {
+  const t = useT();
   const provider = entry.provider ?? 'twitch';
   const mentionCount = useChannelMentionCount(provider, entry.channel);
   // Track the mention count as of when this tab was last visible. Seeded at mount
@@ -3926,8 +3981,12 @@ function TabButton({
         aria-label={[
           label,
           provider !== 'twitch' ? PROVIDERS[provider].label : null,
-          state,
-          unread > 0 && !isVisible ? `${unreadLabel} unread` : null,
+          state === 'Live'
+            ? t('multi-chat-window-live')
+            : state === 'Offline'
+              ? t('multi-chat-window-offline')
+              : null,
+          unread > 0 && !isVisible ? t('multi-chat-window-tab-unread', { shown: unreadLabel }) : null,
         ]
           .filter(Boolean)
           .join(', ')}
@@ -3974,7 +4033,7 @@ function TabButton({
         {unread > 0 && !isVisible && (
           <span
             className="absolute right-[12px] top-1/2 grid h-[14px] min-w-[14px] translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-accent px-[3px] text-[9px] font-bold leading-none text-background transition-opacity group-hover:opacity-0"
-            aria-label={`${unread} unread mention${unread === 1 ? '' : 's'}`}
+            aria-label={t('multi-chat-window-unread-mentions', { count: unread })}
           >
             {unreadLabel}
           </span>
@@ -3983,7 +4042,7 @@ function TabButton({
             menu still has Close tab. */}
         {!inTitleBar && <span
           role="button"
-          aria-label={`Remove ${entry.channel}`}
+          aria-label={t('multi-chat-window-remove-channel', { channel: entry.channel })}
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
@@ -4035,6 +4094,7 @@ function TabContextMenu({
   onMoveToNewWindow,
   onRemove,
 }: TabContextMenuProps) {
+  const t = useT();
   // Clamp position to viewport so the menu never opens partially off-screen
   // (matches StreamContextMenu's collision-detection pattern).
   const MENU_WIDTH = 200;
@@ -4066,8 +4126,8 @@ function TabContextMenu({
       }}
     >
       <div
-        className="absolute w-48 glass-flyout rounded-xl flex flex-col animate-in fade-in zoom-in-95 duration-150"
-        style={{ top: y, left: x }}
+        className="absolute w-48 overflow-y-auto custom-scrollbar glass-flyout rounded-xl flex flex-col animate-in fade-in zoom-in-95 duration-150"
+        style={{ top: y, left: x, maxHeight: Math.max(120, window.innerHeight - y - 8) }}
         onPointerDown={(e) => e.stopPropagation()}
       >
         <div className="px-2 py-2 border-b border-white/[0.06] mb-1 text-[11px] font-semibold uppercase tracking-wider text-white/50">
@@ -4081,7 +4141,7 @@ function TabContextMenu({
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
             <polygon points="6 4 12 8 6 12 6 4" fill="currentColor" />
           </svg>
-          <span>Watch in main app</span>
+          <span>{t('multi-chat-window-watch-in-main')}</span>
         </button>
         {canMoveToNewWindow && (
           <button
@@ -4093,7 +4153,7 @@ function TabContextMenu({
               <rect x="3" y="5" width="13" height="13" rx="2" />
               <path d="M8 5V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-1" />
             </svg>
-            <span>Move to new window</span>
+            <span>{t('multi-chat-window-move-to-new-window')}</span>
           </button>
         )}
         <button
@@ -4105,7 +4165,7 @@ function TabContextMenu({
             <line x1="4" y1="4" x2="12" y2="12" />
             <line x1="12" y1="4" x2="4" y2="12" />
           </svg>
-          <span>Close tab</span>
+          <span>{t('multi-chat-window-close-tab')}</span>
         </button>
       </div>
     </div>,
@@ -4151,6 +4211,7 @@ function AddChannelPanel({
   error,
   busy,
 }: AddChannelPanelProps) {
+  const t = useT();
   const followedStreams = useAppStore((s) => s.followedStreams);
   const [providerMenuOpen, setProviderMenuOpen] = useState(false);
   // The dropdown is PORTALED to document.body so it escapes the add-bar's
@@ -4261,7 +4322,7 @@ function AddChannelPanel({
   const isTwitch = provider === 'twitch';
   // Show the "add arbitrary channel" affordance for any query that doesn't exactly
   // match a followed channel (Twitch) — or any non-empty query (other providers).
-  const showArbitraryAdd = isTwitch ? !!query && !exactFollowedMatch : query.length > 0;
+  const showArbitraryAdd = !error && (isTwitch ? !!query && !exactFollowedMatch : query.length > 0);
 
   return (
     // Only Twitch shows the (tall, scrollable) live-following list, so cap + grow
@@ -4283,7 +4344,7 @@ function AddChannelPanel({
             disabled={busy}
             aria-haspopup="listbox"
             aria-expanded={providerMenuOpen}
-            aria-label="Source platform"
+            aria-label={t('multi-chat-window-source-platform')}
             className="flex items-center gap-1.5 rounded-md border border-borderSubtle bg-background py-1.5 pl-2.5 pr-2 text-xs font-semibold text-textPrimary transition-colors hover:border-accent focus:border-accent focus:outline-none disabled:opacity-60"
           >
             <ProviderLogo provider={provider} size={14} />
@@ -4340,8 +4401,8 @@ function AddChannelPanel({
           disabled={busy}
           placeholder={
             provider === 'twitch'
-              ? 'Search your following, or type any channel name'
-              : `Type a ${PROVIDERS[provider].label} channel name`
+              ? t('multi-chat-window-search-placeholder')
+              : t('multi-chat-window-type-placeholder', { platform: PROVIDERS[provider].label })
           }
           className="flex-1 rounded-md border border-borderSubtle bg-background px-3 py-1.5 text-xs text-textPrimary placeholder:text-textMuted focus:border-accent focus:outline-none disabled:opacity-60"
         />
@@ -4351,28 +4412,33 @@ function AddChannelPanel({
           disabled={busy}
           className="chrome-glaze chrome-glaze--flat chrome-glaze--control px-2.5 py-1.5 text-xs text-textSecondary transition-colors hover:text-textPrimary"
         >
-          Cancel
+          {t('common-cancel')}
         </button>
       </div>
 
-      {error && <div className="px-3 pb-1.5 text-[11px] text-error">{error}</div>}
+      {error && (
+        <div className="flex items-start gap-1.5 px-3 pb-1.5 text-[11px] text-error">
+          <WarningCircle size={14} weight="bold" className="mt-px shrink-0" aria-hidden />
+          <span>{error}</span>
+        </div>
+      )}
 
       <div className={`overflow-y-auto scrollbar-thin px-1 pb-2 ${isTwitch ? 'min-h-0 flex-1' : ''}`}>
-        {isTwitch && filtered.length === 0 && offline.length === 0 && !showArbitraryAdd && (
+        {!error && isTwitch && filtered.length === 0 && offline.length === 0 && !showArbitraryAdd && (
           <div className="px-3 py-4 text-center text-[11px] text-textMuted">
             {followedStreams.length === 0
-              ? 'No live channels in your following right now. Type a channel name and press Enter.'
-              : `No follows match "${query}". Press Enter to add anyway.`}
+              ? t('multi-chat-window-no-live-follows')
+              : t('multi-chat-window-no-follow-match', { query })}
           </div>
         )}
 
         {isTwitch && filtered.length > 0 && offline.length > 0 && (
-          <div className="px-3 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-textMuted">Live</div>
+          <div className="px-3 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-textMuted">{t('multi-chat-window-live')}</div>
         )}
 
-        {!isTwitch && !showArbitraryAdd && (
+        {!error && !isTwitch && !showArbitraryAdd && (
           <div className="px-3 py-4 text-center text-[11px] text-textMuted">
-            Type a {PROVIDERS[provider].label} channel name and press Enter.
+            {t('multi-chat-window-type-hint', { platform: PROVIDERS[provider].label })}
           </div>
         )}
 
@@ -4405,22 +4471,22 @@ function AddChannelPanel({
                   </span>
                   {isAdded && (
                     <span className="rounded bg-surface px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-textMuted">
-                      Added
+                      {t('multi-chat-window-added')}
                     </span>
                   )}
                 </div>
                 <div className="truncate text-[11px] text-textSecondary">
-                  {stream.game_name || 'Just chatting'}
+                  {stream.game_name || t('multi-chat-window-just-chatting')}
                   {typeof stream.viewer_count === 'number' && (
                     <span className="ml-2 text-textMuted">
-                      · {stream.viewer_count.toLocaleString()} viewers
+                      · {t('multi-chat-window-viewers', { count: stream.viewer_count })}
                     </span>
                   )}
                 </div>
               </div>
               <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-error">
                 <span className="h-1.5 w-1.5 rounded-full bg-error animate-pulse sn-decor" />
-                Live
+                {t('multi-chat-window-live')}
               </span>
             </button>
           );
@@ -4428,7 +4494,7 @@ function AddChannelPanel({
 
         {offline.length > 0 && (
           <>
-            <div className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-textMuted">Offline</div>
+            <div className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-textMuted">{t('multi-chat-window-offline')}</div>
             {offline.map((item) => (
               <button
                 key={`offline-${item.login}`}
@@ -4468,7 +4534,7 @@ function AddChannelPanel({
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-semibold text-textSecondary">{item.displayName}</div>
-                  <div className="truncate text-[11px] text-textMuted">{lastLiveLabel(item.lastLiveAt)}</div>
+                  <div className="truncate text-[11px] text-textMuted">{lastLiveLabel(item.lastLiveAt, t)}</div>
                 </div>
               </button>
             ))}
@@ -4490,15 +4556,15 @@ function AddChannelPanel({
             </div>
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-semibold text-textPrimary">
-                Add {isTwitch ? `#${query}` : `${query}`}
+                {t('multi-chat-window-add-name', { name: isTwitch ? `#${query}` : query })}
                 {!isTwitch && (
                   <span className="ml-1.5 text-[11px] font-semibold" style={{ color: PROVIDERS[provider].color }}>
-                    on {PROVIDERS[provider].label}
+                    {t('multi-chat-window-on-platform', { platform: PROVIDERS[provider].label })}
                   </span>
                 )}
               </div>
               <div className="truncate text-[11px] text-textSecondary">
-                Open chat for this channel even if they're not in your following or not live.
+                {t('multi-chat-window-add-anyway-hint')}
               </div>
             </div>
           </button>
@@ -4555,6 +4621,7 @@ function EmptyState({
   onApplyGoLive: () => void;
   onStartSetup: () => void;
 }) {
+  const t = useT();
   const providers: ProviderId[] = ['twitch', 'kick', 'youtube', 'tiktok'];
   return (
     // Outer fills the chat area (w-full) so the card sits dead-center, not at the
@@ -4573,10 +4640,9 @@ function EmptyState({
           draggable={false}
         />
         <div className="flex flex-col gap-1.5">
-          <h2 className="text-xl font-bold tracking-tight text-textPrimary">All your chats, one place</h2>
+          <h2 className="text-xl font-bold tracking-tight text-textPrimary">{t('multi-chat-window-empty-title')}</h2>
           <p className="max-w-[300px] text-xs leading-relaxed text-textMuted">
-            Read Twitch, Kick, YouTube, and TikTok chat side by side, or blend them into a single
-            live feed.
+            {t('multi-chat-window-empty-body')}
           </p>
         </div>
         {/* The platforms at a glance — conveys the multi-platform point at a look. */}
@@ -4591,13 +4657,13 @@ function EmptyState({
           onClick={onAddClick}
           className="w-full rounded-md bg-accent px-4 py-2.5 text-sm font-semibold text-background transition-colors hover:bg-accent-hover"
         >
-          + Add a stream
+          {t('multi-chat-window-add-stream')}
         </button>
         {/* Path 2: the streamer's own "Go Live" setup. With a saved profile, one click
             loads it; first time, it starts the guided setup (seeds your Twitch). */}
         <div className="w-full border-t border-borderSubtle pt-4">
           <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-textMuted">
-            About to stream?
+            {t('multi-chat-window-about-to-stream')}
           </div>
           <button
             type="button"
@@ -4608,12 +4674,12 @@ function EmptyState({
               <circle cx="12" cy="12" r="2" />
               <path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14" />
             </svg>
-            Go Live
+            {t('multi-chat-window-go-live')}
           </button>
           <div className="mt-1.5 text-[11px] leading-relaxed text-textMuted">
             {hasGoLive
-              ? 'Loads your saved channels + filters, blended.'
-              : "We'll start with your Twitch. Add your other platforms, then save the setup."}
+              ? t('multi-chat-window-go-live-hint-saved')
+              : t('multi-chat-window-go-live-hint-new')}
           </div>
         </div>
       </motion.div>
