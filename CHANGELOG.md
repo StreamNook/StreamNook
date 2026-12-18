@@ -1,3 +1,86 @@
+## [8.12.0] - 2026-12-17
+
+## New: Home Screen Widgets, Twitch Emote Catalog, Legendary Chests, Bonus Round Levels, and Complete 6-Language Support
+> Pin live badge drops and reminders right to your iPhone and Android Home Screens, browse earnable Twitch global emotes alongside badges, open Legendary Emote Chests with official 3D chest art and a case-opening reel, and follow live Bonus Round Gift Sub Levels (1 to 9) right in chat. This release also finishes full translation coverage across all six languages and lands 64 community-reported features and fixes.
+
+---
+
+### Everywhere
+
+#### Features
+- Browse earnable and owned Twitch global emotes in a dedicated Emotes tab alongside [Badges](streamnook://open/badges), with live availability strips and optional Emote drops alerts.
+- View your Legendary Emotes collection, track free and paid chest counts, and open Emote Chests from the emote picker or the top of the Emotes tab with official 3D chest art, a vault burst reveal, a rarity case reel, and one-click chat sharing.
+- Follow Twitch's Bonus Round Gift Sub Level Counter (Levels 1 to 9) in the chat header with an expandable rewards drawer showing each level's badges and emotes, your eligibility status, the catch-up rule, and level chips on live stream cards.
+- Complete translation coverage across English, Spanish, French, German, Japanese, and Brazilian Portuguese on desktop and mobile, including system notices, error messages, mod tools, and settings.
+- Redesigned chat replies draw a clean thread line colored from the parent message, with a hover tooltip showing the full parent message. Requested by zoox (SN-897).
+- Redesigned chat composer centers controls cleanly, adds a dynamic send button, and displays stacked room barriers (such as follower-only plus slow mode) together while blocking sends until cleared.
+- Redesigned badge detail pages replace flat text walls with a hero showcase card, two-column guide cards, highlighted Important callouts, and a stepped tiers grid, while automatically supplementing thin badge stubs from BadgeBase.
+- Opt in to ending-soon badge reminders from Settings or any badge detail sheet so you get a heads-up before limited-time badges expire.
+- Switch your Pokémon evolution line directly from [Drops center](streamnook://open/drops) with one-click swaps, an Auto-swap toggle, and clearer locked base-badge hints.
+- Show a live stream latency pill in the player bar (click when paused to resume in place). Requested by Lemi (SN-262).
+- Switch per-channel Twitch chat badges directly from the chat menu. Requested by Porter (SN-808).
+- Jump straight to editing your profile with a quick Edit profile shortcut inside the chat identity menu. Requested by 純粹ナ愚者 (SN-867).
+- Home search now returns matching categories alongside live channels with an explicit All filter pill. Requested by Porter (SN-850).
+- Keep the Back to category button pinned while scrolling a category on [Home](streamnook://open/home). Requested by Agito (SN-713).
+- Flip video horizontally on desktop and mobile from the player controls. Requested by maqzek (SN-941).
+- Keep the player stream info overlay visible without hovering via a new player setting. Requested by zoox (SN-901).
+- Turn off the points leaderboard shimmer animation in Stats settings. Requested by Shaiza (SN-619).
+- Localized ban and timeout notices appear clearly in chat across desktop and mobile. Requested by Robits (SN-770).
+- Remove the backdrop blur on video loading screens for a cleaner start. Requested by Agito (SN-711).
+- Add chats by pasting a StreamNook share link or `@handle`, with clear feedback when a channel does not exist. Requested by gaga_maga (SN-617).
+
+#### Bug Fixes
+- Great Ball and other multi-group container drops no longer appear stuck at 0 minutes in [Drops center](streamnook://open/drops) when another tier in the same container is already in progress, and ended-early Twitch campaigns stop appearing as active.
+- Volume and mute state now stay put across raids, and rolling the mouse wheel up one notch off mute restores your prior level without rebounding off 0% or lagging playback. Reported by zoox (SN-920).
+- Default startup volume is no longer overwritten by the last stream you watched. Reported by zoox (SN-900).
+- Pressing Left arrow on a live stream rewinds cleanly inside the live buffer instead of snapping back to live. Reported by zoox (SN-910).
+- BetterTTV and 7TV emotes load reliably, and Twitch channel emotes no longer fall into a "None" group at the bottom of the picker. Reported by FlasH_Sr (SN-576), Vervaticus (SN-873), and 純粹ナ愚者 (SN-857).
+- Emote autocomplete waits for a colon instead of popping up while typing plain words. Reported by zoox (SN-904).
+- Chat sends and receives respond faster, typing and scrolling up while replying no longer glitches, and chat stays synced to live instead of splitting with VOD chat after a stream restart. Reported by PieterVMB (SN-637), Pears (SN-642), and Rainy (SN-544).
+- Pinned messages expand smoothly without jumping, and clicking nearby outside a pin no longer toggles it. Reported by zoox (SN-899) and zoox (SN-926).
+- First-time chatter messages appear reliably with clearer labels in settings. Reported by Rainy (SN-537).
+- `/followage` now works for regular viewers as well as moderators. Reported by zoox (SN-211).
+- `/user` and `/usercard` keep the chatter's real Twitch name color instead of defaulting to purple, and profile cards display badges and cosmetics properly for non-Latin usernames. Reported by 純粹ナ愚者 (SN-856) and 純粹ナ愚者 (SN-739).
+- Viewer list keeps moderator roles from recent chat history, and viewer counts stay accurate on very large and co-streamed broadcasts. Reported by zoox (SN-898) and zoox (SN-912).
+- Twitch clip links embed reliably in chat, and channel point reward descriptions no longer cut off. Reported by Rainy (SN-536) and gaga_maga (SN-614).
+- Event row badges stay proportional instead of squishing when many badges appear on one line, and drop reward names decode characters like `+` cleanly instead of showing `&#43;`. Reported by zoox (SN-914) and zoox (SN-913).
+- YouTube playback recovers stale sessions, falls back to authenticated playback on login-required errors, opens PlayStation and other tricky live streams cleanly, fixes double `@` mentions, and copies the right link from the Share button. Reported by Vervaticus (SN-935), Teddy (SN-718), Lemi (SN-704), and Agito (SN-715).
+- Kick chat no longer freezes inside channels or MultiNook. Reported by chechoo (SN-741).
+- Streams you are not subscribed to handle sub-only and members-only gating cleanly instead of failing to play. Reported by FlasH_Sr (SN-578).
+- Discover feed loading, same-name game covers, badge counts, offline channel chat buttons, and stream uptime readouts across layouts are fixed. Reported by Pears (SN-6), Rainy (SN-569), SpaceBoyInfinite (SN-919), Rainy (SN-532), and Smokereign (SN-888).
+- Notification sounds no longer stack into a loud burst when many followed channels go live together, and highlighted notifications respect transparency. Reported by Agito (SN-714) and Rainy (SN-551).
+- StreamNook profile cards and pop-out menus scroll properly again. Reported by Rainy (SN-518) and Shaiza (SN-627).
+
+### Windows and macOS
+
+#### Features
+- Show each stream's category name right inside MultiNook cells. Requested by vital (SN-944).
+- Profile cards remember where you last dragged them and open beside your pointer if clicked on a different monitor. Requested by Porter (SN-885).
+- Mentions route directly to the pop-out chat window showing that room. Requested by Porter (SN-886).
+- Stream overlays now remove deleted and timed-out YouTube messages even when Hide strikethrough is on, and stop replaying catch-up rows all at once. Requested by zoox (SN-664).
+- Keep title bar and player header buttons clear of the stream title at narrow widths. Requested by zoox (SN-648).
+
+#### Bug Fixes
+- Unclipped the title bar `Search [Ctrl K]` pill, stopped Global Emotes and other overlays from thrashing on open, fixed hover-edge cycling on the Global Cosmetics button, and gave emote picker provider pills clean spacing and optical centering.
+- MultiNook cells no longer overlap their top bar or block clicks, step down cleanly from unsupported >1080p tiers, accept streams that previously failed to add, and stop Sliced layout from freezing or mounting a duplicate chat. Reported by Sum (SN-884), Bbtc100 (SN-19), Rainy (SN-543), and leo (SN-826).
+- Solo PiP pop-out, Home tab preservation, hover bars reading through transparent layers, fullscreen chat transparency, and the stray white overlay on playing channels are fixed. Reported by zoox (SN-696), Rainy (SN-548), Rainy (SN-565), and zoox (SN-650).
+- Windows Stream Stats shows live resolution and bitrate again. Reported by FlasH_Sr (SN-582).
+- Left sidebar shows stream previews alongside watch streak and drops popups. Reported by zoox (SN-903).
+- Audio Boost and Song ID are hidden on macOS where system playback does not share stream audio.
+
+### Android and iPhone
+
+#### Features
+- Home Screen widgets for live badge drops and ending-soon reminders, with widget configuration, shared live snapshots, and Pin to Widget support.
+
+### Android
+
+#### Features
+- Setup wizard includes working Back navigation on every step and responds to the phone's hardware Back button. Requested by FlasH_Sr (SN-584).
+
+#### Bug Fixes
+- Pausing a low-latency stream keeps your place instead of jumping back to live, and a failed first Drops load offers Retry instead of asking you to sign in again.
+
 ## [8.11.0] - 2026-12-13
 
 ## New: Chat Profiles, On-Device Translation, and MultiNook Control
