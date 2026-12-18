@@ -49,11 +49,27 @@ import {
 
 // The sibling-list heading, from our enrichment or from badgebase. Everything
 // after it (up to the next blank line) is the list of related event badges.
-const SIBLING_MARKER = /(?:Also part of this event|Other badges related to this event):\s*/i;
+const SIBLING_MARKER =
+  /(?:Also part of this event|Other badges related to this event|You can also check out the other badges from this event):\s*/i;
 const WINDOW_LINE = /(?:Event duration|Event time):\s*(.+)/i;
 
 const CHIP_ACTIVE = 'bg-success/15 text-success ring-1 ring-success/30';
 const CHIP_UPCOMING = 'bg-info/15 text-info ring-1 ring-info/30';
+
+function dedupeProseBlocks(text: string): string {
+  const seen = new Set<string>();
+  const kept: string[] = [];
+  for (const raw of text.split(/\n{2,}/)) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const key = trimmed.replace(/\s+/g, ' ').replace(/[.!?]+$/, '').trim().toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      kept.push(trimmed);
+    }
+  }
+  return kept.join('\n\n');
+}
 
 function parseBadgeMore(
   moreInfo: string,
@@ -64,8 +80,21 @@ function parseBadgeMore(
   const afterRaw = idx === -1 ? '' : moreInfo.slice(idx).replace(SIBLING_MARKER, '');
   const siblingText = (enrichmentRelated || afterRaw).trim().split(/\n\n/)[0];
   const winMatch = before.match(WINDOW_LINE);
-  const earnProse = before.replace(WINDOW_LINE, '').replace(/\n{3,}/g, '\n\n').trim();
+  const earnProse = dedupeProseBlocks(before.replace(WINDOW_LINE, '').replace(/\n{3,}/g, '\n\n').trim());
   return { earnProse, window: winMatch ? winMatch[1].trim() : null, siblingText };
+}
+
+const LEAD_LABEL_RE = /^(Important|Note|Tip|Warning):\s+([\s\S]+)$/i;
+const BULLET_LINE_RE = /^(?:[•\-*])\s+(.+)$/;
+
+function isSectionHeading(block: string, hasNextBlock: boolean): boolean {
+  if (!hasNextBlock) return false;
+  if (block.includes('\n')) return false;
+  if (block.length > 64 || block.length < 3) return false;
+  if (/[.!?:]$/.test(block)) return false;
+  if (/https?:\/\/|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(block)) return false;
+  if (BULLET_LINE_RE.test(block)) return false;
+  return true;
 }
 
 const MONTHS_LC = [
@@ -732,6 +761,80 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
     );
   };
 
+  const renderStructuredMoreInfo = (text: string) => {
+    const blocks = text
+      .split(/\n{2,}/)
+      .map((b) => b.trim())
+      .filter(Boolean);
+    if (blocks.length <= 1 && !blocks.some((b) => b.split('\n').some((l) => BULLET_LINE_RE.test(l.trim())))) {
+      const single = blocks[0] ?? text;
+      const lead = LEAD_LABEL_RE.exec(single);
+      if (lead) {
+        return (
+          <p className="leading-relaxed">
+            <strong className="font-semibold text-textPrimary">{lead[1]}:</strong>{' '}
+            {renderMoreInfo(lead[2])}
+          </p>
+        );
+      }
+      return <p className="leading-relaxed whitespace-pre-line">{renderMoreInfo(single)}</p>;
+    }
+    return (
+      <div className="space-y-2.5">
+        {blocks.map((block, idx) => {
+          const lines = block
+            .split('\n')
+            .map((l) => l.trim())
+            .filter(Boolean);
+          const allBullets = lines.length > 0 && lines.every((l) => BULLET_LINE_RE.test(l));
+          if (allBullets) {
+            return (
+              <ul key={idx} className="space-y-1.5 pl-0.5">
+                {lines.map((line, li) => {
+                  const content = line.replace(BULLET_LINE_RE, '$1');
+                  return (
+                    <li key={li} className="flex items-start gap-2 leading-relaxed">
+                      <span className="mt-[0.55em] h-1.5 w-1.5 rounded-full bg-textMuted/70 shrink-0" aria-hidden />
+                      <span className="flex-1 min-w-0">{renderMoreInfo(content)}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            );
+          }
+          if (isSectionHeading(block, idx < blocks.length - 1)) {
+            return (
+              <h5
+                key={idx}
+                className={
+                  idx === 0
+                    ? 'text-[13px] font-semibold text-textPrimary tracking-tight -mb-1'
+                    : 'text-[13px] font-semibold text-textPrimary tracking-tight pt-2 -mb-1'
+                }
+              >
+                {decodeHtmlEntities(block)}
+              </h5>
+            );
+          }
+          const lead = LEAD_LABEL_RE.exec(block);
+          if (lead) {
+            return (
+              <p key={idx} className="leading-relaxed">
+                <strong className="font-semibold text-textPrimary">{lead[1]}:</strong>{' '}
+                {renderMoreInfo(lead[2])}
+              </p>
+            );
+          }
+          return (
+            <p key={idx} className="leading-relaxed whitespace-pre-line">
+              {renderMoreInfo(block)}
+            </p>
+          );
+        })}
+      </div>
+    );
+  };
+
 
   const convertTimestampsToLocalJSX = (inputText: string): JSX.Element => {
     const text = decodeHtmlEntities(inputText);
@@ -1242,11 +1345,11 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
                     <div
                       className={
                         earnSummary
-                          ? 'mt-2 text-textSecondary text-[14px] leading-relaxed whitespace-pre-line'
-                          : 'text-textPrimary text-[15px] leading-relaxed whitespace-pre-line'
+                          ? 'mt-2 text-textSecondary text-[14px]'
+                          : 'text-textPrimary text-[14.5px]'
                       }
                     >
-                      {renderMoreInfo(aboutText)}
+                      {renderStructuredMoreInfo(aboutText)}
                     </div>
                   )}
                 </div>

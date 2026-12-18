@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { t as translate } from '../../i18n';
 import { Logger } from '../../utils/logger';
 
 // Module-level cache of badge title -> image URL, built once from the global
@@ -44,9 +45,10 @@ const WORD_NUM: Record<string, number> = {
 };
 
 function requirementLabel(text: string): string | null {
-  const m = text
-    .toLowerCase()
-    .match(/(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(hour|minute|sub)/);
+  const lower = text.toLowerCase();
+  const level = lower.match(/\blevel\s+(\d+)\b/);
+  if (level) return translate('hype-train-banner-level-label', { level: Number(level[1]) });
+  const m = lower.match(/(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(hour|minute|sub)/);
   if (!m) return null;
   const n = /^\d+$/.test(m[1]) ? parseInt(m[1], 10) : WORD_NUM[m[1]] ?? 0;
   return `${n} ${m[2]}${n === 1 ? '' : 's'}`;
@@ -56,9 +58,18 @@ function parseSiblings(related: string): { name: string; requirement: string }[]
   return related
     .split(/[\n,]/)
     .map((line) => {
-      const clean = line.replace(DISCORD_TOKEN, '').trim();
+      const clean = line.replace(DISCORD_TOKEN, '').replace(/^(?:[•\-*])\s+/, '').trim();
       const parts = clean.split(/\s+[·—–-]\s+/);
-      return { name: parts[0].trim(), requirement: (parts[1] || '').trim() };
+      let name = parts[0].trim();
+      let requirement = (parts[1] || '').trim();
+      if (!requirement) {
+        const levelParen = name.match(/^(.*?)\s*\((Level\s+\d+)\)\s*$/i);
+        if (levelParen) {
+          name = levelParen[1].trim();
+          requirement = levelParen[2].trim();
+        }
+      }
+      return { name, requirement };
     })
     .filter((t) => t.name);
 }
@@ -96,6 +107,11 @@ export const BadgeSiblingChips = ({ related, currentTitle }: { related: string; 
   const resolveImage = (name: string): string | undefined => {
     const direct = images.get(name.toLowerCase());
     if (direct) return direct;
+    const base = name.replace(/\s*\([^)]+\)\s*$/, '').trim().toLowerCase();
+    if (base && base !== name.toLowerCase()) {
+      const baseHit = images.get(base);
+      if (baseHit) return baseHit;
+    }
     if (prefix) return images.get(`${prefix} (${name})`.toLowerCase());
     return undefined;
   };
