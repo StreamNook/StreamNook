@@ -26,6 +26,7 @@ import {
   motionBlurPx,
   planLandingTrajectory,
   spinupDurationMs,
+  twitchChestImageUrl,
   type ChestKind,
   type LandingPlan,
   type QueuedPull,
@@ -71,6 +72,70 @@ const TIER_PARTICLE_COLORS: Record<LegendaryTier, readonly string[]> = {
   epic: ['#c084fc', '#e879f9', '#f5d0fe', '#ffffff'],
   divine: ['#fbbf24', '#fde68a', '#ffffff', '#7fe7ff', '#ff7ad9'],
 };
+
+const VAULT_PARTICLE_COLORS: Record<ChestKind, readonly string[]> = {
+  paid: ['#ffffff', '#7fe7ff', '#ffc46b', '#ff7ad9'],
+  free: ['#ffffff', '#7fe7ff', '#b79cff', '#dce7ff'],
+  ftue: ['#ffffff', '#7fe7ff', '#ff7ad9', '#ffc46b'],
+};
+
+function spawnChargeMote(
+  particles: Particle[],
+  cx: number,
+  cy: number,
+  kind: ChestKind,
+  rng: () => number,
+): void {
+  const palette = VAULT_PARTICLE_COLORS[kind];
+  const angle = rng() * Math.PI * 2;
+  const dist = 62 + rng() * 48;
+  const x = cx + Math.cos(angle) * dist;
+  const y = cy + Math.sin(angle) * dist * 0.72;
+  const speed = 42 + rng() * 54;
+  particles.push({
+    x,
+    y,
+    vx: -Math.cos(angle) * speed,
+    vy: -Math.sin(angle) * speed * 0.72,
+    size: 1.6 + rng() * 2.1,
+    alpha: 0.85,
+    life: 0,
+    maxLife: 0.45 + rng() * 0.35,
+    color: palette[Math.floor(rng() * palette.length) % palette.length],
+    gravity: 0,
+    spark: rng() < 0.35,
+    twinkle: rng() < 0.3,
+  });
+}
+
+function spawnLockShatter(
+  particles: Particle[],
+  cx: number,
+  cy: number,
+  kind: ChestKind,
+  rng: () => number,
+): void {
+  const palette = VAULT_PARTICLE_COLORS[kind];
+  for (let i = 0; i < 36; i++) {
+    const angle = rng() * Math.PI * 2;
+    const speed = 110 + rng() * 260;
+    const r0 = 8 + rng() * 14;
+    particles.push({
+      x: cx + Math.cos(angle) * r0,
+      y: cy + Math.sin(angle) * r0 * 0.75,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 48,
+      size: 1.8 + rng() * 2.6,
+      alpha: 1,
+      life: 0,
+      maxLife: 0.42 + rng() * 0.36,
+      color: palette[Math.floor(rng() * palette.length) % palette.length],
+      gravity: 130,
+      spark: i % 3 !== 0,
+      twinkle: i % 6 === 0,
+    });
+  }
+}
 
 function spawnTierBurst(
   particles: Particle[],
@@ -292,9 +357,16 @@ export function ChestReel({
   const motionMode = useMotionMode();
   const perfQuiet = usePerformanceQuiet();
   const uid = useId();
-  const woodGradId = `${uid}-wood`;
+  const bodyGradId = `${uid}-body`;
+  const crownGradId = `${uid}-crown`;
+  const lidGradId = `${uid}-lid`;
   const trimGradId = `${uid}-trim`;
-  const leakGradId = `${uid}-leak`;
+  const seamGradId = `${uid}-seam`;
+  const cavityGradId = `${uid}-cavity`;
+  const gemGradId = `${uid}-gem`;
+  const bevelGradId = `${uid}-bevel`;
+  const sweepGradId = `${uid}-sweep`;
+  const lidClipId = `${uid}-lid-clip`;
 
   const effectiveMode: 'full' | 'calm' | 'off' =
     motionMode === 'off' ? 'off' : motionMode === 'reduced' || perfQuiet ? 'calm' : 'full';
@@ -311,14 +383,26 @@ export function ChestReel({
   const [completedTiers, setCompletedTiers] = useState<LegendaryTier[]>([]);
   const [calmReveal, setCalmReveal] = useState<QueuedPull | null>(null);
   const [geometry, setGeometry] = useState<ReelGeometry>(() => geometryForWidth(360));
+  const [artFailed, setArtFailed] = useState(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const stageInnerRef = useRef<HTMLDivElement>(null);
   const chestWrapRef = useRef<HTMLDivElement>(null);
-  const chestBodyRef = useRef<SVGGElement>(null);
-  const chestLidRef = useRef<SVGGElement>(null);
-  const chestLatchRef = useRef<SVGGElement>(null);
-  const chestLeakRef = useRef<SVGGElement>(null);
+  const vaultRigRef = useRef<HTMLDivElement>(null);
+  const vaultClosedImgRef = useRef<HTMLImageElement>(null);
+  const vaultOpenImgRef = useRef<HTMLImageElement>(null);
+  const vaultAuraRef = useRef<HTMLDivElement>(null);
+  const vaultLidWrapRef = useRef<HTMLDivElement>(null);
+  const vaultLockWrapRef = useRef<HTMLDivElement>(null);
+  const vaultBeamRef = useRef<HTMLDivElement>(null);
+  const vaultFlareRef = useRef<HTMLDivElement>(null);
+  const vaultFloorGlowRef = useRef<HTMLDivElement>(null);
+  const vaultPressureRef = useRef<HTMLDivElement>(null);
+  const vaultSeamRef = useRef<SVGGElement>(null);
+  const vaultFractureRef = useRef<SVGGElement>(null);
+  const vaultCavityRef = useRef<SVGGElement>(null);
+  const vaultSweepRef = useRef<SVGRectElement>(null);
+  const bayRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const flashRef = useRef<HTMLDivElement>(null);
@@ -329,6 +413,7 @@ export function ChestReel({
   const phaseRef = useRef(phase);
   const resultsRef = useRef(results);
   const seasonRef = useRef(season);
+  const chestKindRef = useRef(chestKind);
   const onSettledRef = useRef(onSettled);
   const onSkipRef = useRef(onSkip);
   const darkRef = useRef(dark);
@@ -341,12 +426,13 @@ export function ChestReel({
     phaseRef.current = phase;
     resultsRef.current = results;
     seasonRef.current = season;
+    chestKindRef.current = chestKind;
     onSettledRef.current = onSettled;
     onSkipRef.current = onSkip;
     darkRef.current = dark;
     stillRef.current = still;
     rngRef.current = rng;
-  }, [phase, results, season, onSettled, onSkip, dark, still, rng]);
+  }, [phase, results, season, chestKind, onSettled, onSkip, dark, still, rng]);
 
   useEffect(() => {
     mountedAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -400,7 +486,7 @@ export function ChestReel({
     }
   }, [effectiveMode, phase, results]);
 
-  // Calm (Reduced / Performance mode) path: soft chest light -> crossfade reveal -> settle.
+  // Calm (Reduced / Performance mode) path: soft vault glow -> crossfade reveal -> settle.
   useEffect(() => {
     if (effectiveMode !== 'calm') return;
     if (phase !== 'settled' || !results) return;
@@ -453,6 +539,7 @@ export function ChestReel({
     let shakeAmp = 0;
     let fountainRemainMs = 0;
     let fountainAccumMs = 0;
+    let chargeMoteAccumMs = 0;
     let stampThudPlayed = false;
 
     const slotAssignedIdx = new Int32Array(SLOT_COUNT).fill(-999999);
@@ -492,6 +579,7 @@ export function ChestReel({
       waitingBannerShown = false;
       fountainRemainMs = 0;
       fountainAccumMs = 0;
+      chargeMoteAccumMs = 0;
       stampThudPlayed = false;
       resetSlots();
       chestReelSound.resetCycle();
@@ -499,43 +587,164 @@ export function ChestReel({
       setLandedPull(null);
       setWaitingLong(false);
       setBatchIndex(nextBatchIdx);
+      const bay = bayRef.current;
+      if (bay) {
+        bay.style.opacity = '0';
+        bay.style.transform = 'scaleX(0.94) scaleY(0.92)';
+      }
       const dur = chargeDurationMs(sessionIndexRef.current, nextBatchIdx);
       chestReelSound.playCharge(dur);
     };
 
     startChestStage(0);
 
-    const paintChest = (chargeProgress: number, unlockProgress: number, handoffProgress: number) => {
+    const paintVault = (chargeProgress: number, unlockProgress: number, handoffProgress: number, elapsedSec: number) => {
       const wrap = chestWrapRef.current;
-      const body = chestBodyRef.current;
-      const lid = chestLidRef.current;
-      const latch = chestLatchRef.current;
-      const leak = chestLeakRef.current;
-      if (!wrap || !body || !lid || !latch || !leak) return;
+      const rig = vaultRigRef.current;
+      const closedImg = vaultClosedImgRef.current;
+      const openImg = vaultOpenImgRef.current;
+      const aura = vaultAuraRef.current;
+      const lidWrap = vaultLidWrapRef.current;
+      const lockWrap = vaultLockWrapRef.current;
+      const beam = vaultBeamRef.current;
+      const flare = vaultFlareRef.current;
+      const floorGlow = vaultFloorGlowRef.current;
+      const pressure = vaultPressureRef.current;
+      const seam = vaultSeamRef.current;
+      const fracture = vaultFractureRef.current;
+      const cavity = vaultCavityRef.current;
+      const sweep = vaultSweepRef.current;
+      if (!wrap || !rig) return;
 
       if (stage === 'charge') {
-        const amp = chargeProgress * chargeProgress * 4.5;
-        const sx = (rngRef.current() * 2 - 1) * amp;
-        const sy = (rngRef.current() * 2 - 1) * amp * 0.65;
-        const rot = (rngRef.current() * 2 - 1) * amp * 0.45;
+        const p = chargeProgress;
+        const p2 = p * p;
+        // High-frequency pressurized mechanical micro-vibration + anticipation squash near peak.
+        const amp = p2 * 3.4;
+        const vibX = Math.sin(elapsedSec * 82) * amp + (rngRef.current() - 0.5) * amp * 0.4;
+        const vibY = Math.cos(elapsedSec * 97) * amp * 0.5;
+        const tilt = Math.sin(elapsedSec * 64) * amp * 0.42;
+        const squash = p > 0.72 ? ((p - 0.72) / 0.28) * 0.045 : 0;
+        const sx = 1 + p * 0.05 + squash;
+        const sy = 1 + p * 0.05 - squash * 0.85;
+
         wrap.style.opacity = '1';
-        wrap.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) rotate(${rot.toFixed(2)}deg) scale(${(1 + chargeProgress * 0.06).toFixed(3)})`;
-        lid.style.transform = `translateY(${(-chargeProgress * 2.5).toFixed(2)}px)`;
-        latch.style.opacity = '1';
-        latch.style.transform = 'none';
-        leak.style.opacity = `${Math.min(1, chargeProgress * 1.15).toFixed(3)}`;
+        wrap.style.transform = 'none';
+        rig.style.transform = `translate3d(${vibX.toFixed(2)}px, ${(vibY + squash * 40).toFixed(2)}px, 0) rotate(${tilt.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+
+        if (closedImg) {
+          closedImg.style.opacity = '1';
+          closedImg.style.transform = 'none';
+          const glowPx = (6 + p2 * 16).toFixed(1);
+          const glowAlpha = (0.14 + p2 * 0.54).toFixed(2);
+          closedImg.style.filter = `brightness(${(1 + p2 * 0.24).toFixed(2)}) drop-shadow(0 0 ${glowPx}px rgba(255,255,255,${glowAlpha}))`;
+        }
+        if (openImg) {
+          openImg.style.opacity = '0';
+          openImg.style.transform = 'scale(0.92)';
+        }
+        if (aura) {
+          aura.style.opacity = `${(0.16 + p2 * 0.78).toFixed(3)}`;
+          aura.style.transform = `scale(${(0.74 + p * 0.42).toFixed(3)})`;
+        }
+        if (lidWrap) {
+          lidWrap.style.transform = `perspective(640px) rotateX(${(p2 * 10).toFixed(2)}deg) translateY(${(-p2 * 4.5).toFixed(2)}px)`;
+        }
+        if (lockWrap) {
+          lockWrap.style.opacity = '1';
+          lockWrap.style.transform = `scale(${(1 + p2 * 0.11).toFixed(3)})`;
+        }
+
+        if (seam) seam.style.opacity = `${(0.45 + p * 0.55).toFixed(3)}`;
+        if (fracture) {
+          const fp = p > 0.18 ? Math.pow((p - 0.18) / 0.82, 1.35) : 0;
+          fracture.style.opacity = `${Math.min(1, fp).toFixed(3)}`;
+        }
+        if (cavity) cavity.style.opacity = `${(p2 * 0.55).toFixed(3)}`;
+        if (sweep) {
+          const sxPos = -110 + p * 280;
+          sweep.setAttribute('transform', `translate(${sxPos.toFixed(1)} 0)`);
+        }
+        if (beam) {
+          const bp = p > 0.52 ? (p - 0.52) / 0.48 : 0;
+          beam.style.opacity = `${(bp * 0.36).toFixed(3)}`;
+          beam.style.transform = `scaleY(${(0.28 + bp * 0.24).toFixed(3)}) scaleX(${(0.68 + bp * 0.12).toFixed(3)})`;
+        }
+        if (flare) {
+          flare.style.opacity = `${(0.14 + p2 * 0.78).toFixed(3)}`;
+          flare.style.transform = `scaleX(${(0.26 + p * 0.56).toFixed(3)})`;
+        }
+        if (floorGlow) {
+          floorGlow.style.opacity = `${(0.16 + p2 * 0.68).toFixed(3)}`;
+          floorGlow.style.transform = `scale(${(0.76 + p * 0.28).toFixed(3)})`;
+        }
+        if (pressure) {
+          const ringCycle = (p * 1.65) % 1;
+          const ringAlpha = Math.sin(ringCycle * Math.PI) * (0.24 + p * 0.42);
+          const ringScale = 1.24 - ringCycle * 0.48;
+          pressure.style.opacity = `${ringAlpha.toFixed(3)}`;
+          pressure.style.transform = `scale(${ringScale.toFixed(3)})`;
+        }
       } else if (stage === 'unlock') {
         const e = easeOutCubic(unlockProgress);
+        const pop = Math.sin(Math.min(1, unlockProgress * 1.35) * Math.PI) * 0.08;
         wrap.style.opacity = '1';
-        wrap.style.transform = `scale(${(1.06 + e * 0.04).toFixed(3)})`;
-        lid.style.transform = `translate(${(-e * 3).toFixed(1)}px, ${(-e * 15).toFixed(1)}px) rotate(${(-e * 14).toFixed(1)}deg)`;
-        latch.style.opacity = `${Math.max(0, 1 - e * 2.2).toFixed(3)}`;
-        latch.style.transform = `translateY(${(-e * 8).toFixed(1)}px) scale(${(1 - e * 0.3).toFixed(3)})`;
-        leak.style.opacity = `${Math.max(0.2, 1 - e * 0.5).toFixed(3)}`;
+        wrap.style.transform = 'none';
+        rig.style.transform = `translate3d(0, ${(-e * 5).toFixed(1)}px, 0) scale(${(1.04 + pop).toFixed(3)})`;
+
+        if (closedImg) {
+          closedImg.style.opacity = `${Math.max(0, 1 - unlockProgress * 4.2).toFixed(3)}`;
+          closedImg.style.transform = `scale(${(1 + e * 0.08).toFixed(3)})`;
+        }
+        if (openImg) {
+          const openVis = Math.min(1, unlockProgress * 3.8);
+          openImg.style.opacity = `${openVis.toFixed(3)}`;
+          openImg.style.transform = `scale(${(0.94 + e * 0.1 + pop * 0.5).toFixed(3)})`;
+          openImg.style.filter = `brightness(${(1.26 - e * 0.18).toFixed(2)}) drop-shadow(0 0 24px rgba(255,255,255,0.48))`;
+        }
+        if (aura) {
+          aura.style.opacity = `${(0.94 - e * 0.16).toFixed(3)}`;
+          aura.style.transform = `scale(${(1.16 + e * 0.36).toFixed(3)})`;
+        }
+        if (lidWrap) {
+          lidWrap.style.transform = `perspective(640px) rotateX(${(10 + e * 58).toFixed(1)}deg) translateY(${(-4.5 - e * 22).toFixed(1)}px) scaleY(${(1 - e * 0.14).toFixed(3)})`;
+        }
+        if (lockWrap) {
+          lockWrap.style.opacity = `${Math.max(0, 1 - e * 2.25).toFixed(3)}`;
+          lockWrap.style.transform = `translate3d(0, ${(-e * 18).toFixed(1)}px, 0) scale(${(1.11 + e * 0.45).toFixed(3)})`;
+        }
+
+        if (seam) seam.style.opacity = '1';
+        if (fracture) fracture.style.opacity = `${Math.max(0.25, 1 - e * 0.6).toFixed(3)}`;
+        if (cavity) cavity.style.opacity = '1';
+        if (beam) {
+          beam.style.opacity = `${Math.min(1, 0.42 + e * 0.66).toFixed(3)}`;
+          beam.style.transform = `scaleY(${(0.54 + e * 0.54).toFixed(3)}) scaleX(${(0.82 + e * 0.28).toFixed(3)})`;
+        }
+        if (flare) {
+          flare.style.opacity = '1';
+          flare.style.transform = `scaleX(${(0.84 + e * 0.64).toFixed(3)})`;
+        }
+        if (floorGlow) {
+          floorGlow.style.opacity = `${(0.84 + e * 0.12).toFixed(3)}`;
+          floorGlow.style.transform = `scale(${(1.06 + e * 0.28).toFixed(3)})`;
+        }
+        if (pressure) {
+          pressure.style.opacity = `${Math.max(0, 0.52 - e * 1.15).toFixed(3)}`;
+          pressure.style.transform = `scale(${(0.84 + e * 0.92).toFixed(3)})`;
+        }
       } else if (stage === 'handoff') {
         const e = easeInOutCubic(handoffProgress);
         wrap.style.opacity = `${Math.max(0, 1 - e).toFixed(3)}`;
-        wrap.style.transform = `scale(${(1.1 - e * 0.24).toFixed(3)})`;
+        wrap.style.transform = `translate3d(0, ${(e * 14).toFixed(1)}px, 0) scale(${(1 - e * 0.16).toFixed(3)})`;
+        if (beam) {
+          beam.style.opacity = `${Math.max(0, 1 - e * 1.3).toFixed(3)}`;
+        }
+        if (flare) {
+          flare.style.opacity = `${Math.max(0, 1 - e).toFixed(3)}`;
+          flare.style.transform = `scaleX(${(1.48 + e * 0.65).toFixed(3)})`;
+        }
+        if (pressure) pressure.style.opacity = '0';
       } else {
         wrap.style.opacity = '0';
       }
@@ -583,7 +792,7 @@ export function ChestReel({
 
         const tileLeft = idx * geom.pitchPx - posPx + halfView;
         const isWinner = isLanded && plan !== null && idx === plan.landingIndex;
-        const scale = isWinner ? 1.14 : isLanded ? 0.94 : 1;
+        const scale = isWinner ? 1.15 : isLanded ? 0.94 : 1;
         tileEl.style.width = `${geom.tilePx}px`;
         tileEl.style.height = `${geom.tilePx}px`;
         tileEl.style.transform = `translate3d(${tileLeft.toFixed(1)}px, -50%, 0) scale(${scale})`;
@@ -622,15 +831,15 @@ export function ChestReel({
 
       const stageRect = stageRef.current?.getBoundingClientRect();
       const cx = (stageRect?.width ?? 348) / 2;
-      const cy = (stageRect?.height ?? 296) * 0.48;
+      const cy = (stageRect?.height ?? 304) * 0.48;
       spawnTierBurst(particles, pull.tier, cx, cy, rngRef.current);
 
       if (pull.tier === 'epic') {
-        flashOpacity = 0.32;
+        flashOpacity = 0.34;
         shakeRemainMs = 260;
         shakeAmp = 3;
       } else if (pull.tier === 'divine') {
-        flashOpacity = 0.72;
+        flashOpacity = 0.74;
         shakeRemainMs = 420;
         shakeAmp = 5;
         fountainRemainMs = 1200;
@@ -651,7 +860,9 @@ export function ChestReel({
       lastFrameAt = now;
       stageElapsedMs += dtMs;
 
-      const stageWidth = stageRef.current?.clientWidth || 348;
+      const stageRect = stageRef.current?.getBoundingClientRect();
+      const stageWidth = stageRect?.width || stageRef.current?.clientWidth || 348;
+      const stageHeight = stageRect?.height || stageRef.current?.clientHeight || 304;
       const geom = geometryForWidth(stageWidth);
 
       const currentChargeMs = chargeDurationMs(sessionIndexRef.current, currentBatchIdx);
@@ -672,16 +883,27 @@ export function ChestReel({
 
       if (stage === 'charge') {
         const p = Math.min(1, stageElapsedMs / currentChargeMs);
-        paintChest(p, 0, 0);
+        paintVault(p, 0, 0, stageElapsedMs / 1000);
+        if (p > 0.1) {
+          chargeMoteAccumMs += dtMs;
+          const interval = Math.max(26, 68 - p * 38);
+          if (chargeMoteAccumMs >= interval) {
+            chargeMoteAccumMs = 0;
+            spawnChargeMote(particles, stageWidth / 2, stageHeight * 0.47, chestKindRef.current, rngRef.current);
+          }
+        }
         if (p >= 1) {
           stage = 'unlock';
           stageElapsedMs = 0;
-          flashOpacity = 0.24;
+          flashOpacity = 0.28;
+          shakeRemainMs = 160;
+          shakeAmp = 2.2;
+          spawnLockShatter(particles, stageWidth / 2, stageHeight * 0.46, chestKindRef.current, rngRef.current);
           chestReelSound.playUnlock();
         }
       } else if (stage === 'unlock') {
         const p = Math.min(1, stageElapsedMs / REEL_TIMING.unlockMs);
-        paintChest(1, p, 0);
+        paintVault(1, p, 0, stageElapsedMs / 1000);
         if (p >= 1) {
           stage = 'handoff';
           stageElapsedMs = 0;
@@ -689,17 +911,21 @@ export function ChestReel({
         }
       } else if (stage === 'handoff') {
         const p = Math.min(1, stageElapsedMs / REEL_TIMING.handoffMs);
-        paintChest(1, 1, p);
-        const vp = viewportRef.current;
-        if (vp) {
+        paintVault(1, 1, p, stageElapsedMs / 1000);
+        const bay = bayRef.current;
+        if (bay) {
           const e = easeOutCubic(p);
-          vp.style.opacity = `${e.toFixed(3)}`;
-          vp.style.transform = `scale(${(0.95 + e * 0.05).toFixed(3)})`;
+          bay.style.opacity = `${e.toFixed(3)}`;
+          bay.style.transform = `scaleX(${(0.94 + e * 0.06).toFixed(3)}) scaleY(${(0.92 + e * 0.08).toFixed(3)})`;
         }
         paintReel(geom, false);
         if (p >= 1) {
           stage = 'windup';
           stageElapsedMs = 0;
+          if (bay) {
+            bay.style.opacity = '1';
+            bay.style.transform = 'none';
+          }
         }
       } else if (stage === 'windup') {
         const p = Math.min(1, stageElapsedMs / REEL_TIMING.windupMs);
@@ -749,7 +975,6 @@ export function ChestReel({
             batchIndex: currentBatchIdx,
             rng: rngRef.current,
           });
-          // Clear cached entries at landing & neighbor slots so real emotes bind immediately.
           tileCache.delete(plan.landingIndex);
           if (plan.neighborIndex !== null) tileCache.delete(plan.neighborIndex);
           slotAssignedIdx.fill(-999999);
@@ -841,10 +1066,7 @@ export function ChestReel({
           fountainAccumMs += dtMs;
           if (fountainAccumMs >= 42) {
             fountainAccumMs = 0;
-            const stageRect = stageRef.current?.getBoundingClientRect();
-            const cx = (stageRect?.width ?? 348) / 2;
-            const cy = (stageRect?.height ?? 296) * 0.5;
-            emitDivineFountain(particles, cx, cy, 4, rngRef.current);
+            emitDivineFountain(particles, stageWidth / 2, stageHeight * 0.5, 4, rngRef.current);
           }
         }
         const isLast = currentBatchIdx >= queue.length - 1;
@@ -1016,76 +1238,252 @@ export function ChestReel({
         <div className="sn-reel-center">
           {effectiveMode === 'full' ? (
             <>
-              <div ref={chestWrapRef} className="sn-reel-chest-wrap" aria-hidden="true">
-                <svg viewBox="0 0 120 108" className="sn-reel-chest-svg" data-kind={chestKind}>
-                  <defs>
-                    <linearGradient id={woodGradId} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--sn-reel-chest-wood)" />
-                      <stop offset="100%" stopColor="var(--sn-reel-chest-wood-deep)" />
-                    </linearGradient>
-                    <linearGradient id={trimGradId} x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor="var(--sn-reel-chest-trim-hi)" />
-                      <stop offset="100%" stopColor="var(--sn-reel-chest-trim)" />
-                    </linearGradient>
-                    <radialGradient id={leakGradId} cx="50%" cy="50%" r="50%">
-                      <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
-                      <stop offset="45%" stopColor="var(--sn-reel-chest-glow)" stopOpacity="0.72" />
-                      <stop offset="100%" stopColor="var(--sn-reel-chest-trim)" stopOpacity="0" />
-                    </radialGradient>
-                  </defs>
-                  <g ref={chestLeakRef} opacity="0">
-                    <ellipse cx="60" cy="48" rx="46" ry="20" fill={`url(#${leakGradId})`} />
-                    <path d="M60 46 L18 10 L36 46 Z M60 46 L102 10 L84 46 Z M60 46 L52 2 L68 2 Z" fill="var(--sn-reel-chest-glow)" opacity="0.45" />
-                  </g>
-                  <g ref={chestBodyRef}>
-                    <rect x="18" y="48" width="84" height="44" rx="7" fill={`url(#${woodGradId})`} stroke={`url(#${trimGradId})`} strokeWidth="3" />
-                    <rect x="34" y="48" width="7" height="44" fill={`url(#${trimGradId})`} opacity="0.85" />
-                    <rect x="79" y="48" width="7" height="44" fill={`url(#${trimGradId})`} opacity="0.85" />
-                    <rect x="18" y="46" width="84" height="5" fill="#fff6dc" opacity="0.55" />
-                  </g>
-                  <g ref={chestLidRef} style={{ transformOrigin: '24px 48px' }}>
-                    <path d="M16 48 C16 26, 30 18, 60 18 C90 18, 104 26, 104 48 Z" fill={`url(#${woodGradId})`} stroke={`url(#${trimGradId})`} strokeWidth="3" />
-                    <path d="M34 21 L41 21 L41 48 L34 48 Z M79 21 L86 21 L86 48 L79 48 Z" fill={`url(#${trimGradId})`} opacity="0.88" />
-                    <path d="M26 30 Q60 22 94 30" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="2" strokeLinecap="round" />
-                  </g>
-                  <g ref={chestLatchRef}>
-                    <rect x="51" y="42" width="18" height="19" rx="4" fill={`url(#${trimGradId})`} stroke="#23170b" strokeWidth="1.5" />
-                    <circle cx="60" cy="50" r="2.6" fill="#23170b" />
-                    <path d="M58.5 52 L61.5 52 L62.2 57 L57.8 57 Z" fill="#23170b" />
-                  </g>
-                </svg>
-              </div>
-
               <div
-                ref={viewportRef}
-                className="sn-reel-viewport"
-                style={{ opacity: visualPhase === 'chest' ? 0 : 1 }}
-                data-reel-viewport=""
+                ref={chestWrapRef}
+                className="sn-reel-chest-wrap"
+                data-kind={chestKind}
+                data-vault-scene=""
+                aria-hidden="true"
               >
-                <div ref={trackRef} className="sn-reel-track">
-                  {SLOT_INDICES.map((slot) => (
-                    <div
-                      key={slot}
-                      ref={(el) => {
-                        tileElsRef.current[slot] = el;
-                      }}
-                      className="sn-reel-tile"
-                      style={{ width: geometry.tilePx, height: geometry.tilePx }}
-                      data-reel-slot={slot}
-                    >
+                <div className="sn-vault-pedestal">
+                  <div className="sn-vault-shadow" />
+                  <div ref={vaultFloorGlowRef} className="sn-vault-floor-glow" />
+                </div>
+
+                <div ref={vaultPressureRef} className="sn-vault-pressure" />
+
+                <div ref={vaultBeamRef} className="sn-vault-beam">
+                  <div className="sn-vault-beam-cone" />
+                  <div className="sn-vault-beam-flutes" />
+                </div>
+
+                <div ref={vaultFlareRef} className="sn-vault-flare" />
+
+                <div ref={vaultRigRef} className="sn-vault-rig">
+                  <div ref={vaultAuraRef} className="sn-vault-art-aura" />
+
+                  {!artFailed ? (
+                    <>
                       <img
-                        ref={(el) => {
-                          tileImgRefs.current[slot] = el;
-                        }}
+                        ref={vaultClosedImgRef}
+                        src={twitchChestImageUrl(chestKind, false)}
                         alt=""
                         draggable={false}
                         decoding={IMG_DECODING}
                         referrerPolicy="no-referrer"
-                        className="sn-reel-tile-img"
-                        style={{ width: geometry.emotePx, height: geometry.emotePx }}
+                        onError={() => setArtFailed(true)}
+                        className="sn-vault-art-layer sn-vault-art-layer--closed"
+                        data-vault-art="closed"
                       />
-                    </div>
-                  ))}
+                      <img
+                        ref={vaultOpenImgRef}
+                        src={twitchChestImageUrl(chestKind, true)}
+                        alt=""
+                        draggable={false}
+                        decoding={IMG_DECODING}
+                        referrerPolicy="no-referrer"
+                        onError={() => setArtFailed(true)}
+                        className="sn-vault-art-layer sn-vault-art-layer--open"
+                        data-vault-art="open"
+                      />
+                    </>
+                  ) : (
+                    <>
+                      {/* Offline fallback: Faceted 3D Obsidian & Prismatic-Glass Loot Vault */}
+                      <svg viewBox="0 0 180 132" className="sn-vault-layer" data-vault-art="fallback-svg">
+                        <defs>
+                          <linearGradient id={bodyGradId} x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="var(--sn-vault-body-hi)" />
+                            <stop offset="56%" stopColor="var(--sn-vault-body-mid)" />
+                            <stop offset="100%" stopColor="var(--sn-vault-body-lo)" />
+                          </linearGradient>
+                          <linearGradient id={trimGradId} x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="var(--sn-vault-trim-hi)" />
+                            <stop offset="44%" stopColor="var(--sn-vault-trim-mid)" />
+                            <stop offset="100%" stopColor="var(--sn-vault-trim-lo)" />
+                          </linearGradient>
+                          <linearGradient id={seamGradId} x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stopColor="var(--sn-vault-core-left)" stopOpacity="0.1" />
+                            <stop offset="22%" stopColor="var(--sn-vault-core-left)" stopOpacity="0.95" />
+                            <stop offset="45%" stopColor="#ffffff" stopOpacity="1" />
+                            <stop offset="55%" stopColor="#ffffff" stopOpacity="1" />
+                            <stop offset="78%" stopColor="var(--sn-vault-core-right)" stopOpacity="0.95" />
+                            <stop offset="100%" stopColor="var(--sn-vault-core-right)" stopOpacity="0.1" />
+                          </linearGradient>
+                          <radialGradient id={cavityGradId} cx="50%" cy="62%" r="54%">
+                            <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
+                            <stop offset="40%" stopColor="var(--sn-vault-core-left)" stopOpacity="0.82" />
+                            <stop offset="72%" stopColor="var(--sn-vault-core-right)" stopOpacity="0.45" />
+                            <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+                          </radialGradient>
+                        </defs>
+
+                        <g ref={vaultCavityRef} opacity="0">
+                          <path d="M29 52 H151 L155 64 H25 Z" fill="#0d0d11" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
+                          <ellipse cx="90" cy="60" rx="58" ry="14" fill={`url(#${cavityGradId})`} />
+                          <rect x="44" y="57" width="92" height="5" rx="2.5" fill="#ffffff" opacity="0.95" />
+                        </g>
+
+                        <path
+                          d="M24 62 H156 V105 L140 119 H40 L24 105 Z"
+                          fill={`url(#${bodyGradId})`}
+                          stroke="#41414D"
+                          strokeWidth="1.4"
+                          strokeLinejoin="round"
+                        />
+                        <path d="M25.5 63.5 H44 V117.5 L40.5 117.8 L25.5 104.5 Z" fill="rgba(255,255,255,0.045)" />
+                        <path d="M154.5 63.5 H136 V117.5 L139.5 117.8 L154.5 104.5 Z" fill="rgba(0,0,0,0.34)" />
+                        <path d="M44 108 H136 L132 117.5 H48 Z" fill="rgba(0,0,0,0.38)" />
+                        <path d="M46 63 H56.5 V118 H46 Z" fill={`url(#${trimGradId})`} opacity="0.92" />
+                        <path d="M123.5 63 H134 V118 H123.5 Z" fill={`url(#${trimGradId})`} opacity="0.92" />
+                        <path d="M47 64 V117 M124.5 64 V117" stroke="rgba(255,255,255,0.34)" strokeWidth="0.9" />
+
+                        <g ref={vaultFractureRef} opacity="0">
+                          <g stroke={`url(#${seamGradId})`} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.45">
+                            <path d="M90 66 L76 76 L67 74 L59 86" />
+                            <path d="M90 66 L104 76 L113 74 L121 86" />
+                            <path d="M90 72 L83 88 L87 101" />
+                            <path d="M90 72 L97 88 L93 101" />
+                          </g>
+                          <g stroke="#ffffff" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M90 66 L76 76 L67 74 L59 86" />
+                            <path d="M90 66 L104 76 L113 74 L121 86" />
+                            <path d="M90 72 L83 88 L87 101" />
+                            <path d="M90 72 L97 88 L93 101" />
+                          </g>
+                        </g>
+
+                        <g ref={vaultSeamRef} opacity="0.48">
+                          <rect x="24" y="59.5" width="132" height="5.2" rx="2.6" fill={`url(#${seamGradId})`} />
+                          <rect x="40" y="61.1" width="100" height="2" rx="1" fill="#ffffff" />
+                        </g>
+                      </svg>
+
+                      <div ref={vaultLidWrapRef} className="sn-vault-lid-wrap">
+                        <svg viewBox="0 0 180 132" className="sn-vault-layer">
+                          <defs>
+                            <linearGradient id={crownGradId} x1="0.1" y1="0" x2="0.2" y2="1">
+                              <stop offset="0%" stopColor="var(--sn-vault-metal-hi)" />
+                              <stop offset="52%" stopColor="var(--sn-vault-metal-mid)" />
+                              <stop offset="100%" stopColor="var(--sn-vault-metal-lo)" />
+                            </linearGradient>
+                            <linearGradient id={lidGradId} x1="0" y1="0" x2="1" y2="1">
+                              <stop offset="0%" stopColor="var(--sn-vault-body-hi)" />
+                              <stop offset="50%" stopColor="var(--sn-vault-metal-mid)" />
+                              <stop offset="100%" stopColor="var(--sn-vault-body-lo)" />
+                            </linearGradient>
+                            <linearGradient id={bevelGradId} x1="0" y1="0" x2="1" y2="0">
+                              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.06" />
+                              <stop offset="28%" stopColor="var(--sn-vault-core-left)" stopOpacity="0.55" />
+                              <stop offset="50%" stopColor="#ffffff" stopOpacity="0.96" />
+                              <stop offset="72%" stopColor="var(--sn-vault-core-right)" stopOpacity="0.55" />
+                              <stop offset="100%" stopColor="#ffffff" stopOpacity="0.06" />
+                            </linearGradient>
+                            <linearGradient id={sweepGradId} x1="0" y1="0" x2="1" y2="0.35">
+                              <stop offset="0%" stopColor="#ffffff" stopOpacity="0" />
+                              <stop offset="38%" stopColor="var(--sn-vault-core-left)" stopOpacity="0.26" />
+                              <stop offset="50%" stopColor="#ffffff" stopOpacity="0.55" />
+                              <stop offset="62%" stopColor="var(--sn-vault-core-right)" stopOpacity="0.22" />
+                              <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+                            </linearGradient>
+                            <clipPath id={lidClipId}>
+                              <path d="M44 19 H136 L158 51 V61.5 H22 V51 Z" />
+                            </clipPath>
+                          </defs>
+
+                          <path
+                            d="M44 19 H136 L158 51 V61.5 H22 V51 Z"
+                            fill={`url(#${lidGradId})`}
+                            stroke="#525260"
+                            strokeWidth="1.4"
+                            strokeLinejoin="round"
+                          />
+                          <path d="M45 20.4 H135 L153.5 48.5 H26.5 Z" fill={`url(#${crownGradId})`} />
+                          <path d="M23.5 50.5 H156.5 V60.5 H23.5 Z" fill="rgba(8,8,11,0.52)" />
+                          <path d="M46 20.4 H134" stroke={`url(#${bevelGradId})`} strokeWidth="1.8" strokeLinecap="round" />
+                          <path d="M28 49.4 H152" stroke="rgba(255,255,255,0.22)" strokeWidth="1" strokeLinecap="round" />
+                          <path d="M54 19.8 H64 L56.5 60.8 H45.8 Z" fill={`url(#${trimGradId})`} opacity="0.95" />
+                          <path d="M126 19.8 H116 L123.5 60.8 H134.2 Z" fill={`url(#${trimGradId})`} opacity="0.95" />
+                          <g clipPath={`url(#${lidClipId})`}>
+                            <rect
+                              ref={vaultSweepRef}
+                              x="0"
+                              y="12"
+                              width="76"
+                              height="60"
+                              fill={`url(#${sweepGradId})`}
+                              transform="translate(-110 0)"
+                            />
+                          </g>
+                        </svg>
+                      </div>
+
+                      <div ref={vaultLockWrapRef} className="sn-vault-lock-wrap">
+                        <svg viewBox="0 0 180 132" className="sn-vault-layer">
+                          <defs>
+                            <linearGradient id={gemGradId} x1="0.1" y1="0" x2="0.9" y2="1">
+                              <stop offset="0%" stopColor="#ffffff" />
+                              <stop offset="32%" stopColor="var(--sn-vault-core-left)" />
+                              <stop offset="68%" stopColor="var(--sn-vault-core-right)" />
+                              <stop offset="100%" stopColor="#ff7ad9" />
+                            </linearGradient>
+                          </defs>
+                          <rect x="63" y="59.5" width="9" height="5" rx="1.5" fill={`url(#${trimGradId})`} />
+                          <rect x="108" y="59.5" width="9" height="5" rx="1.5" fill={`url(#${trimGradId})`} />
+                          <path
+                            d="M90 42.5 L109.5 62 L90 81.5 L70.5 62 Z"
+                            fill="#111116"
+                            stroke={`url(#${trimGradId})`}
+                            strokeWidth="2.1"
+                            strokeLinejoin="round"
+                          />
+                          <path d="M90 48.2 L103.8 62 L90 75.8 L76.2 62 Z" fill={`url(#${gemGradId})`} />
+                          <path d="M90 48.2 L76.2 62 L90 62 Z" fill="rgba(255,255,255,0.82)" />
+                          <path d="M90 48.2 L103.8 62 L90 62 Z" fill="rgba(255,255,255,0.46)" />
+                          <path d="M90 54.5 L92.6 62 L90 69.5 L87.4 62 Z" fill="#ffffff" />
+                          <path d="M82.5 62 L90 59.6 L97.5 62 L90 64.4 Z" fill="#ffffff" />
+                        </svg>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div
+                ref={bayRef}
+                className="sn-reel-bay"
+                style={{ opacity: visualPhase === 'chest' ? 0 : 1 }}
+              >
+                <div
+                  ref={viewportRef}
+                  className="sn-reel-viewport"
+                  data-reel-viewport=""
+                >
+                  <div ref={trackRef} className="sn-reel-track">
+                    {SLOT_INDICES.map((slot) => (
+                      <div
+                        key={slot}
+                        ref={(el) => {
+                          tileElsRef.current[slot] = el;
+                        }}
+                        className="sn-reel-tile"
+                        style={{ width: geometry.tilePx, height: geometry.tilePx }}
+                        data-reel-slot={slot}
+                      >
+                        <img
+                          ref={(el) => {
+                            tileImgRefs.current[slot] = el;
+                          }}
+                          alt=""
+                          draggable={false}
+                          decoding={IMG_DECODING}
+                          referrerPolicy="no-referrer"
+                          className="sn-reel-tile-img"
+                          style={{ width: geometry.emotePx, height: geometry.emotePx }}
+                        />
+                      </div>
+                    ))}
+                  </div>
                 </div>
                 <div
                   className={`sn-reel-needle${visualPhase === 'landed' ? ' sn-reel-needle--faded' : ''}`}
@@ -1117,12 +1515,12 @@ export function ChestReel({
                   </span>
                 </div>
               ) : (
-                <EmoteChestGlyph size={48} className="text-accent-on-surface" />
+                <EmoteChestGlyph variant="artwork" chestKind={chestKind} active size={76} />
               )}
             </div>
           ) : (
             <div className="sn-reel-calm" data-reel-off="">
-              <EmoteChestGlyph size={44} className="text-accent-on-surface" />
+              <EmoteChestGlyph variant="artwork" chestKind={chestKind} active size={68} />
               <p className="text-[12.5px] font-medium text-textSecondary">{t('legendary-reel-waiting')}</p>
             </div>
           )}

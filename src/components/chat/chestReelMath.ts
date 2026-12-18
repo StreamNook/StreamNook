@@ -2,6 +2,18 @@ import type { ChestResults, CollectionEmote, ResultPull, SeasonView } from '../.
 import type { LegendaryTier } from '../../utils/legendaryName';
 
 export type ChestKind = 'ftue' | 'paid' | 'free';
+
+// Official Twitch high-res 3D Emote Chest renders (static-cdn.jtvnw.net).
+export const TWITCH_CHEST_URLS = {
+  freeClosed: 'https://static-cdn.jtvnw.net/twilight-static-assets/emote-chest-single-still-240.png',
+  paidClosed: 'https://static-cdn.jtvnw.net/twilight-static-assets/premium-emote-chest-single-still-240.png',
+  paidOpen: 'https://static-cdn.jtvnw.net/twilight-static-assets/premium-emote-chest-open-260x260.png',
+} as const;
+
+export function twitchChestImageUrl(kind: ChestKind, open = false): string {
+  if (open) return TWITCH_CHEST_URLS.paidOpen;
+  return kind === 'free' ? TWITCH_CHEST_URLS.freeClosed : TWITCH_CHEST_URLS.paidClosed;
+}
 export type NearMissMode = 'none' | 'past' | 'short';
 export type ReelStage =
   | 'charge'

@@ -146,7 +146,7 @@ describe('LegendaryChestsBanner & EmoteCatalogTab integration', () => {
   it('renders chests waiting (singular, plural + breakdown, results waiting, and 0 waiting) and hides when ineligible', async () => {
     const onOpen = vi.fn();
 
-    // 1 chest waiting
+    // 1 chest waiting (paid -> gold official 3D chest artwork, with rich SVG fallback on error)
     useLegendaryStore.setState({ status: { ...BASE_STATUS, chests: { free: 0, paid: 1, ftue: 0 } } });
     await act(async () => {
       root.render(
@@ -156,6 +156,9 @@ describe('LegendaryChestsBanner & EmoteCatalogTab integration', () => {
     expect(container.querySelector('[data-legendary-chests-banner]')?.getAttribute('data-has-chests')).toBe('true');
     expect(container.querySelector('[data-legendary-banner-cta]')?.textContent).toContain(t('emote-catalog-open-chest'));
     expect(container.querySelector('[data-legendary-banner-progress]')?.textContent).toBe('9 of 20 collected');
+    expect(container.querySelector('[data-chest-glyph-variant="artwork"] img')?.getAttribute('src')).toContain(
+      'premium-emote-chest-single-still-240.png',
+    );
 
     // Multiple free + ftue + paid waiting
     useLegendaryStore.setState({ status: { ...BASE_STATUS, chests: { free: 1, paid: 2, ftue: 1 } } });
