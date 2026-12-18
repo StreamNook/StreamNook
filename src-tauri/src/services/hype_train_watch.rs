@@ -282,6 +282,7 @@ async fn poll(app: AppHandle, key: String, channel_id: Option<String>) {
                                 // The kind of train and how every bar draws it
                                 // (services/hype_train_kind.rs).
                                 "look": status.look,
+                                "promo": status.promo,
                                 // The subs mark's art (the iPhone has no badge cache of its own).
                                 "gift_art": crate::services::chat_row_view::gift_sub_art(),
                             },

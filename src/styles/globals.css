@@ -6299,6 +6299,104 @@ html[data-theme-tone='light'] .hype-train-type {
   background-image: var(--hype-fill-gradient);
 }
 
+/* Bonus Round 2026 Gift Sub Level Counter (HypeTrainBanner promo drawer).
+   Calm glass layering inside the existing glaze card; dark & light themes
+   keep every label, badge, and CTA >= 4.5:1 WCAG AA contrast. */
+.bonus-round-pill--unlocked {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.36);
+}
+.bonus-round-pill--action {
+  background: color-mix(in srgb, var(--hype-accent, #c084fc) 20%, transparent);
+  color: #f3e8ff;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hype-accent, #c084fc) 44%, transparent);
+}
+.bonus-round-icon-unlocked {
+  color: #34d399;
+}
+.bonus-round-toggle {
+  background: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
+}
+.bonus-round-toggle:hover {
+  background: color-mix(in srgb, var(--color-text-primary) 13%, transparent);
+}
+.bonus-round-meta-chip {
+  background: color-mix(in srgb, var(--hype-accent, #c084fc) 18%, transparent);
+  color: #e9d5ff;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hype-accent, #c084fc) 34%, transparent);
+}
+.bonus-round-track {
+  padding-right: 16px;
+  mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+}
+.bonus-round-tile {
+  background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+.bonus-round-tile--claimed {
+  background: rgba(16, 185, 129, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.38);
+}
+.bonus-round-tile--reached {
+  background: color-mix(in srgb, var(--hype-accent, #c084fc) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hype-accent, #c084fc) 42%, transparent);
+}
+.bonus-round-tile--locked {
+  opacity: 0.72;
+}
+.bonus-round-tile-lvl {
+  color: var(--color-text-primary);
+}
+.bonus-round-gifter {
+  background: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 10%, transparent);
+}
+.bonus-round-cta {
+  background: #f2f2f4;
+  color: #111114;
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.8), 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+.bonus-round-cta:hover {
+  background: #ffffff;
+}
+html[data-theme-tone='light'] .bonus-round-pill--unlocked {
+  background: rgba(5, 150, 105, 0.14);
+  color: #065f46;
+  box-shadow: inset 0 0 0 1px rgba(5, 150, 105, 0.34);
+}
+html[data-theme-tone='light'] .bonus-round-pill--action {
+  background: rgba(109, 40, 217, 0.12);
+  color: #5b21b6;
+  box-shadow: inset 0 0 0 1px rgba(109, 40, 217, 0.32);
+}
+html[data-theme-tone='light'] .bonus-round-icon-unlocked {
+  color: #059669;
+}
+html[data-theme-tone='light'] .bonus-round-meta-chip {
+  background: rgba(109, 40, 217, 0.12);
+  color: #5b21b6;
+  box-shadow: inset 0 0 0 1px rgba(109, 40, 217, 0.28);
+}
+html[data-theme-tone='light'] .bonus-round-tile--claimed {
+  background: rgba(5, 150, 105, 0.11);
+  box-shadow: inset 0 0 0 1px rgba(5, 150, 105, 0.34);
+}
+html[data-theme-tone='light'] .bonus-round-tile--reached {
+  background: rgba(109, 40, 217, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(109, 40, 217, 0.32);
+}
+html[data-theme-tone='light'] .bonus-round-cta {
+  background: #18181b;
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+html[data-theme-tone='light'] .bonus-round-cta:hover {
+  background: #27272a;
+}
+
 /* Heart break animation for unfavoriting */
 /* Mining Started - Fly Up Animation */
 @keyframes fly-up-fade {

@@ -2644,7 +2644,7 @@ export interface HypeTrainPalette {
  *  Rust (`services/hype_train_kind.rs` `TrainLook`); the apps draw it and pick
  *  no colors of their own. */
 export interface HypeTrainLookData {
-  /** regular | golden_kappa | treasure | mythic | community | pinata */
+  /** regular | golden_kappa | treasure | mythic | community | pinata | promo */
   kind: string;
   /** 'heist': a regular train in Twitch's GTA VI theme. */
   theme: string | null;
@@ -3939,6 +3939,48 @@ export interface HypeTrainContributor {
   total: number;
 }
 
+export interface PromoBadgeReward {
+  id: string;
+  set_id: string;
+  title: string;
+  description?: string | null;
+  image_url: string;
+}
+
+export interface PromoEmoteReward {
+  id: string;
+  token: string;
+  image_url: string;
+}
+
+export interface PromoLevelReward {
+  level: number;
+  unlocked: boolean;
+  claimed: boolean;
+  badges: PromoBadgeReward[];
+  emotes: PromoEmoteReward[];
+}
+
+export interface PromoTopGifter {
+  rank: number;
+  score: number;
+  login: string;
+  display_name: string;
+}
+
+/** Structured Twitch Bonus Round / Promo Train leveling details (Rust `commands/hype_train.rs`). */
+export interface PromoTrainDetails {
+  level: number;
+  progression: number;
+  goal: number;
+  gifts_to_next: number | null;
+  is_eligible_for_rewards: boolean | null;
+  rewards: PromoLevelReward[];
+  top_gifters: PromoTopGifter[];
+  discount_percent: number | null;
+  ends_at: string | null;
+}
+
 export interface HypeTrainData {
   id: string;
   broadcaster_user_id: string;
@@ -3957,6 +3999,8 @@ export interface HypeTrainData {
   gift_art?: string | null;
   /** The kind of train and how the bar draws it (Rust's watch). */
   look?: HypeTrainLookData;
+  /** Bonus Round / Promo Train gift sub leveling payload when active. */
+  promo?: PromoTrainDetails | null;
 }
 
 /** A chatter's sub in a channel, with its words. Mirrors `SubStanding` in

@@ -48,6 +48,10 @@ export function confettiColors(palette: HypeTrainPalette | null): string[] {
 
 /** The stream-card chip: its color (the glaze's accent) and its word. */
 export function badgeLook(look: HypeTrainLookData | null | undefined, level: number): { color: string | null; word: string } {
+  if (look?.kind === 'promo') {
+    const word = look.short_name ? `${look.short_name} · L${level}` : `L${level}`;
+    return { color: look.palette?.badge ?? null, word };
+  }
   const word = look?.short_name ? `${look.short_name.toUpperCase()} ${level}` : `LVL ${level}`;
   return { color: look?.palette?.badge ?? null, word };
 }

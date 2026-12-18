@@ -66,6 +66,20 @@ describe('hypeTrainLook', () => {
     expect(badgeLook(heist, 5)).toEqual({ color: '#fc52ae', word: 'HEIST 5' });
     expect(badgeLook(plain, 3)).toEqual({ color: null, word: 'LVL 3' });
     expect(badgeLook(undefined, 2)).toEqual({ color: null, word: 'LVL 2' });
+    expect(
+      badgeLook(
+        {
+          ...plain,
+          kind: 'promo',
+          name: 'Bonus Round',
+          short_name: 'Bonus',
+          bar_name: 'Bonus Round',
+          bar_name_short: 'Bonus',
+          palette: { fill: ['#7c3aed', '#38bdf8', '#ec4899', '#38bdf8', '#7c3aed'], accent: '#c084fc', badge: '#a855f7' },
+        },
+        9,
+      ),
+    ).toEqual({ color: '#a855f7', word: 'Bonus · L9' });
   });
 
   it('plays the kickoff only as the train begins', () => {

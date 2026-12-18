@@ -14655,6 +14655,7 @@ rs-hype-train-name-treasure = Trem do Tesouro
 rs-hype-train-name-mythic = Trem Mítico
 rs-hype-train-name-community = Trem da Comunidade
 rs-hype-train-name-pinata = Trem Piñata
+rs-hype-train-name-promo = Rodada bônus
 rs-hype-train-name-shared-regular = Hype Train compartilhado
 rs-hype-train-name-shared-heist = Trem do Assalto compartilhado
 rs-hype-train-name-shared-golden-kappa = Trem Golden Kappa compartilhado
@@ -14662,12 +14663,14 @@ rs-hype-train-name-shared-treasure = Trem do Tesouro compartilhado
 rs-hype-train-name-shared-mythic = Trem Mítico compartilhado
 rs-hype-train-name-shared-community = Trem da Comunidade compartilhado
 rs-hype-train-name-shared-pinata = Trem Piñata compartilhado
+rs-hype-train-name-shared-promo = Rodada bônus compartilhada
 rs-hype-train-short-heist = Assalto
 rs-hype-train-short-golden = Dourado
 rs-hype-train-short-treasure = Tesouro
 rs-hype-train-short-mythic = Mítico
 rs-hype-train-short-community = Comunidade
 rs-hype-train-short-pinata = Piñata
+rs-hype-train-short-promo = Bônus
 rs-hype-train-bar-golden-kappa = Golden Kappa
 rs-hype-train-bar-shared-golden-kappa = Golden Kappa compartilhado
 rs-hype-train-bar-short-shared-regular = Compartilhado
@@ -14676,9 +14679,30 @@ rs-hype-train-bar-short-shared-treasure = Tesouro compartilhado
 rs-hype-train-bar-short-shared-mythic = Mítico compartilhado
 rs-hype-train-bar-short-shared-community = Comunidade compartilhado
 rs-hype-train-bar-short-shared-pinata = Piñata compartilhado
+rs-hype-train-bar-short-shared-promo = Bônus compartilhado
 rs-hype-train-treasure-words = -{ $percent }% em presentes a partir do N{ $level }
 rs-hype-train-treasure-short = -{ $percent }% no N{ $level }
 rs-hype-train-heist-kickoff = O assalto começou!
+
+bonus-round-toggle-expand = Mostrar recompensas do nível de subs de presente
+bonus-round-toggle-collapse = Ocultar recompensas do nível de subs de presente
+bonus-round-pill-unlocked = Desbloqueado
+bonus-round-pill-gift-to-unlock = Dê 1 sub · Nv. 1-{ $level }
+bonus-round-pill-gift-one = Dê 1 sub
+bonus-round-rule-eligible = Você está elegível: todas as recompensas desbloqueadas abaixo são suas.
+bonus-round-rule-gift = Presenteie pelo menos 1 sub para a comunidade aqui para desbloquear todas as recompensas até o nível atual deste canal.
+bonus-round-discount = { $percent }% de desconto em subs de presente
+bonus-round-gifts-to-next =
+    { $count ->
+        [one] Falta { $count } presente para o nível { $next }
+       *[other] Faltam { $count } presentes para o nível { $next }
+    }
+bonus-round-level-short = Nv. { $level }
+bonus-round-status-locked = Nível { $level }
+bonus-round-top-gifters = Maiores doadores
+bonus-round-gift-cta = Presentear um sub na Twitch
+bonus-round-rules-link = Regras da Rodada bônus
+bonus-round-activity-level = Rodada bônus · Nível { $level }
 
 rs-irc-service-sign-in-to-send = Entre na Twitch para enviar mensagens no chat.
 rs-irc-service-no-active-connection = Nenhuma conexão de chat ativa

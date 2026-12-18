@@ -14563,6 +14563,7 @@ rs-hype-train-name-treasure = Schatz-Train
 rs-hype-train-name-mythic = Mythischer Train
 rs-hype-train-name-community = Community-Train
 rs-hype-train-name-pinata = Piñata-Train
+rs-hype-train-name-promo = Bonusrunde
 rs-hype-train-name-shared-regular = Gemeinsamer Hype Train
 rs-hype-train-name-shared-heist = Gemeinsamer Heist Train
 rs-hype-train-name-shared-golden-kappa = Gemeinsamer Golden-Kappa-Train
@@ -14570,12 +14571,14 @@ rs-hype-train-name-shared-treasure = Gemeinsamer Schatz-Train
 rs-hype-train-name-shared-mythic = Gemeinsamer mythischer Train
 rs-hype-train-name-shared-community = Gemeinsamer Community-Train
 rs-hype-train-name-shared-pinata = Gemeinsamer Piñata-Train
+rs-hype-train-name-shared-promo = Gemeinsame Bonusrunde
 rs-hype-train-short-heist = Heist
 rs-hype-train-short-golden = Golden
 rs-hype-train-short-treasure = Schatz
 rs-hype-train-short-mythic = Mythisch
 rs-hype-train-short-community = Community
 rs-hype-train-short-pinata = Piñata
+rs-hype-train-short-promo = Bonus
 rs-hype-train-bar-golden-kappa = Golden Kappa
 rs-hype-train-bar-shared-golden-kappa = Gemeinsamer Golden Kappa
 rs-hype-train-bar-short-shared-regular = Gemeinsam
@@ -14584,9 +14587,30 @@ rs-hype-train-bar-short-shared-treasure = Gemeinsam Schatz
 rs-hype-train-bar-short-shared-mythic = Gemeinsam Mythisch
 rs-hype-train-bar-short-shared-community = Gemeinsam Community
 rs-hype-train-bar-short-shared-pinata = Gemeinsam Piñata
+rs-hype-train-bar-short-shared-promo = Gemeinsam Bonus
 rs-hype-train-treasure-words = -{ $percent } % Geschenke ab L{ $level }
 rs-hype-train-treasure-short = -{ $percent } % ab L{ $level }
 rs-hype-train-heist-kickoff = Der Raubzug läuft!
+
+bonus-round-toggle-expand = Geschenk-Abo-Belohnungen anzeigen
+bonus-round-toggle-collapse = Geschenk-Abo-Belohnungen ausblenden
+bonus-round-pill-unlocked = Freigeschaltet
+bonus-round-pill-gift-to-unlock = 1 Abo schenken · St. 1-{ $level }
+bonus-round-pill-gift-one = 1 Abo schenken
+bonus-round-rule-eligible = Du bist berechtigt: Jede freigeschaltete Belohnung unten gehört dir.
+bonus-round-rule-gift = Verschenke hier mindestens 1 Community-Abo, um alle Belohnungen bis zur aktuellen Stufe dieses Kanals freizuschalten.
+bonus-round-discount = { $percent } % Rabatt auf Geschenk-Abos
+bonus-round-gifts-to-next =
+    { $count ->
+        [one] Noch { $count } Geschenk bis Stufe { $next }
+       *[other] Noch { $count } Geschenke bis Stufe { $next }
+    }
+bonus-round-level-short = St. { $level }
+bonus-round-status-locked = Stufe { $level }
+bonus-round-top-gifters = Top-Schenker
+bonus-round-gift-cta = Abo auf Twitch verschenken
+bonus-round-rules-link = Bonusrunden-Regeln
+bonus-round-activity-level = Bonusrunde · Stufe { $level }
 
 rs-irc-service-sign-in-to-send = Melde dich bei Twitch an, um im Chat zu schreiben.
 rs-irc-service-no-active-connection = Keine aktive Chat-Verbindung
