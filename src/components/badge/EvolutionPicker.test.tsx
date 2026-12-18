@@ -151,7 +151,9 @@ describe('EvolutionPicker Drops Center compact mode', () => {
       );
     });
 
-    // Renders inside a glass-panel without the Badges-overlay dismiss button.
+    // Renders inside a glass-panel without the Badges-overlay dismiss button, and asks Rust
+    // to include campaigns hidden on the Badges banner so Drops Center always shows the switcher.
+    expect(getEvolutionBoardSpy).toHaveBeenCalledWith(true, true);
     expect(host.querySelector('.glass-panel')).not.toBeNull();
     expect(host.querySelector('button[aria-label="Hide Evolution"]')).toBeNull();
 
@@ -191,6 +193,7 @@ describe('EvolutionPicker Drops Center compact mode', () => {
     await act(async () => {
       root.render(createElement(EvolutionPicker));
     });
+    expect(getEvolutionBoardSpy).toHaveBeenCalledWith(true, false);
     expect(host.querySelector('.glass-panel')).toBeNull();
     expect(host.querySelector('button[aria-label="Hide Evolution"]')).not.toBeNull();
   });

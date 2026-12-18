@@ -33,6 +33,7 @@ const TILE_HEIGHT_PX = 64;
 // below it moves down when it arrives. 0 = it had nothing to show.
 const HEIGHT_KEY = 'sn.evolution.height';
 let lastBoard: EvolutionBoard | null = null;
+let lastBoardAll: EvolutionBoard | null = null;
 
 function rememberHeight(px: number) {
   try {
@@ -67,7 +68,8 @@ export interface EvolutionPickerProps {
 export const EvolutionPicker = ({ campaignIds, dropIds, compact = false }: EvolutionPickerProps) => {
   const t = useT();
   const filtered = campaignIds !== undefined || dropIds !== undefined;
-  const [board, setBoard] = useState<EvolutionBoard | null>(lastBoard);
+  const includeClosed = compact || filtered;
+  const [board, setBoard] = useState<EvolutionBoard | null>(() => (includeClosed ? lastBoardAll : lastBoard));
   const [pending, setPending] = useState<{ track: string; lane: string } | null>(null);
   const [placeholderPx] = useState(() => (compact || filtered ? 0 : lastHeight()));
   const [autoSwap, flipAutoSwap] = useAutoSwap();
@@ -75,14 +77,15 @@ export const EvolutionPicker = ({ campaignIds, dropIds, compact = false }: Evolu
 
   const load = useCallback(
     (force: boolean) =>
-      getEvolutionBoard(force)
+      getEvolutionBoard(force, includeClosed)
         .then((next) => {
-          lastBoard = next;
+          if (includeClosed) lastBoardAll = next;
+          else lastBoard = next;
           setBoard(next);
           if (!compact && !filtered && next.tracks.length === 0) rememberHeight(0);
         })
         .catch((err) => Logger.warn('[EvolutionPicker] Evolution board unavailable:', err)),
-    [compact, filtered],
+    [compact, filtered, includeClosed],
   );
 
   useEffect(() => {

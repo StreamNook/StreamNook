@@ -428,8 +428,14 @@ pub async fn get_badge_window(
 pub async fn get_evolution_board(
     app_handle: crate::rt::AppHandle,
     force: Option<bool>,
+    include_closed: Option<bool>,
 ) -> Result<crate::services::evolution::EvolutionBoard, String> {
-    Ok(crate::services::evolution::board(&app_handle, force.unwrap_or(false)).await)
+    Ok(crate::services::evolution::board(
+        &app_handle,
+        force.unwrap_or(false),
+        include_closed.unwrap_or(false),
+    )
+    .await)
 }
 
 /// Equip an evolution line on Twitch, as twitch.tv's Drops panel does. The line

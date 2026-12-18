@@ -1050,13 +1050,20 @@ async fn selections(
 
 /// The board for the signed-in Drops account. Empty when nothing can be
 /// evolved right now or there is no Drops sign-in, so a surface can hide.
-pub async fn board(app: &crate::rt::AppHandle, force: bool) -> EvolutionBoard {
-    board_within(app, if force { 0 } else { CAMPAIGNS_SECS }, force).await
+/// When `include_closed` is true (Drops Center game detail), campaigns hidden
+/// from the top-level Badges banner via `Settings::evolution_closed` stay visible.
+pub async fn board(app: &crate::rt::AppHandle, force: bool, include_closed: bool) -> EvolutionBoard {
+    board_within(app, if force { 0 } else { CAMPAIGNS_SECS }, force, include_closed).await
 }
 
 /// The board from a drops list at most `list_secs` old, with the equipped
 /// lines asked again when `ask_equipped`.
-async fn board_within(app: &crate::rt::AppHandle, list_secs: u64, ask_equipped: bool) -> EvolutionBoard {
+async fn board_within(
+    app: &crate::rt::AppHandle,
+    list_secs: u64,
+    ask_equipped: bool,
+    include_closed: bool,
+) -> EvolutionBoard {
     use tauri::Manager;
     let Some(state) = app.try_state::<crate::models::settings::AppState>() else {
         return EvolutionBoard::default();
@@ -1090,11 +1097,13 @@ async fn board_within(app: &crate::rt::AppHandle, list_secs: u64, ask_equipped: 
         (campaigns, groups, selected)
     };
     let badges = badge_index(app, &campaigns, &groups).await;
-    let closed = state.settings.lock().map(|s| s.evolution_closed.clone()).unwrap_or_default();
-    without_closed(
-        build_board(&campaigns, &groups, &selected, &badges, chrono::Utc::now().timestamp_millis()),
-        &closed,
-    )
+    let built = build_board(&campaigns, &groups, &selected, &badges, chrono::Utc::now().timestamp_millis());
+    if include_closed {
+        built
+    } else {
+        let closed = state.settings.lock().map(|s| s.evolution_closed.clone()).unwrap_or_default();
+        without_closed(built, &closed)
+    }
 }
 
 /// The board less the campaigns the viewer closed (`Settings::evolution_closed`).
@@ -1140,7 +1149,7 @@ pub async fn keep_swapping(app: &crate::rt::AppHandle) {
     if picks().is_none() {
         return;
     }
-    let known = board(app, false).await;
+    let known = board(app, false, true).await;
     if known.tracks.is_empty() {
         return;
     }
@@ -1155,14 +1164,14 @@ pub async fn keep_swapping(app: &crate::rt::AppHandle) {
             crate::commands::settings::set_evolution_home(app, &track.track_id, &lane.lane_id);
         }
     }
-    let seen = board_within(app, SWAP_LIST_SECS, false).await;
+    let seen = board_within(app, SWAP_LIST_SECS, false, true).await;
     let Some(homes) = picks() else { return };
     let home = |t: &EvolutionTrack| homes.get(&t.track_id).map(String::as_str);
     if !seen.tracks.iter().any(|t| next_up(t, home(t), &locked).is_some()) {
         return;
     }
     // The viewer, another device or Autopilot may have changed lines since.
-    let now = board_within(app, SWAP_LIST_SECS, true).await;
+    let now = board_within(app, SWAP_LIST_SECS, true, true).await;
     for track in &now.tracks {
         let Some(next) = next_up(track, home(track), &locked) else { continue };
         match equip(app, &track.track_id, &next.lane_id).await {

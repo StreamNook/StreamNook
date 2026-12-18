@@ -60,8 +60,11 @@ export interface EvolutionBoard {
   tracks: EvolutionTrack[];
 }
 
-export function getEvolutionBoard(force = false): Promise<EvolutionBoard> {
-  return invoke<EvolutionBoard>('get_evolution_board', { force });
+export function getEvolutionBoard(force = false, includeClosed = false): Promise<EvolutionBoard> {
+  return invoke<EvolutionBoard>(
+    'get_evolution_board',
+    includeClosed ? { force, includeClosed: true } : { force },
+  );
 }
 
 /** Rejects with words to show when Twitch refuses. */
