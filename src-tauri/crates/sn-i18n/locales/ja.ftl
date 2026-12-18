@@ -4029,6 +4029,9 @@ evolution-picker-day-label = { $total }日中{ $done }日目まで完了
 # { $from } is the badge being evolved and { $to } is the badge it becomes
 evolution-picker-evolve = { $from }を{ $to }に進化させる
 evolution-picker-this-badge = このバッジ
+evolution-picker-locked-named-tip = { $to } へ進化させるには、先にリワードドロップで { $name } バッジを獲得してください。
+evolution-picker-locked-base-tip = { $to } へ進化させるには、先にこのキャンペーンのリワードドロップで進化前バッジを獲得してください。
+evolution-picker-locked-row-tip = { $reason } · 先にリワードドロップで進化前バッジを獲得してから、この進化ラインに切り替えて進捗を貯めてください。
 reward-strip-title = 未入手・今すぐ入手可能
 reward-strip-checking = Twitchを確認中
 # { $when } is the time until the soonest item closes, such as "in 3 days"
@@ -16531,8 +16534,8 @@ rs-evolution-closed-until = { $month ->
    *[12] 12月{ $day }日
 }まで開始可能でした
 rs-evolution-closed-anymore = もう開始できません
-rs-evolution-first-form = 最初の姿
-rs-evolution-needs-first-form = 最初の姿が必要です
+rs-evolution-first-form = 進化前バッジ
+rs-evolution-needs-first-form = 先に進化前バッジを解放してください
 rs-evolution-needs-other-rewards = 先に他の報酬が必要です
 rs-evolution-needs-one-first = 先に { $name } が必要です
 rs-evolution-needs-earlier-rewards = 先に前の報酬が必要です

@@ -84,7 +84,7 @@ export const takesTurns = (track: EvolutionTrack) =>
 
 /** The daily swap (Rust `evolution::keep_swapping`), and its switch. */
 export function useAutoSwap(): [boolean, () => void] {
-  const on = useAppStore((s) => s.settings.evolution_auto_swap ?? true);
+  const on = useAppStore((s) => s.settings?.evolution_auto_swap ?? true);
   const flip = () => {
     const show = (next: boolean) =>
       useAppStore.setState((s) => ({ settings: { ...s.settings, evolution_auto_swap: next } }));

@@ -4115,6 +4115,9 @@ evolution-picker-day-label = Jour { $done } sur { $total } terminé
 # { $from } is the badge being evolved and { $to } is the badge it becomes
 evolution-picker-evolve = Faire évoluer { $from } en { $to }
 evolution-picker-this-badge = ce badge
+evolution-picker-locked-named-tip = Obtenez d'abord le badge { $name } via les drops de récompenses avant d'évoluer en { $to }.
+evolution-picker-locked-base-tip = Obtenez d'abord le badge de base de ce Pokémon via les drops de récompenses de cette campagne avant d'évoluer en { $to }.
+evolution-picker-locked-row-tip = { $reason } · Obtenez d'abord le badge de base via les drops de récompenses, puis basculez sur cette lignée d'évolution pour progresser.
 reward-strip-title = Manquants, à obtenir maintenant
 reward-strip-checking = Vérification auprès de Twitch
 # { $when } is the time until the soonest item closes, such as "in 3 days"
@@ -17226,8 +17229,8 @@ rs-evolution-closed-until = Ne pouvait être commencé que jusqu'au { $month ->
    *[12] { $day } déc.
 }
 rs-evolution-closed-anymore = Ne peut plus être commencé
-rs-evolution-first-form = sa première forme
-rs-evolution-needs-first-form = Nécessite sa première forme
+rs-evolution-first-form = badge de base
+rs-evolution-needs-first-form = Débloquez d'abord le badge de base
 rs-evolution-needs-other-rewards = Nécessite d'abord les autres récompenses
 rs-evolution-needs-one-first = Nécessite d'abord { $name }
 rs-evolution-needs-earlier-rewards = Nécessite d'abord les récompenses précédentes

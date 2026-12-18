@@ -4172,6 +4172,9 @@ evolution-picker-day-label = Day { $done } of { $total } done
 # { $from } is the badge being evolved and { $to } is the badge it becomes
 evolution-picker-evolve = Evolve { $from } into { $to }
 evolution-picker-this-badge = this badge
+evolution-picker-locked-named-tip = Earn the { $name } badge first from reward drops before evolving into { $to }.
+evolution-picker-locked-base-tip = Earn this Pokémon's base badge first from this campaign's reward drops before evolving into { $to }.
+evolution-picker-locked-row-tip = { $reason } · Earn the base badge from reward drops first, then swap to this evolution line to start earning progress.
 reward-strip-title = Missing, earnable now
 reward-strip-checking = Checking Twitch
 # { $when } is the time until the soonest item closes, such as "in 3 days"
@@ -17395,8 +17398,8 @@ rs-evolution-closed-until = Could only be started until { $month ->
 }
 rs-evolution-closed-anymore = Can't be started anymore
 # Object of "Needs { $name }" for a badge evolution whose first stage cannot be verified
-rs-evolution-first-form = its first form
-rs-evolution-needs-first-form = Needs its first form
+rs-evolution-first-form = base badge
+rs-evolution-needs-first-form = Unlock base badge first
 rs-evolution-needs-other-rewards = Needs the other rewards first
 rs-evolution-needs-one-first = Needs { $name } first
 rs-evolution-needs-earlier-rewards = Needs the earlier rewards first
