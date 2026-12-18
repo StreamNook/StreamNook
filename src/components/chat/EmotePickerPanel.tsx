@@ -13,7 +13,7 @@
 // Emotes gets no switcher at all. The menu grows upward, so a short window
 // shrinks it from the top (useFitAbove) and the switcher never gets cut off.
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { motion } from 'framer-motion';
 import { usePickerKeepWarm } from './pickerKeepWarm';
@@ -733,7 +733,7 @@ function EmotePickerPanelView({
   // The source tabs drop their counts (globals.css `.sn-emote-tabs`) when the
   // panel is too narrow for them; the tooltips keep the exact numbers.
   const [tabRowEl, setTabRowEl] = useState<HTMLDivElement | null>(null);
-  useEffect(() => (tabRowEl ? fitHeaderDensity(tabRowEl, 1, 0) : undefined), [tabRowEl]);
+  useLayoutEffect(() => (tabRowEl ? fitHeaderDensity(tabRowEl, 1, 0) : undefined), [tabRowEl]);
   // Kept with the query it answers. The last answer stays on screen until the
   // next one lands, so narrowing a search never flickers.
   const [searchResult, setSearchResult] = useState<(EmoteMatchResult & { query: string }) | null>(null);
@@ -1409,9 +1409,9 @@ function EmotePickerPanelView({
   return (
     <motion.div
       initial="closed"
-      variants={{ open: { opacity: 1, y: 0, scale: 1 }, closed: { opacity: 0, y: 10, scale: 0.98 } }}
+      variants={{ open: { opacity: 1, y: 0, scale: 1 }, closed: { opacity: 0, y: 6, scale: 0.98 } }}
       animate={open ? 'open' : 'closed'}
-      transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
       onAnimationComplete={(def) => {
         if (def === 'closed') setFullyClosed(true);
       }}

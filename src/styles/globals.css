@@ -605,6 +605,7 @@ body[data-window-blurred="true"] .glaze-inset::after {
 }
 .sn-bar-search {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 7px;
   height: 34px;
@@ -641,12 +642,12 @@ body[data-window-blurred="true"] .glaze-inset::after {
 .sn-bar-search-placeholder {
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   transition: color 150ms ease;
 }
 .sn-bar-search:hover .sn-bar-search-placeholder,
 .sn-bar-search:focus-visible .sn-bar-search-placeholder {
-  color: var(--color-text-secondary);
+  color: var(--color-text-primary);
 }
 /* A channel result's live preview fades in when it arrives instead of
    popping over the empty box (SN-758). Opacity only: no layout moves. */
@@ -1299,9 +1300,9 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
   flex-shrink: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  min-height: 48px;
-  padding: 8px 52px 8px 16px;
+  gap: 12px 12px;
+  min-height: 52px;
+  padding: 10px 56px 10px 16px;
   border-bottom: 1px solid var(--color-border-subtle);
 }
 .overlay-page-tabs {
@@ -1324,14 +1325,15 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
 }
 .overlay-page-controls--own-row {
   justify-content: flex-start;
+  padding-left: 6px;
 }
 :is(.overlay-page-tabs, .overlay-page-controls):empty {
   display: none;
 }
 .overlay-page-close {
   position: absolute;
-  top: 8px;
-  right: 10px;
+  top: 10px;
+  right: 14px;
 }
 
 /* ===== Chat header =====
@@ -3520,14 +3522,13 @@ body {
     inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
     var(--hairline-contour),
     var(--elev-1);
-  /* Scoped, never `all`: animating backdrop-filter on state change is the
-     WebView2 flicker bug (see the MultiChat glass-artifact fix). */
+  /* Scoped, never `all`, and never `transform`/`opacity`: animating
+     backdrop-filter flickers WebView2, and transitioning transform/opacity
+     fights Framer Motion's per-frame entrance updates on modal panels. */
   transition: background-color 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.25),
     box-shadow 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.25),
     border-color 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.25),
-    color 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.25),
-    transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.25),
-    opacity 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.25);
+    color 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.25);
 }
 
 /* A glass panel that is also a glazed COMPONENT — a card sitting inside
@@ -4160,11 +4161,11 @@ html[data-theme-tone='light'] .sn-palette-tile {
      behind it into soft gradients — scaled by the Glassiness slider down to none. */
   -webkit-backdrop-filter: blur(calc(96px * var(--glass-strength))) saturate(180%);
   backdrop-filter: blur(calc(96px * var(--glass-strength))) saturate(180%);
+  /* Framer Motion owns transform and opacity on overlay panels; transitioning
+     them here restarts a 300ms CSS transition on every animation frame. */
   transition: background-color 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
     box-shadow 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
-    border-color 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
-    transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
-    opacity 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+    border-color 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 /* Nearly the whole tertiary: a light dialog blurs a page its own black scrim has
    already darkened, so anything less leaves dark text on a mid-gray sheet at
@@ -9821,8 +9822,9 @@ html[data-os="linux"] .sn-sidebar-list {
      That needs a stacking context, and at Glassiness 0 the global override
      strips the backdrop-filter that was otherwise providing one. */
   isolation: isolate;
+  /* Keep transform and opacity free for Framer Motion popovers. */
   transition: background-color 0.2s ease, box-shadow 0.2s ease,
-    border-color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
+    border-color 0.2s ease;
 }
 
 /* The pseudo needs this element to be its containing block. Most popovers are

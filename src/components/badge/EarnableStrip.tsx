@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
 import { LinkSimple } from 'phosphor-react';
 import { CardChip } from '../ui/CardChip';
@@ -55,10 +55,15 @@ export const EarnableStrip = ({
   const showGrid = !loading && !failed && rows.length > 0;
   const soonest = showGrid ? strip.closes : '';
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = gridRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setOverflows(el.scrollHeight > COLLAPSED_MAX_PX + 1));
+    const measure = () => {
+      const next = el.scrollHeight > COLLAPSED_MAX_PX + 1;
+      setOverflows((prev) => (prev === next ? prev : next));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
   }, [showGrid, rows.length]);
@@ -172,6 +177,7 @@ function useCompactPill() {
         setCompact(next);
       }
     };
+    fit();
     const observer = new ResizeObserver(fit);
     observer.observe(line);
     if (line.lastElementChild) observer.observe(line.lastElementChild);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useMemo, useSyncExternalStore } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { createPortal } from 'react-dom';
 import { X, RefreshCw, Check, ExternalLink, Lock } from 'lucide-react';
@@ -9,7 +9,7 @@ import { getBadgeStanding, getLastStanding, refetchDelay, windowStatusAt, type B
 import { MissingNowStrip } from './badge/MissingNowStrip';
 import { CollectionTile } from './badge/CollectionTile';
 import { EmoteCatalogTab } from './emote-catalog/EmoteCatalogTab';
-import { EMOTE_STANDING_CHANGED_EVENT, getEmoteStanding } from '../services/emoteStanding';
+import { EMOTE_STANDING_CHANGED_EVENT, getEmoteStanding, getLastEmoteStanding } from '../services/emoteStanding';
 import { EvolutionPicker } from './badge/EvolutionPicker';
 import { getProfileFromMemoryCache, getFullProfileWithFallback } from '../services/cosmeticsCache';
 import { getUlidTimestamp, getFormattedCreationDate } from '../utils/ulid';
@@ -46,8 +46,9 @@ import { BadgeProgressBar, BadgeProgressLines } from './badge/BadgeProgressBar';
 import { useBadgeProgress } from '../services/badgeProgress';
 import { useFirstScreen } from '../hooks/useFirstScreen';
 import { compareNewest, latestOnly, seedStanding } from './badge/badgeAddedOrder';
+import { resolveInitialBadgesTab, type AttainableTab } from './badge/badgesOverlayInitial';
 import type { ChatClientBadge } from './ChatClientsGallery';
-import { useT } from '../i18n';
+import { useLocale, useT } from '../i18n';
 import { Rich } from '../i18n/Rich';
 import { useFormat } from '../i18n/format';
 
@@ -59,7 +60,6 @@ import { Logger } from '../utils/logger';
 // hover cards paint it (a custom theme may give that surface some alpha).
 const DETAIL_CARD_SKIN =
   'bg-glass-ink [background-image:linear-gradient(var(--color-background-tertiary),var(--color-background-tertiary))] border border-white/10 rounded-xl shadow-2xl';
-type AttainableTab = 'twitch-badges' | 'twitch-emotes' | '7tv-badges' | '7tv-paints' | 'streamnook' | 'bttv' | 'chat-clients';
 type StreamNookTab = 'badges' | 'atmospheres';
 
 interface BadgeVersion {
@@ -218,6 +218,7 @@ const badgesOverlayCache: {
 
 const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, initialStreamNook, initialTarget }: BadgesOverlayProps) => {
   const t = useT();
+  const { locale } = useLocale();
   const fmt = useFormat();
   // Shallow-compared selector so unrelated store writes (toasts, viewer
   // counts) stop re-rendering the overlay.
@@ -229,7 +230,9 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     })),
   );
   
-  const [activeTab, setActiveTab] = useState<AttainableTab>('twitch-badges');
+  const [activeTab, setActiveTab] = useState<AttainableTab>(() =>
+    resolveInitialBadgesTab({ initialTarget, initialStreamNook, initialPaintId, initialBadgeId }),
+  );
   const [snTab, setSnTab] = useState<StreamNookTab>('badges');
   
   const [badgesWithMetadata, setBadgesWithMetadata] = useState<BadgeWithMetadata[]>(() => badgesOverlayCache.badgesWithMetadata);
@@ -242,7 +245,10 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SortOption>('date-newest');
-  const [emoteCount, setEmoteCount] = useState<number | '…' | undefined>(undefined);
+  const [emoteCount, setEmoteCount] = useState<number | '…' | undefined>(() => {
+    const cached = getLastEmoteStanding(locale);
+    return cached?.signed_in ? cached.owned_total : undefined;
+  });
   const [cacheAge, setCacheAge] = useState<number | null>(() => badgesOverlayCache.cacheAge);
   const [newBadgesCount, setNewBadgesCount] = useState(0);
   
@@ -317,7 +323,10 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
   const ownedKeys = useMemo(() => new Set(standing?.owned ?? []), [standing]);
   const loadingUserBadges = standing === null;
   
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => initialTarget?.query ?? '');
+  const handleEmoteStandingCount = useCallback((n: number | null) => {
+    setEmoteCount(n ?? undefined);
+  }, []);
   
   const [userOwned7TVBadgeIds, setUserOwned7TVBadgeIds] = useState<Set<string>>(new Set());
   const [userOwned7TVPaintIds, setUserOwned7TVPaintIds] = useState<Set<string>>(new Set());
@@ -365,11 +374,11 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
       loadStanding();
     });
     const readEmoteCount = () => {
-      void getEmoteStanding('none')
+      void getEmoteStanding('none', locale)
         .then((res) => setEmoteCount(res.signed_in ? res.owned_total : undefined))
         .catch(() => {});
     };
-    readEmoteCount();
+    if (initialTarget?.tab !== 'twitch-emotes') readEmoteCount();
     const unlistenEmotes = listen(EMOTE_STANDING_CHANGED_EVENT, readEmoteCount);
     return () => {
       unlisten.then((fn) => fn());
@@ -1338,10 +1347,10 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
       />
 
       <motion.div 
-        initial={{ opacity: 0, scale: 0.95, y: 15 }}
+        initial={{ opacity: 0, scale: 0.98, y: 8 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 15 }}
-        transition={{ type: "spring", stiffness: 350, damping: 25 }}
+        exit={{ opacity: 0, scale: 0.98, y: 8 }}
+        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
         style={{ willChange: "transform, opacity" }}
         // sn-light-off: a cosmetics stage; a theme's light treatment stays off
         // it so a badge or atmosphere is seen on neutral glass.
@@ -1350,24 +1359,49 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
         <OverlayPage onClose={onClose}>
         <OverlayTabs
           tabs={[
-            { id: 'twitch-badges', label: t('badges-overlay-tab-badges'), icon: <TwitchMark />, count: badgesWithMetadata.length },
+            {
+              id: 'twitch-badges',
+              label: t('badges-overlay-tab-badges'),
+              icon: <TwitchMark />,
+              count: loading && badgesWithMetadata.length === 0 ? '…' : badgesWithMetadata.length,
+            },
             { id: 'twitch-emotes', label: t('emote-menu-emotes'), icon: <TwitchMark />, count: isAuthenticated ? (emoteCount ?? '…') : undefined },
-            { id: '7tv-badges', label: t('badges-overlay-tab-badges'), icon: <SeventvMark />, count: loadingSeventvBadges ? '…' : seventvBadges.length },
-            { id: '7tv-paints', label: t('badges-overlay-tab-paints'), icon: <SeventvMark />, count: loadingSeventvPaints ? '…' : seventvPaints.length },
+            {
+              id: '7tv-badges',
+              label: t('badges-overlay-tab-badges'),
+              icon: <SeventvMark />,
+              count:
+                loadingSeventvBadges || (seventvBadges.length === 0 && !seventvBadgesError && badgesOverlayCache.seventvBadgesFetchedAt === 0)
+                  ? '…'
+                  : seventvBadges.length,
+            },
+            {
+              id: '7tv-paints',
+              label: t('badges-overlay-tab-paints'),
+              icon: <SeventvMark />,
+              count:
+                loadingSeventvPaints || (seventvPaints.length === 0 && !seventvPaintsError && badgesOverlayCache.seventvPaintsFetchedAt === 0)
+                  ? '…'
+                  : seventvPaints.length,
+            },
             { id: 'streamnook', label: 'StreamNook', icon: <LogoMark src={streamNookLogo} /> },
             {
               id: 'bttv',
               label: 'BetterTTV',
               icon: <LogoMark src={betterttvLogo} />,
-              count: loadingChatClientBadges
-                ? '…'
-                : chatClientBadges.filter((b) => b.provider === 'bttv').length + (myBttvProBadge ? 1 : 0),
+              count:
+                loadingChatClientBadges || (chatClientBadges.length === 0 && !chatClientBadgesError && badgesOverlayCache.chatClientFetchedAt === 0)
+                  ? '…'
+                  : chatClientBadges.filter((b) => b.provider === 'bttv').length + (myBttvProBadge ? 1 : 0),
             },
             {
               id: 'chat-clients',
               label: t('badges-overlay-tab-chat-clients'),
               icon: <LogoMark src={chatterinoLogo} />,
-              count: loadingChatClientBadges ? '…' : otherClientBadges.length,
+              count:
+                loadingChatClientBadges || (chatClientBadges.length === 0 && !chatClientBadgesError && badgesOverlayCache.chatClientFetchedAt === 0)
+                  ? '…'
+                  : otherClientBadges.length,
             },
           ]}
           value={activeTab}
@@ -1435,7 +1469,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
             <EmoteCatalogTab
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
-              onStandingCount={(n) => setEmoteCount(n ?? undefined)}
+              onStandingCount={handleEmoteStandingCount}
             />
           )}
           {activeTab === 'twitch-badges' && (

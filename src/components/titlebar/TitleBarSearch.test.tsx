@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import fs from 'node:fs';
+import path from 'node:path';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -71,5 +73,18 @@ describe('TitleBarSearch', () => {
       button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     expect(mocks.openCommandPalette).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps TitleBar centre shadow-gutter max-width wider than 100% so Search is never clipped by overflow-x-clip', () => {
+    const titleBarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TitleBar.tsx'), 'utf8');
+    const centreLine = titleBarSrc.split('\n').find((l) => l.includes('data-titlebar-centre')) ?? '';
+    expect(centreLine).toContain('overflow-x-clip');
+    expect(centreLine).not.toMatch(/\bmax-w-full\b/);
+    expect(centreLine).toContain('max-w-[calc(100%+0.75rem)]');
+    expect(centreLine).toContain('-mx-1.5 px-1.5');
+
+    const globalsCss = fs.readFileSync(path.resolve(process.cwd(), 'src/styles/globals.css'), 'utf8');
+    const searchRule = /^\.sn-bar-search\s*\{([\s\S]*?)^\}/m.exec(globalsCss)?.[1] ?? '';
+    expect(searchRule).toContain('flex-shrink: 0');
   });
 });
