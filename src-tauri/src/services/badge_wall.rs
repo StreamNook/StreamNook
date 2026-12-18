@@ -552,7 +552,7 @@ pub fn missing_now(standing: &BadgeStanding, now: i64) -> MissingNow {
 // ---- The badge blurb ----------------------------------------------------------
 
 static WINDOW_LINE: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"(?im)^[ \t]*(?:event duration|available)[ \t]*:?[ \t]*(.+)$").unwrap());
+    Lazy::new(|| Regex::new(r"(?im)^[ \t]*(?:event duration|event time|available)[ \t]*:?[ \t]*(.+)$").unwrap());
 static CAVEAT: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"(?i)\(([^)]*(?:don't count|do not count|not eligible|excluded|doesn't count)[^)]*)\)").unwrap()
 });
@@ -1397,7 +1397,11 @@ mod tests {
                 universal_cache_service::UniversalCacheEntry {
                     id: k,
                     cache_type: CacheType::Badge,
-                    data: serde_json::json!({ "more_info": "Watch any channel", "usage_stats": "100 users" }),
+                    data: serde_json::json!({
+                        "more_info": "Watch any channel",
+                        "usage_stats": "100 users",
+                        "badgebase_supplemented": true
+                    }),
                     metadata: universal_cache_service::CacheMetadata {
                         timestamp: 0,
                         expiry_days: 0,
@@ -1410,8 +1414,17 @@ mod tests {
         }
         let cached_unresolved = force_refresh_candidates(&unowned_built, &meta);
         assert!(cached_unresolved.contains(&("glhf".into(), "2".into())));
-        // Owned tiles with cached enrichment are skipped on forced refresh.
+        // Owned tiles with already-supplemented enrichment are skipped on forced refresh.
         let owned_cached = force_refresh_candidates(&built, &meta);
         assert!(!owned_cached.contains(&("glhf".into(), "2".into())));
+
+        // Owned tiles with thin, unsupplemented enrichment ARE picked once so BadgeBase can enrich them.
+        let mut thin_meta = meta.clone();
+        thin_meta.get_mut(&metadata_key("glhf", "2")).unwrap().data = serde_json::json!({
+            "more_info": "Reach Level 9 during Bonus Round",
+            "usage_stats": null
+        });
+        let thin_candidates = force_refresh_candidates(&built, &thin_meta);
+        assert!(thin_candidates.contains(&("glhf".into(), "2".into())));
     }
 }

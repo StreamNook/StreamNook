@@ -6,9 +6,47 @@ use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 
 /// Cache `source` marking a `metadata:{set}-v{ver}` entry as relay-supplied
-/// enrichment (campaign-grounded, richer than the badgebase scrape). Entries
-/// with this source are served as-is and never re-scraped over.
+/// enrichment. Thin relay stubs (missing an earn window, usage stats, or event
+/// details) can be supplemented once from BadgeBase while keeping authoritative
+/// relay fields (`enrichment.starts_utc`, `category`, `channels`, `related`).
 pub const ENRICHMENT_SOURCE: &str = "socket-enrichment";
+
+/// Minimum wait before retrying BadgeBase for an `ENRICHMENT_SOURCE` entry that
+/// still looked thin after a previous check (e.g. page 404 or not filled out yet).
+pub const BADGEBASE_RETRY_COOLDOWN_MS: i64 = 24 * 60 * 60 * 1000;
+
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+/// Normalize a paragraph for duplicate detection: collapse whitespace, drop
+/// trailing sentence punctuation, and lowercase so `"Prime subscriptions do not
+/// count"` and `"Prime subscriptions do not count."` collapse into one line.
+fn normalize_dedupe_key(s: &str) -> String {
+    let collapsed = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    collapsed
+        .trim_end_matches(['.', '!', '?'])
+        .trim()
+        .to_lowercase()
+}
+
+/// Drop duplicate paragraphs (ignoring case and trailing `.` / `!` / `?`) while
+/// preserving original order and paragraph breaks.
+pub(crate) fn dedupe_paragraphs(text: &str) -> String {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for para in text.split("\n\n") {
+        let trimmed = para.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let key = normalize_dedupe_key(trimmed);
+        if seen.insert(key) {
+            out.push(trimmed);
+        }
+    }
+    out.join("\n\n")
+}
 
 /// Discord-only markup that must never reach the desktop: custom emoji
 /// `<:name:id>` / `<a:name:id>` and role/user/channel mentions `<@…>` / `<#…>`.
@@ -187,7 +225,8 @@ fn duration_line(
 /// A badge's More Info without the relay's written-up paragraph. Copies stored
 /// before the paragraph was dropped open with it (`how_to_earn`, first in the
 /// composed text); what shows is the action in its place, then the conditions
-/// and the window, which are the information.
+/// and the window, which are the information. Also drops duplicate paragraphs
+/// that differ only by trailing punctuation.
 pub(crate) fn without_blurb(more_info: &str, enrichment: Option<&serde_json::Value>) -> String {
     let text = |key: &str| {
         enrichment
@@ -196,18 +235,21 @@ pub(crate) fn without_blurb(more_info: &str, enrichment: Option<&serde_json::Val
             .map(clean_text)
             .filter(|s| !s.is_empty())
     };
-    let Some(blurb) = text("how_to_earn") else {
-        return more_info.to_string();
+    let stripped = match text("how_to_earn") {
+        Some(blurb) => match more_info.strip_prefix(blurb.as_str()) {
+            Some(rest) => {
+                let rest = rest.trim_start_matches('\n');
+                match text("action").filter(|a| !rest.contains(a.as_str())) {
+                    Some(action) if rest.is_empty() => action,
+                    Some(action) => format!("{action}\n\n{rest}"),
+                    None => rest.to_string(),
+                }
+            }
+            None => more_info.to_string(),
+        },
+        None => more_info.to_string(),
     };
-    let Some(rest) = more_info.strip_prefix(blurb.as_str()) else {
-        return more_info.to_string();
-    };
-    let rest = rest.trim_start_matches('\n');
-    match text("action").filter(|a| !rest.contains(a.as_str())) {
-        Some(action) if rest.is_empty() => action,
-        Some(action) => format!("{action}\n\n{rest}"),
-        None => rest.to_string(),
-    }
+    dedupe_paragraphs(&stripped)
 }
 
 /// The duration line `store_enrichment_metadata` writes for a drop, if any.
@@ -252,6 +294,205 @@ pub struct BadgeMetadataCached {
     pub more_info: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enrichment: Option<serde_json::Value>,
+    /// Unix timestamp (ms) when BadgeBase was last consulted to supplement this
+    /// relay-enriched entry, enforcing a 24h retry cooldown on 404/thin pages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub badgebase_checked_at: Option<i64>,
+    /// True once BadgeBase supplied fuller details/stats for this relay entry
+    /// so gallery opens never re-scrape it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub badgebase_supplemented: bool,
+}
+
+/// Descriptive body of `more_info` with generated metadata tail lines
+/// (`Event duration:` / `Event time:` and sibling lists) stripped out, so we
+/// can judge whether the explanation itself is a bare stub.
+fn descriptive_body(more_info: Option<&str>, enrichment: Option<&serde_json::Value>) -> String {
+    let Some(raw) = more_info else {
+        return String::new();
+    };
+    let cleaned = without_blurb(raw, enrichment);
+    let mut kept = Vec::new();
+    for para in cleaned.split("\n\n") {
+        let trimmed = para.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let lower = trimmed.to_lowercase();
+        if lower.starts_with("event duration:")
+            || lower.starts_with("event time:")
+            || lower.starts_with("also part of this event:")
+            || lower.starts_with("other badges related to this event:")
+            || lower.starts_with("you can also check out the other badges from this event:")
+        {
+            continue;
+        }
+        kept.push(trimmed);
+    }
+    kept.join("\n\n")
+}
+
+/// True when `more_info`'s descriptive body looks like a terse stub that would
+/// benefit from BadgeBase's fuller event/mechanics guide.
+pub fn is_more_info_thin(more_info: Option<&str>, enrichment: Option<&serde_json::Value>) -> bool {
+    let body = descriptive_body(more_info, enrichment);
+    if body.is_empty() {
+        return true;
+    }
+    if body.contains("\n\n") {
+        return false;
+    }
+    if body.len() < 160 {
+        return true;
+    }
+    let lower = body.to_lowercase();
+    let mentions_unexplained_event = [
+        "during ",
+        " event",
+        "bonus round",
+        "campaign",
+        "promotion",
+        "celebration",
+        "anniversary",
+        "awards",
+        "tournament",
+        "festival",
+        "championship",
+    ]
+    .iter()
+    .any(|kw| lower.contains(kw));
+    mentions_unexplained_event && body.len() < 260
+}
+
+/// True when a relay-enriched entry is missing an earn window, missing usage
+/// stats, or only holds a bare one-line description stub.
+pub fn enrichment_is_thin(info: &BadgeMetadataCached) -> bool {
+    !enrichment_has_window(info)
+        || is_usage_stats_missing(info.usage_stats.as_deref())
+        || is_more_info_thin(info.more_info.as_deref(), info.enrichment.as_ref())
+}
+
+/// Whether a relay-enriched entry should consult BadgeBase now (respecting the
+/// `badgebase_supplemented` completion flag and 24h retry cooldown).
+pub fn enrichment_needs_supplement(info: &BadgeMetadataCached, now_ms: i64) -> bool {
+    if info.badgebase_supplemented || !enrichment_is_thin(info) {
+        return false;
+    }
+    if let Some(checked_at) = info.badgebase_checked_at {
+        if now_ms.saturating_sub(checked_at) < BADGEBASE_RETRY_COOLDOWN_MS {
+            return false;
+        }
+    }
+    true
+}
+
+fn has_iso_window(text: &str) -> bool {
+    static ISO_RE: Lazy<Regex> =
+        Lazy::new(|| Regex::new(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}").unwrap());
+    ISO_RE.is_match(text)
+}
+
+fn has_sibling_list(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    lower.contains("also part of this event:")
+        || lower.contains("other badges related to this event:")
+        || lower.contains("other badges from this event:")
+}
+
+fn related_line_from_enrichment(enrichment: &serde_json::Value) -> Option<String> {
+    let raw = enrichment.get("related").and_then(|v| v.as_str())?;
+    let items: Vec<String> = raw
+        .split('\n')
+        .map(clean_text)
+        .filter(|s| !s.is_empty())
+        .collect();
+    if items.is_empty() {
+        None
+    } else {
+        Some(format!("Also part of this event: {}", items.join(", ")))
+    }
+}
+
+/// Merge a relay-enriched cache entry with a BadgeBase scrape, keeping the best
+/// of both worlds: authoritative relay `enrichment` fields (`starts_utc`,
+/// `ends_utc`, `category`, `channels`, `evolves_from`, `related`) alongside
+/// BadgeBase's richer multi-paragraph guide, `usage_stats`, and `date_added`.
+pub(crate) fn merge_enrichment_with_badgebase(
+    prev: BadgeMetadataCached,
+    scraped: BadgeMetadataCached,
+    now_ms: i64,
+) -> BadgeMetadataCached {
+    let prev_clean = prev
+        .more_info
+        .as_deref()
+        .map(|m| without_blurb(m, prev.enrichment.as_ref()))
+        .filter(|m| !m.trim().is_empty());
+    let scraped_clean = scraped
+        .more_info
+        .as_deref()
+        .map(dedupe_paragraphs)
+        .filter(|m| !m.trim().is_empty());
+
+    let prev_body = descriptive_body(prev_clean.as_deref(), prev.enrichment.as_ref());
+    let scraped_body = descriptive_body(scraped_clean.as_deref(), None);
+
+    let scraped_is_richer = match (&prev_clean, &scraped_clean) {
+        (None, Some(_)) => true,
+        (Some(_), None) => false,
+        (None, None) => false,
+        (Some(_), Some(_)) => {
+            (!enrichment_has_window(&prev) && enrichment_has_window(&scraped))
+                || (scraped_body.contains("\n\n") && !prev_body.contains("\n\n") && scraped_body.len() > prev_body.len())
+                || scraped_body.len() > prev_body.len() + 20
+        }
+    };
+
+    let more_info = if scraped_is_richer {
+        let mut base = scraped_clean.clone().unwrap_or_default();
+        if let Some(enrichment) = prev.enrichment.as_ref() {
+            // Keep authoritative relay campaign window if BadgeBase lacks ISO timestamps.
+            if !has_iso_window(&base) {
+                if let Some(line) = enrichment_duration_line(enrichment, None) {
+                    if !base.is_empty() {
+                        base.push_str("\n\n");
+                    }
+                    base.push_str(&line);
+                }
+            }
+            // Keep authoritative relay sibling list if BadgeBase didn't list event siblings.
+            if !has_sibling_list(&base) {
+                if let Some(rel) = related_line_from_enrichment(enrichment) {
+                    if !base.is_empty() {
+                        base.push_str("\n\n");
+                    }
+                    base.push_str(&rel);
+                }
+            }
+        }
+        Some(dedupe_paragraphs(&base)).filter(|s| !s.trim().is_empty())
+    } else {
+        prev_clean
+    };
+
+    let date_added = scraped.date_added.or(prev.date_added);
+    let usage_stats = scraped.usage_stats.or(prev.usage_stats);
+    let scraped_has_content = scraped_clean.is_some();
+    let scraped_has_usage = !is_usage_stats_missing(usage_stats.as_deref());
+
+    let mut merged = BadgeMetadataCached {
+        date_added,
+        usage_stats,
+        more_info,
+        enrichment: prev.enrichment,
+        badgebase_checked_at: Some(now_ms),
+        badgebase_supplemented: false,
+    };
+    // Mark complete once the merged entry is no longer thin, or once BadgeBase
+    // returned both prose and usage stats (so a genuinely terse badge on
+    // BadgeBase never triggers repeated fetches).
+    merged.badgebase_supplemented =
+        !enrichment_is_thin(&merged) || (scraped_has_content && scraped_has_usage);
+    merged
 }
 
 /// Whether a cached badge metadata entry already resolves an earn window.
@@ -300,16 +541,17 @@ pub async fn fetch_badge_metadata(
     let should_force = force.unwrap_or(false);
     let mut fallback_enrichment: Option<BadgeMetadataCached> = None;
 
-    // Relay enrichment is richer than the scrape, so it wins when it already
-    // carries an earn window (or on non-forced reads). On an explicit manual
-    // refresh (`force == Some(true)`), an enrichment entry with NO resolved
-    // window falls through to re-scrape BadgeBase so newly available badges
-    // update out of greyed-out state (SN-855).
+    // Relay enrichment carries authoritative campaign fields, while thin relay
+    // stubs (missing earn window, usage stats, or event explanation) supplement
+    // once from BadgeBase (with a 24h retry cooldown if BadgeBase lacks a page
+    // yet). Once supplemented, normal reads return straight from cache.
     if let Ok(Some(cached)) = get_cached_item(CacheType::Badge, &cache_key).await {
         if cached.metadata.source == ENRICHMENT_SOURCE {
             if let Ok(cached_info) = serde_json::from_value::<BadgeMetadataCached>(cached.data) {
                 let now_ms = chrono::Utc::now().timestamp_millis();
-                if !should_force || !enrichment_needs_force_refresh(&cached_info, now_ms) {
+                let needs_supplement = enrichment_needs_supplement(&cached_info, now_ms);
+                let needs_force = should_force && enrichment_needs_force_refresh(&cached_info, now_ms);
+                if !needs_supplement && !needs_force {
                     let more_info = cached_info
                         .more_info
                         .map(|m| without_blurb(&m, cached_info.enrichment.as_ref()))
@@ -358,10 +600,23 @@ pub async fn fetch_badge_metadata(
         debug!("[BadgeMetadata] Force refresh requested for: {}", cache_key);
     }
 
+    let now_ms = chrono::Utc::now().timestamp_millis();
     let scraped = match scrape_badgebase(&url).await {
         Ok(info) => info,
         Err(err) => {
-            if let Some(prev) = fallback_enrichment {
+            if let Some(mut prev) = fallback_enrichment {
+                // Record the failed attempt so we wait 24h before retrying BadgeBase.
+                prev.badgebase_checked_at = Some(now_ms);
+                if let Ok(json_value) = serde_json::to_value(&prev) {
+                    let _ = cache_item(
+                        CacheType::Badge,
+                        cache_key,
+                        json_value,
+                        ENRICHMENT_SOURCE.to_string(),
+                        0,
+                    )
+                    .await;
+                }
                 let more_info = prev
                     .more_info
                     .map(|m| without_blurb(&m, prev.enrichment.as_ref()))
@@ -379,19 +634,7 @@ pub async fn fetch_badge_metadata(
     };
 
     let (cached_info, cache_source) = if let Some(prev) = fallback_enrichment {
-        // Keep richer relay copy unless the BadgeBase scrape brought a real
-        // earn window or the relay entry had no more_info at all (SN-855).
-        let keep_scraped_more = enrichment_has_window(&scraped) || prev.more_info.is_none();
-        let merged = BadgeMetadataCached {
-            date_added: scraped.date_added.or(prev.date_added),
-            usage_stats: scraped.usage_stats.or(prev.usage_stats),
-            more_info: if keep_scraped_more {
-                scraped.more_info.or(prev.more_info)
-            } else {
-                prev.more_info
-            },
-            enrichment: prev.enrichment,
-        };
+        let merged = merge_enrichment_with_badgebase(prev, scraped, now_ms);
         (merged, ENRICHMENT_SOURCE.to_string())
     } else {
         (scraped, "badgebase".to_string())
@@ -464,6 +707,8 @@ async fn scrape_badgebase(url: &str) -> Result<BadgeMetadataCached, String> {
         usage_stats: extract_usage_stats(&document),
         more_info: extract_more_info(&document),
         enrichment: None,
+        badgebase_checked_at: None,
+        badgebase_supplemented: false,
     })
 }
 
@@ -583,10 +828,11 @@ pub async fn store_enrichment_metadata(
         }
     }
 
-    // Drop duplicate lines (the relay often repeats the Prime note as both
-    // `highlight` and `footnote`).
+    // Drop duplicate lines (ignoring case and trailing punctuation so
+    // `"Prime subscriptions do not count"` and `"Prime subscriptions do not count."`
+    // never appear twice in a row).
     let mut seen = std::collections::HashSet::new();
-    parts.retain(|p| seen.insert(p.clone()));
+    parts.retain(|p| seen.insert(normalize_dedupe_key(p)));
 
     if parts.is_empty() {
         return;
@@ -613,14 +859,34 @@ pub async fn store_enrichment_metadata(
             .filter(|d| !d.contains('T'))
             .unwrap_or_else(today_date_string),
     );
-    let usage_stats = existing.and_then(|m| m.usage_stats);
+    let usage_stats = existing.as_ref().and_then(|m| m.usage_stats.clone());
+    let relay_more_info = Some(parts.join("\n\n"));
 
-    let cached = BadgeMetadataCached {
+    let mut cached = BadgeMetadataCached {
         date_added,
         usage_stats,
-        more_info: Some(parts.join("\n\n")),
+        more_info: relay_more_info,
         enrichment: Some(enrichment.clone()),
+        badgebase_checked_at: existing.as_ref().and_then(|m| m.badgebase_checked_at),
+        badgebase_supplemented: false,
     };
+    // If BadgeBase already supplemented this badge with richer multi-paragraph
+    // copy, preserve that richer copy while keeping the updated relay fields
+    // (authoritative window, category, channels, related).
+    if let Some(prev) = existing.filter(|m| m.badgebase_supplemented) {
+        let checked_at = prev
+            .badgebase_checked_at
+            .unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
+        let scraped_stand_in = BadgeMetadataCached {
+            date_added: prev.date_added,
+            usage_stats: prev.usage_stats,
+            more_info: prev.more_info,
+            enrichment: None,
+            badgebase_checked_at: None,
+            badgebase_supplemented: false,
+        };
+        cached = merge_enrichment_with_badgebase(cached, scraped_stand_in, checked_at);
+    }
 
     if let Ok(json_value) = serde_json::to_value(&cached) {
         let _ = cache_item(
@@ -665,13 +931,22 @@ pub fn is_usage_stats_missing(usage_stats: Option<&str>) -> bool {
     }
 }
 
-/// Whether `fetch_badge_metadata` would still go and get this saved entry: its earn window
-/// cannot be read, or it has no usage figure. The relay's copy is served as it is, so asking
-/// again only returns the same answer.
+/// Whether `fetch_badge_metadata` would still go and get this saved entry:
+/// - For BadgeBase entries: its earn window cannot be read, or it lacks usage stats.
+/// - For relay-enriched entries: it is still thin (missing window, usage stats,
+///   or event explanation) and has not been supplemented or checked within 24h.
 pub fn needs_another_fetch(source: &str, data: &serde_json::Value) -> bool {
+    needs_another_fetch_at(source, data, chrono::Utc::now().timestamp_millis())
+}
+
+pub(crate) fn needs_another_fetch_at(source: &str, data: &serde_json::Value, now_ms: i64) -> bool {
+    if source == ENRICHMENT_SOURCE {
+        return serde_json::from_value::<BadgeMetadataCached>(data.clone())
+            .map(|info| enrichment_needs_supplement(&info, now_ms))
+            .unwrap_or(false);
+    }
     let text = |field: &str| data.get(field).and_then(|v| v.as_str());
-    source != ENRICHMENT_SOURCE
-        && (is_more_info_stale(text("more_info")) || is_usage_stats_missing(text("usage_stats")))
+    is_more_info_stale(text("more_info")) || is_usage_stats_missing(text("usage_stats"))
 }
 
 fn extract_date_added(document: &Html) -> Option<String> {
@@ -732,10 +1007,7 @@ fn extract_more_info(document: &Html) -> Option<String> {
                         None
                     }
                 }) {
-                    // Extract text but preserve data-original timestamps from timezone-converter spans
-                    let mut result = String::new();
-                    extract_text_with_timestamps(&div, &mut result);
-                    return Some(result.trim().to_string());
+                    return extract_blocks_with_timestamps(&div);
                 }
             }
 
@@ -747,9 +1019,7 @@ fn extract_more_info(document: &Html) -> Option<String> {
                     if element.value().name() == "div" {
                         if let Some(class) = element.value().attr("class") {
                             if class.contains("text") {
-                                let mut result = String::new();
-                                extract_text_with_timestamps(&element, &mut result);
-                                return Some(result.trim().to_string());
+                                return extract_blocks_with_timestamps(&element);
                             }
                         }
                     }
@@ -768,36 +1038,177 @@ fn extract_more_info(document: &Html) -> Option<String> {
     None
 }
 
+fn is_block_tag(name: &str) -> bool {
+    matches!(
+        name,
+        "p" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol" | "blockquote"
+    )
+}
+
+fn is_badgebase_self_promo(element: &scraper::ElementRef, plain_text: &str) -> bool {
+    let lower = plain_text.to_lowercase();
+    if lower.contains("gift a sub to badgebase") {
+        return true;
+    }
+    if let Ok(a_sel) = Selector::parse("a[href]") {
+        for a in element.select(&a_sel) {
+            if let Some(href) = a.value().attr("href") {
+                if href.to_lowercase().contains("twitch.tv/badgebase") {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Normalize inline whitespace within a single extracted block: collapse runs
+/// of spaces/tabs inside each line while keeping intentional `<br>` line breaks.
+fn normalize_inline_block(raw: &str) -> String {
+    raw.split('\n')
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Extract structured paragraphs, headings, and bullet lists from a BadgeBase
+/// `div.text` container, preserving `\n\n` breaks between sections and ISO
+/// timestamps from `timezone-converter` elements while skipping empty image
+/// wrappers and BadgeBase self-promo plugs.
+fn extract_blocks_with_timestamps(container: &scraper::ElementRef) -> Option<String> {
+    let mut blocks: Vec<String> = Vec::new();
+    collect_blocks(container, &mut blocks);
+    let joined = dedupe_paragraphs(&blocks.join("\n\n"));
+    let trimmed = joined.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+fn collect_blocks(element: &scraper::ElementRef, blocks: &mut Vec<String>) {
+    use scraper::node::Node;
+
+    let mut inline_buf = String::new();
+    let flush_inline = |buf: &mut String, out: &mut Vec<String>| {
+        let cleaned = normalize_inline_block(buf);
+        buf.clear();
+        if !cleaned.is_empty() {
+            out.push(cleaned);
+        }
+    };
+
+    for child in element.children() {
+        match child.value() {
+            Node::Text(text) => {
+                inline_buf.push_str(&decode_html_entities(text));
+            }
+            Node::Element(el) => {
+                let Some(child_el) = scraper::ElementRef::wrap(child) else {
+                    continue;
+                };
+                let tag = el.name();
+                if matches!(tag, "ul" | "ol") {
+                    flush_inline(&mut inline_buf, blocks);
+                    let mut items = Vec::new();
+                    for li_node in child_el.children() {
+                        if let Some(li_el) = scraper::ElementRef::wrap(li_node) {
+                            if li_el.value().name() == "li" {
+                                let mut li_buf = String::new();
+                                extract_text_with_timestamps(&li_el, &mut li_buf);
+                                let line = normalize_inline_block(&li_buf).replace('\n', " ");
+                                if !line.is_empty() && !is_badgebase_self_promo(&li_el, &line) {
+                                    if line.starts_with("• ") || line.starts_with("- ") {
+                                        items.push(line);
+                                    } else {
+                                        items.push(format!("• {line}"));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if !items.is_empty() {
+                        blocks.push(items.join("\n"));
+                    }
+                } else if tag == "div" {
+                    let has_block_child = child_el.children().any(|grand| {
+                        grand
+                            .value()
+                            .as_element()
+                            .is_some_and(|e| is_block_tag(e.name()))
+                    });
+                    if has_block_child {
+                        flush_inline(&mut inline_buf, blocks);
+                        collect_blocks(&child_el, blocks);
+                    } else {
+                        flush_inline(&mut inline_buf, blocks);
+                        let mut buf = String::new();
+                        extract_text_with_timestamps(&child_el, &mut buf);
+                        let cleaned = normalize_inline_block(&buf);
+                        if !cleaned.is_empty() && !is_badgebase_self_promo(&child_el, &cleaned) {
+                            blocks.push(cleaned);
+                        }
+                    }
+                } else if is_block_tag(tag) {
+                    flush_inline(&mut inline_buf, blocks);
+                    let mut buf = String::new();
+                    extract_text_with_timestamps(&child_el, &mut buf);
+                    let cleaned = normalize_inline_block(&buf);
+                    if !cleaned.is_empty() && !is_badgebase_self_promo(&child_el, &cleaned) {
+                        blocks.push(cleaned);
+                    }
+                } else {
+                    extract_inline_element(&child_el, &mut inline_buf);
+                }
+            }
+            _ => {}
+        }
+    }
+    flush_inline(&mut inline_buf, blocks);
+}
+
+fn extract_inline_element(child_element: &scraper::ElementRef, result: &mut String) {
+    let tag = child_element.value().name();
+    if tag == "br" {
+        result.push('\n');
+        return;
+    }
+    if matches!(tag, "img" | "script" | "style" | "svg") {
+        return;
+    }
+    // Two known timezone-converter shapes:
+    //   legacy: <span class="timezone-converter" data-original="2025-12-04T15:00:00Z">
+    //   new:    <time class="timezone-converter" datetime="2026-05-21T16:00:00Z">21 May, 16:00 UTC</time>
+    // Accept either tag and prefer either attribute so the ISO timestamp
+    // ends up in `more_info` instead of the year-less rendered text.
+    if let Some(class) = child_element.value().attr("class") {
+        if class.contains("timezone-converter") {
+            if let Some(iso) = child_element
+                .value()
+                .attr("data-original")
+                .or_else(|| child_element.value().attr("datetime"))
+            {
+                result.push_str(&decode_html_entities(iso));
+                return;
+            }
+        }
+    }
+    extract_text_with_timestamps(child_element, result);
+}
+
 fn extract_text_with_timestamps(element: &scraper::ElementRef, result: &mut String) {
     use scraper::node::Node;
 
     for child in element.children() {
         match child.value() {
             Node::Text(text) => {
-                // Decode HTML entities in text
                 result.push_str(&decode_html_entities(text));
             }
             Node::Element(_) => {
                 if let Some(child_element) = scraper::ElementRef::wrap(child) {
-                    // Two known timezone-converter shapes:
-                    //   legacy: <span class="timezone-converter" data-original="2025-12-04T15:00:00Z">
-                    //   new:    <time class="timezone-converter" datetime="2026-05-21T16:00:00Z">21 May, 16:00 UTC</time>
-                    // Accept either tag and prefer either attribute so the ISO timestamp
-                    // ends up in `more_info` instead of the year-less rendered text.
-                    if let Some(class) = child_element.value().attr("class") {
-                        if class.contains("timezone-converter") {
-                            if let Some(iso) = child_element
-                                .value()
-                                .attr("data-original")
-                                .or_else(|| child_element.value().attr("datetime"))
-                            {
-                                result.push_str(&decode_html_entities(iso));
-                                continue;
-                            }
-                        }
-                    }
-                    // Recursively process child elements
-                    extract_text_with_timestamps(&child_element, result);
+                    extract_inline_element(&child_element, result);
                 }
             }
             _ => {}
@@ -904,20 +1315,140 @@ mod tests {
             usage_stats: None,
             more_info: Some(more_info.to_string()),
             enrichment,
+            badgebase_checked_at: None,
+            badgebase_supplemented: false,
         }
     }
 
     #[test]
-    fn the_relay_copy_is_final_and_a_scrape_is_until_it_lacks_something() {
+    fn thin_relay_copies_supplement_once_and_respect_cooldown() {
+        let now_ms = 1_800_000_000_000i64;
         let complete = json!({ "more_info": RANGE, "usage_stats": "12 users seen with this badge" });
         let no_usage = json!({ "more_info": RANGE, "usage_stats": null });
         let no_window = json!({ "more_info": "Event duration: Oct 20, 7 PM UTC", "usage_stats": "12 users" });
 
-        assert!(!needs_another_fetch("badgebase", &complete));
-        assert!(needs_another_fetch("badgebase", &no_usage));
-        assert!(needs_another_fetch("badgebase", &no_window));
-        assert!(!needs_another_fetch(ENRICHMENT_SOURCE, &no_usage));
-        assert!(!needs_another_fetch(ENRICHMENT_SOURCE, &no_window));
+        assert!(!needs_another_fetch_at("badgebase", &complete, now_ms));
+        assert!(needs_another_fetch_at("badgebase", &no_usage, now_ms));
+        assert!(needs_another_fetch_at("badgebase", &no_window, now_ms));
+
+        // Thin relay entries (missing usage, window, or event details) now supplement from BadgeBase.
+        let thin_relay = json!({
+            "more_info": "Reach Level 9 on a streamer's Gifting Counter during Bonus Round",
+            "usage_stats": null,
+            "enrichment": { "action": "Reach Level 9 on a streamer's Gifting Counter during Bonus Round", "starts_utc": null, "ends_utc": null }
+        });
+        assert!(needs_another_fetch_at(ENRICHMENT_SOURCE, &thin_relay, now_ms));
+
+        // Within the 24h cooldown after a failed/empty check -> do NOT re-fetch.
+        let recently_checked = json!({
+            "more_info": "Reach Level 9 on a streamer's Gifting Counter during Bonus Round",
+            "usage_stats": null,
+            "badgebase_checked_at": now_ms - (BADGEBASE_RETRY_COOLDOWN_MS / 2),
+        });
+        assert!(!needs_another_fetch_at(ENRICHMENT_SOURCE, &recently_checked, now_ms));
+        // After 24h cooldown expires -> eligible to retry once.
+        assert!(needs_another_fetch_at(
+            ENRICHMENT_SOURCE,
+            &recently_checked,
+            now_ms + BADGEBASE_RETRY_COOLDOWN_MS
+        ));
+
+        // Once supplemented from BadgeBase -> final, never re-fetched on normal reads.
+        let supplemented = json!({
+            "more_info": "Reach Level 9 during Bonus Round",
+            "usage_stats": "12 users seen with this badge",
+            "badgebase_checked_at": now_ms - BADGEBASE_RETRY_COOLDOWN_MS * 10,
+            "badgebase_supplemented": true,
+        });
+        assert!(!needs_another_fetch_at(ENRICHMENT_SOURCE, &supplemented, now_ms));
+    }
+
+    #[test]
+    fn dedupe_paragraphs_collapses_trailing_punctuation_duplicates() {
+        let input = "Subscribe or gift a subscription in Two Point Museum\n\nPrime subscriptions do not count\n\nPrime subscriptions do not count.\n\nEvent duration: 2026-12-01T15:00:00Z - 2026-12-29T14:58:59Z";
+        assert_eq!(
+            dedupe_paragraphs(input),
+            "Subscribe or gift a subscription in Two Point Museum\n\nPrime subscriptions do not count\n\nEvent duration: 2026-12-01T15:00:00Z - 2026-12-29T14:58:59Z"
+        );
+        // `without_blurb` also cleans already-cached duplicate lines on read.
+        assert_eq!(
+            without_blurb(input, None),
+            "Subscribe or gift a subscription in Two Point Museum\n\nPrime subscriptions do not count\n\nEvent duration: 2026-12-01T15:00:00Z - 2026-12-29T14:58:59Z"
+        );
+    }
+
+    #[test]
+    fn merge_enrichment_with_badgebase_keeps_best_of_both_worlds() {
+        let now_ms = 1_800_000_000_000i64;
+        let prev = BadgeMetadataCached {
+            date_added: Some("10 December 2026".into()),
+            usage_stats: None,
+            more_info: Some("Reach Level 9 on a streamer's Gifting Counter during Bonus Round".into()),
+            enrichment: Some(json!({
+                "action": "Reach Level 9 on a streamer's Gifting Counter during Bonus Round",
+                "category": "Just Chatting",
+                "channels": ["streamnook"],
+                "starts_utc": null,
+                "ends_utc": null,
+                "related": "Epic Gifter 2026 · Level 1\nUltra Gifter 2026 · Level 6"
+            })),
+            badgebase_checked_at: None,
+            badgebase_supplemented: false,
+        };
+        let scraped = BadgeMetadataCached {
+            date_added: Some("9 December 2026".into()),
+            usage_stats: Some("4,210 users seen with this badge".into()),
+            more_info: Some(
+                "Ultimate Gifter 2026 is a global Twitch chat badge awarded during Bonus Round 2026.\n\nParticipating Channels\n\nBonus Round is available on Affiliate and Partner channels with Shared Discount Promotions enabled.\n\nEvent duration: 2026-12-18T18:00:00Z – 2027-01-01T07:59:00Z".into()
+            ),
+            enrichment: None,
+            badgebase_checked_at: None,
+            badgebase_supplemented: false,
+        };
+
+        let merged = merge_enrichment_with_badgebase(prev, scraped, now_ms);
+        assert!(merged.badgebase_supplemented);
+        assert_eq!(merged.badgebase_checked_at, Some(now_ms));
+        assert_eq!(merged.usage_stats.as_deref(), Some("4,210 users seen with this badge"));
+        assert_eq!(merged.date_added.as_deref(), Some("9 December 2026"));
+        // Authoritative relay enrichment fields stay intact.
+        let enr = merged.enrichment.as_ref().expect("relay enrichment preserved");
+        assert_eq!(enr["category"], "Just Chatting");
+        assert_eq!(enr["channels"][0], "streamnook");
+        // Richer BadgeBase guide won, AND authoritative relay siblings were appended.
+        let mi = merged.more_info.as_deref().unwrap();
+        assert!(mi.contains("Participating Channels"));
+        assert!(mi.contains("2026-12-18T18:00:00Z"));
+        assert!(mi.contains("Also part of this event: Epic Gifter 2026 · Level 1, Ultra Gifter 2026 · Level 6"));
+        assert!(enrichment_has_window(&merged));
+    }
+
+    #[test]
+    fn extract_more_info_preserves_headings_bullets_timestamps_and_skips_self_promo() {
+        let html = r#"
+        <div>
+          <h2 class="h6 text-primary">More Info From Us</h2>
+          <div class="text">
+            <p><strong>Ultimate Gifter 2026</strong> is awarded during Bonus Round 2026.</p>
+            <p><img src="https://badgebase.co/wp-content/uploads/banner.webp" alt="banner" /></p>
+            <p><strong>Participating Channels</strong></p>
+            <p>Available on channels with Shared Discount Promotions enabled.</p>
+            <p>We are taking part in Bonus Round 2026! Gift a sub to <a href="https://www.twitch.tv/badgebase">BadgeBase</a> and help us unlock rewards.</p>
+            <p>Event duration: <span class="timezone-wrapper"><time class="timezone-converter" datetime="2026-12-18T18:00:00Z">18 Dec, 18:00 UTC</time></span> &#8211; <span class="timezone-wrapper"><time class="timezone-converter" datetime="2027-01-01T07:59:00Z">1 Jan, 07:59 UTC</time></span></p>
+            <p>You can also check out the other badges from this event:</p>
+            <ul>
+              <li><a href="https://badgebase.co/badges/epic-gifter-2026-v1/">Epic Gifter 2026</a> (Level 1)</li>
+              <li><a href="https://badgebase.co/badges/ultra-gifter-2026-v1/">Ultra Gifter 2026</a> (Level 6)</li>
+            </ul>
+          </div>
+        </div>
+        "#;
+        let doc = Html::parse_document(html);
+        let extracted = extract_more_info(&doc).expect("extracted more_info");
+        assert!(!extracted.contains("Gift a sub to BadgeBase"), "self-promo should be stripped");
+        assert!(extracted.contains("Ultimate Gifter 2026 is awarded during Bonus Round 2026.\n\nParticipating Channels\n\nAvailable on channels"));
+        assert!(extracted.contains("Event duration: 2026-12-18T18:00:00Z \u{2013} 2027-01-01T07:59:00Z"));
+        assert!(extracted.contains("• Epic Gifter 2026 (Level 1)\n• Ultra Gifter 2026 (Level 6)"));
     }
 
     #[test]
@@ -998,6 +1529,8 @@ mod tests {
             usage_stats: None,
             more_info: Some("Watch any eligible stream.".into()),
             enrichment: Some(json!({ "action": "Watch any eligible stream." })),
+            badgebase_checked_at: None,
+            badgebase_supplemented: false,
         };
         assert!(!enrichment_has_window(&without_window));
 
@@ -1009,6 +1542,8 @@ mod tests {
                 "starts_utc": "2026-10-01T08:00:00Z",
                 "ends_utc": "2026-10-29T07:59:00Z",
             })),
+            badgebase_checked_at: None,
+            badgebase_supplemented: false,
         };
         assert!(enrichment_has_window(&with_window));
         // Before window start (ComingSoon) -> still re-scrapes on force refresh.
