@@ -563,10 +563,10 @@ function CommandPaletteDialog() {
         role="dialog"
         aria-modal="true"
         aria-label={t('command-palette-aria')}
-        initial={{ opacity: 0, scale: 0.97, y: 12 }}
+        initial={{ opacity: 0, scale: 0.98, y: 6 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.97, y: 12 }}
-        transition={{ type: 'spring', stiffness: 350, damping: 28 }}
+        exit={{ opacity: 0, scale: 0.98, y: 6 }}
+        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
         className="liquid-glass-panel !rounded-2xl w-[94vw] max-w-[760px] overflow-hidden flex flex-col"
         onKeyDown={onKeyDown}
       >

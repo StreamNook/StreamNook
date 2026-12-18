@@ -860,13 +860,13 @@ const TitleBar = () => {
             it can lift above the Settings blur overlay; only its door sits
             here, and the surface grows out of that door rightward over the nav
             and collapses back into it. */}
-        <div data-titlebar-centre className={`pointer-events-none col-start-2 row-start-1 min-w-0 max-w-full overflow-x-clip overflow-y-visible -mx-1 px-1 ${centreHidden ? 'hidden' : 'flex'} items-center gap-2`}>
+        <div data-titlebar-centre className={`pointer-events-none col-start-2 row-start-1 min-w-0 max-w-[calc(100%+0.75rem)] overflow-x-clip overflow-y-visible -mx-1.5 px-1.5 ${centreHidden ? 'hidden' : 'flex'} items-center gap-2`}>
           {/* Only one of the two is ever filled. With Home's strip in the bar
               the Island door joins the strip (its inline slot) and this one
               stays empty; with no strip the door stands alone here. So each slot
               drops out of layout while empty, and whichever is filled is what
               gets centred, with no stray gap beside it. */}
-          <div id="sn-island-slot" className="pointer-events-auto flex items-center empty:hidden" />
+          <div id="sn-island-slot" className="pointer-events-auto flex shrink-0 items-center empty:hidden" />
           {/* Search trigger beside the standalone door (SN-758): opens the
               Command Palette (channels, categories, tags, and commands) while
               watching. In a narrow bar it folds to the magnifier. Home's strip

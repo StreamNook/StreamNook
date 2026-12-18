@@ -167,10 +167,10 @@ export default function EmoteSetsOverlay() {
           <div className="absolute inset-0" onClick={close} />
 
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 15 }}
+            initial={{ opacity: 0, scale: 0.98, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 15 }}
-            transition={{ type: 'spring', stiffness: 350, damping: 25 }}
+            exit={{ opacity: 0, scale: 0.98, y: 8 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             style={{ willChange: 'transform, opacity' }}
             className="w-[95vw] max-w-[1700px] h-[90vh] liquid-glass-panel flex flex-col overflow-hidden relative z-10"
           >

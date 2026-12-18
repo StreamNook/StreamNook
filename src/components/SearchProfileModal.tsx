@@ -105,10 +105,10 @@ export const SearchProfileModal = ({ user, onClose }: { user: TwitchStream, onCl
                 onClick={onClose}
             >
                 <motion.div
-                    initial={{ opacity: 0, scale: 0.95, y: 15 }}
+                    initial={{ opacity: 0, scale: 0.98, y: 8 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.95, y: 15 }}
-                    transition={{ type: "spring", stiffness: 350, damping: 25 }}
+                    exit={{ opacity: 0, scale: 0.98, y: 8 }}
+                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                     className="w-full max-w-7xl h-[90vh] glass-panel backdrop-blur-xl border border-borderLight rounded-xl shadow-2xl flex flex-col overflow-hidden"
                     onClick={e => e.stopPropagation()}
                 >
