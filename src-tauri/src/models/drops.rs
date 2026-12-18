@@ -538,6 +538,11 @@ pub struct DropsSettings {
     /// to the computer. This machine's choice: a settings import keeps it.
     #[serde(default)]
     pub start_at_login: bool,
+    /// When true, Autopilot pauses while the viewer watches a stream that earns
+    /// drops of its own so the watched stream can take Twitch's single drop
+    /// slot. Off by default so Autopilot keeps going on its target drop.
+    #[serde(default)]
+    pub pause_for_watched_drops: bool,
     /// The one-time "still running in the tray" notice was shown. Written by
     /// Rust only; a settings import keeps this machine's value.
     #[serde(default)]
@@ -592,6 +597,7 @@ impl Default for DropsSettings {
             collect_missing_badges: false,
             keep_running_when_closed: true,
             start_at_login: false,
+            pause_for_watched_drops: false,
             told_keep_running: false,
             // Recovery defaults
             recovery_settings: RecoverySettings::default(),
@@ -1126,11 +1132,28 @@ mod missing_badges_settings_tests {
         assert!(!old.collect_missing_badges);
         assert!(old.keep_running_when_closed);
         assert!(!old.start_at_login);
+        assert!(!old.pause_for_watched_drops);
         assert!(!old.told_keep_running);
         let fresh = DropsSettings::default();
         assert!(!fresh.collect_missing_badges);
         assert!(fresh.keep_running_when_closed);
         assert!(!fresh.start_at_login);
+        assert!(!fresh.pause_for_watched_drops);
         assert!(!fresh.told_keep_running);
+    }
+
+    #[test]
+    fn pause_for_watched_drops_round_trips_through_settings_json() {
+        let mut settings = crate::models::settings::Settings::default();
+        assert!(!settings.drops.pause_for_watched_drops);
+        settings.drops.pause_for_watched_drops = true;
+        let json = serde_json::to_string(&settings).unwrap();
+        let reloaded: crate::models::settings::Settings = serde_json::from_str(&json).unwrap();
+        assert!(reloaded.drops.pause_for_watched_drops);
+
+        settings.drops.pause_for_watched_drops = false;
+        let json_off = serde_json::to_string(&settings).unwrap();
+        let reloaded_off: crate::models::settings::Settings = serde_json::from_str(&json_off).unwrap();
+        assert!(!reloaded_off.drops.pause_for_watched_drops);
     }
 }

@@ -1904,6 +1904,57 @@ pub fn view_channel_id() -> String {
     with_state(|s| s.view.channel_id.clone())
 }
 
+#[cfg(desktop)]
+fn has_drops_campaign_in(
+    s: &State,
+    second: &[DropCampaign],
+    channel_id: &str,
+    login: &str,
+    game_id: &str,
+    game_name: &str,
+) -> bool {
+    if let Some(place) = s.place.as_ref().filter(|p| p.channel_id == channel_id) {
+        let same_game_or_empty = (game_id.is_empty() && game_name.is_empty())
+            || (place.game_id == game_id && place.game_name.eq_ignore_ascii_case(game_name));
+        if same_game_or_empty {
+            if s.gate_open {
+                return true;
+            }
+            if s.verdict_gen == s.place_gen
+                && s.view.channel_id == channel_id
+                && (!s.view.campaigns.is_empty() || s.view.complete)
+            {
+                return true;
+            }
+            if gate_open(place, &s.list, second) {
+                return true;
+            }
+        }
+    }
+    let fallback = Place {
+        channel_id: channel_id.to_string(),
+        login: login.to_string(),
+        game_id: game_id.to_string(),
+        game_name: game_name.to_string(),
+    };
+    gate_open(&fallback, &s.list, second)
+}
+
+/// Whether `channel_id` is currently running a Twitch drops campaign (whether or
+/// not the viewer still has unearned rewards left in it). Used by the heartbeat
+/// to hold legacy spade minute-watched pings while Autopilot collects drops
+/// elsewhere so Twitch's single drop-credit slot is never contested.
+#[cfg(desktop)]
+pub fn has_drops_campaign_for(
+    channel_id: &str,
+    login: &str,
+    game_id: &str,
+    game_name: &str,
+) -> bool {
+    let second = crate::services::reward_drops::cached();
+    with_state(|s| has_drops_campaign_in(s, &second, channel_id, login, game_id, game_name))
+}
+
 // ---- The watcher -------------------------------------------------------------
 
 /// Whether the cached campaign list is read again before the watched place
@@ -3849,5 +3900,81 @@ mod tests {
             clear_account(s);
             assert!(!s.inventory_stale);
         });
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn has_drops_campaign_catches_active_claimed_and_pre_verdict_streams_but_not_non_drops() {
+        let nioh = golden::campaign(
+            &json!({ "id": "nioh3", "game": "Nioh 3", "tiers": [{ "id": "d1", "name": "Armor", "need": 60, "have": 60, "claimed": true }] }),
+            true,
+        );
+        let place_nioh = Place {
+            channel_id: "100".into(),
+            login: "streamdatabase".into(),
+            game_id: nioh.game_id.clone(),
+            game_name: "Nioh 3".into(),
+        };
+
+        // 1. Already-claimed campaign: earns_here is false, yet complete is true and gate_open matches.
+        let mut s = State::default();
+        s.place = Some(place_nioh.clone());
+        s.place_gen = 2;
+        s.verdict_gen = 2;
+        s.view.channel_id = "100".into();
+        s.view.complete = true;
+        assert!(!earns_here(&s.view), "already-claimed campaign does not earn here");
+        assert!(
+            has_drops_campaign_in(&s, &[], "100", "streamdatabase", &nioh.game_id, "Nioh 3"),
+            "already-claimed drops channel must still be recognized as drops-enabled"
+        );
+
+        // 2. Pre-verdict switch: verdict_gen != place_gen, list has the active campaign.
+        let mut pre = State::default();
+        pre.place = Some(place_nioh.clone());
+        pre.place_gen = 3;
+        pre.verdict_gen = 1;
+        pre.list = vec![nioh.clone()];
+        assert!(has_drops_campaign_in(
+            &pre,
+            &[],
+            "100",
+            "streamdatabase",
+            &nioh.game_id,
+            "Nioh 3"
+        ));
+
+        // 3. Channel switched before watch_drops updated s.place: fallback matches s.list.
+        let mut fallback_only = State::default();
+        fallback_only.list = vec![nioh.clone()];
+        assert!(has_drops_campaign_in(
+            &fallback_only,
+            &[],
+            "100",
+            "streamdatabase",
+            &nioh.game_id,
+            "Nioh 3"
+        ));
+
+        // 4. Non-drops stream: returns false so legacy channel-points pings still run.
+        let mut non_drops = State::default();
+        non_drops.place = Some(Place {
+            channel_id: "200".into(),
+            login: "ludwig".into(),
+            game_id: "509658".into(),
+            game_name: "Just Chatting".into(),
+        });
+        non_drops.place_gen = 1;
+        non_drops.verdict_gen = 1;
+        non_drops.view.channel_id = "200".into();
+        non_drops.list = vec![nioh];
+        assert!(!has_drops_campaign_in(
+            &non_drops,
+            &[],
+            "200",
+            "ludwig",
+            "509658",
+            "Just Chatting"
+        ));
     }
 }
