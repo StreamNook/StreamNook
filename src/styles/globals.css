@@ -5955,6 +5955,11 @@ html[data-theme-tone='light'] .hype-train-type {
    - density 0: spacious px-2.5 capsules sized proportionally around each mark+count
    - density 1: tighter px-2 padding & 14px marks so all counts stay crisp without touching pill edges
    - density 2: counts drop (tooltips keep exact numbers) and logos share the row evenly. */
+/* Uppercase/lining numerals carry empty descender space below the baseline, so
+   flex centering floats them ~1px above the adjacent icon's optical midpoint. */
+.sn-emote-tab .sn-emote-tab-count {
+  transform: translateY(1px);
+}
 .sn-emote-tabs[data-density='1'] .sn-emote-tab {
   padding-left: 7px;
   padding-right: 7px;
