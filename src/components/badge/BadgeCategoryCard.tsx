@@ -18,12 +18,12 @@ export const BadgeCategoryCard = ({
   return (
     <button
       onClick={onClick}
-      className="group flex items-stretch w-full text-left rounded-xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/[0.06] overflow-hidden transition-colors"
+      className="group flex items-stretch w-full text-left rounded-xl bg-surface/40 hover:bg-surface/65 border border-borderSubtle hover:border-borderLight overflow-hidden transition-colors"
     >
       {art ? (
         <img src={art} alt="" className="w-[58px] object-cover shrink-0" />
       ) : (
-        <span className="w-[58px] bg-white/[0.06] flex items-center justify-center shrink-0">
+        <span className="w-[58px] bg-tertiary/60 flex items-center justify-center shrink-0">
           <Gamepad2 size={22} className="text-textMuted" />
         </span>
       )}
