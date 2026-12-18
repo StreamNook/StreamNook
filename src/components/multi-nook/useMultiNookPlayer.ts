@@ -40,6 +40,7 @@ import { watchStalls } from '../../utils/stallWatchdog';
 import { createRecovery } from '../../utils/recovery';
 import { isViewerPlay, shouldKeepHeldPause } from './keepHeldPause';
 import { isMediaHeld, syncTileVolume } from '../../utils/mediaHold';
+import { IS_MOBILE } from '../../utils/platform';
 import { formatUptimeClock } from '../../utils/streamStats';
 import { isAbove1080, noteTierPlayed, noteTierStepDown } from '../../utils/tierRefusal';
 import { t as translate, useT } from '../../i18n';
@@ -629,9 +630,11 @@ export const useMultiNookPlayer = ({
           // Built with the mute as it is now (a hold may have started since this effect ran).
           appliedMutedRef.current = mutedRef.current;
           playerRef.current = new Plyr(video, {
+            // Not on a handheld: the player's own full screen crops and
+            // stretches there. The tile's Spotlight fills the screen instead.
             controls: isRecorded
-              ? ['play', 'progress', 'current-time', 'mute', 'volume', 'settings', 'fullscreen']
-              : ['play', 'volume', 'settings', 'fullscreen'],
+              ? ['play', 'progress', 'current-time', 'mute', 'volume', 'settings', ...(IS_MOBILE ? [] : ['fullscreen'])]
+              : ['play', 'volume', 'settings', ...(IS_MOBILE ? [] : ['fullscreen'])],
             settings: ['speed'], // Quality submenu is injected manually by MultiNookCell (every tile)
             autoplay: false, // Wait for buffer gate
             muted: mutedRef.current,
@@ -639,7 +642,7 @@ export const useMultiNookPlayer = ({
             // Force Plyr's CSS-only fullscreen and bridge it to the Tauri window's
             // true OS fullscreen (see syncTauriWindowFullscreen). Without this a
             // tile's fullscreen only fills the borderless window up to the taskbar.
-            fullscreen: { enabled: true, fallback: 'force', iosNative: false },
+            fullscreen: { enabled: !IS_MOBILE, fallback: 'force', iosNative: false },
             ...(disableKeyboardRef.current ? { keyboard: { focused: false, global: false } } : {}),
             i18n: plyrFullscreenI18n(translate),
             storage: { enabled: false }
@@ -1072,9 +1075,11 @@ export const useMultiNookPlayer = ({
           // Built with the mute as it is now (a hold may have started since this effect ran).
           appliedMutedRef.current = mutedRef.current;
           playerRef.current = new Plyr(video, {
+            // Not on a handheld: the player's own full screen crops and
+            // stretches there. The tile's Spotlight fills the screen instead.
             controls: isRecorded
-              ? ['play', 'progress', 'current-time', 'mute', 'volume', 'settings', 'fullscreen']
-              : ['play', 'volume', 'settings', 'fullscreen'],
+              ? ['play', 'progress', 'current-time', 'mute', 'volume', 'settings', ...(IS_MOBILE ? [] : ['fullscreen'])]
+              : ['play', 'volume', 'settings', ...(IS_MOBILE ? [] : ['fullscreen'])],
             settings: ['speed'], // Quality submenu is injected manually by MultiNookCell (every tile)
             autoplay: false,
             muted: mutedRef.current,
@@ -1082,7 +1087,7 @@ export const useMultiNookPlayer = ({
             // Force Plyr's CSS-only fullscreen and bridge it to the Tauri window's
             // true OS fullscreen (see syncTauriWindowFullscreen). Without this a
             // tile's fullscreen only fills the borderless window up to the taskbar.
-            fullscreen: { enabled: true, fallback: 'force', iosNative: false },
+            fullscreen: { enabled: !IS_MOBILE, fallback: 'force', iosNative: false },
             ...(disableKeyboardRef.current ? { keyboard: { focused: false, global: false } } : {}),
             i18n: plyrFullscreenI18n(translate),
             storage: { enabled: false }

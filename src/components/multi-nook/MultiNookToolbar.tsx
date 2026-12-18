@@ -14,6 +14,7 @@ import { ChannelResultRow } from './ChannelResultRow';
 import MultiNookPresets from './MultiNookPresets';
 import MultiNookLayoutPicker from './MultiNookLayoutPicker';
 import { alignTiles } from './tileSync';
+import { IS_MOBILE } from '../../utils/platform';
 import { NookStreamTabs } from './NookStreamTabs';
 import { tuckSlideStyle, useTuckHold } from './tuckReveal';
 import { useT } from '../../i18n';
@@ -141,6 +142,9 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
   useEffect(() => {
     if (isSearchOpen) {
       refreshFollowing();
+      // Not on a handheld: focusing here raises the keyboard before it is wanted
+      // (on a second screen it also swallows the first tap in the list).
+      if (IS_MOBILE) return;
       // Small delay for the expand animation to start
       const focusTimer = setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 80);
       return () => clearTimeout(focusTimer);
@@ -277,7 +281,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
   const strip = (
       <div
         ref={tuck ? undefined : setDockRef}
-        className={`nook-toolbar relative h-11 bg-transparent px-3 ${tuck || clearTitleBar ? 'pointer-events-none' : ''}`}
+        className={`nook-toolbar relative h-11 bg-transparent px-3 max-[400px]:px-2 max-[400px]:!gap-x-1.5 ${tuck || clearTitleBar ? 'pointer-events-none' : ''}`}
       >
         {/* Leaving the grid, either way round: Browse keeps every tile playing
             behind Home, Exit stops them. Two ways out of one surface, so they
@@ -295,7 +299,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
                     className="titlebar-icon-btn gap-1.5 !px-2.5"
                   >
                     <ArrowLeft size={16} />
-                    <span className="text-[12.5px] font-semibold">{t('multi-nook-toolbar-browse')}</span>
+                    <span className="text-[12.5px] font-semibold max-[600px]:hidden">{t('multi-nook-toolbar-browse')}</span>
                   </button>
                 </Tooltip>
                 <span className="mx-0.5 h-4 w-px bg-borderSubtle" aria-hidden />
@@ -345,12 +349,15 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
             (resync, mute all), decide what is shown beside them (mod logs,
             chat). The cluster is one surface so the eleven-ish controls read as
             a toolkit rather than as a row of loose buttons. */}
+        {/* A phone has no room for the field and the buttons at once. */}
         <div
           data-tuck-slide={clearTitleBar ? '' : undefined}
-          className="chrome-glaze titlebar-icon-group relative z-30 justify-self-end pointer-events-auto"
+          className={`chrome-glaze titlebar-icon-group relative z-30 justify-self-end pointer-events-auto max-[400px]:!gap-0 max-[400px]:[&_.titlebar-icon-btn]:!min-w-[28px] max-[400px]:[&_.titlebar-icon-btn]:!px-1 ${isSearchOpen ? 'max-[600px]:[&>*:not(:first-child)]:hidden' : ''}`}
         >
           {/* Add Stream — Collapsible search */}
-          <div ref={searchContainerRef} className="relative">
+          {/* On a phone the list hangs from the whole cluster: hung from this
+              button it ran off the left edge. */}
+          <div ref={searchContainerRef} className="relative max-[600px]:static">
             {/* Collapsed, this is one more icon in the cluster and wears no
                 surface of its own: a glass button inside a glass cluster is two
                 materials arguing. Open, it becomes a real input and takes the
@@ -699,6 +706,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
         </div>
       ) : null}
       <div
+        data-nook-toolbar
         ref={tuck ? tuckSlideRef : undefined}
         data-tuck-slide={tuck ? '' : undefined}
         className={

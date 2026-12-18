@@ -43,6 +43,17 @@ pub fn tile_quality(own: &str, cap: Option<u32>) -> String {
     }
 }
 
+/// On a handheld, a grid tile left on "auto" stops at 480p: its web view
+/// cannot decode several 1080p60 streams at once. A quality picked on the tile
+/// is kept. Only the grid's own tiles (`cell-`); the other screen's have theirs.
+fn handheld_cap(stream_id: &str, auto: bool, cap: Option<u32>) -> Option<u32> {
+    if cfg!(target_os = "android") && auto && stream_id.starts_with("cell-") {
+        Some(cap.map_or(480, |c| c.min(480)))
+    } else {
+        cap
+    }
+}
+
 /// Start a stream for multi-stream mode. Each tile resolves natively (same
 /// pipeline as the solo player) and gets its own proxy server.
 #[tauri::command]
@@ -62,6 +73,7 @@ pub async fn start_multi_nook(
     let cap = cap_for(&state, small)?;
     // "Auto" is the tile's own pick, before the small-tile cap names a height.
     let auto = crate::commands::streaming::is_auto_quality(&quality);
+    let cap = handheld_cap(&stream_id, auto, cap);
     let quality = tile_quality(&quality, cap);
     debug!(
         "[MultiNook] start_multi_nook called: id='{}', provider='{}', url='{}', quality='{}'",
@@ -236,6 +248,7 @@ pub async fn retier_multi_nook_tile(
     };
     let cap = cap_for(&state, small)?;
     let auto = crate::commands::streaming::is_auto_quality(&quality);
+    let cap = handheld_cap(&stream_id, auto, cap);
     let quality = tile_quality(&quality, cap);
     let was_low_latency = MultiNookServer::is_low_latency(&stream_id).await;
 
@@ -962,6 +975,8 @@ pub async fn stop_multi_nook(app: AppHandle, stream_id: String) -> Result<(), St
     // Likewise for a TikTok tile's relay session.
     crate::services::tiktok_relay::stop(&stream_id);
     crate::services::watch_minutes::remove_source(&crate::services::watch_minutes::tile_key(&stream_id));
+    // The watch session's tile list is MultiNook's, which only the desktop has.
+    #[cfg(desktop)]
     crate::services::watch_session::remove_playing_tile(&app, &stream_id);
     crate::commands::streaming::tell_playback_ended_from_app(&app, &stream_id);
     MultiNookServer::stop_instance(&stream_id)
@@ -982,6 +997,7 @@ pub async fn stop_all_multi_nooks() -> Result<(), String> {
         crate::services::stream_server::SOLO_STREAM_ID,
     );
     crate::services::watch_minutes::clear_tiles();
+    #[cfg(desktop)]
     crate::services::watch_session::clear_playing_tiles();
     tell_tiles_ended_except(None).await;
     MultiNookServer::stop_all().await.map_err(|e| e.to_string())
@@ -1014,7 +1030,10 @@ pub async fn stop_all_for_closed_main(app: &AppHandle, still_current: &(impl Fn(
     if !still_current() {
         return;
     }
+    #[cfg(desktop)]
     crate::services::multi_nook_raids::set_channels(app, vec![]);
+    #[cfg(not(desktop))]
+    let _ = app;
     crate::services::multi_nook_meta::set_channels(app, vec![]);
 }
 
@@ -1134,6 +1153,7 @@ pub async fn promote_multi_nook_tile(
     );
     // The promoted channel's watching continues as the main player's session.
     crate::services::watch_minutes::clear_tiles();
+    #[cfg(desktop)]
     crate::services::watch_session::clear_playing_tiles();
 
     // Register the solo session only once the relay is serving, matching
@@ -1187,7 +1207,10 @@ pub async fn get_active_multi_nooks() -> Result<Vec<String>, String> {
 /// reaches its tile as `multi-nook://raid`. An empty list closes the socket.
 #[tauri::command]
 pub fn set_multi_nook_raid_channels(app: AppHandle, channel_ids: Vec<String>) {
+    #[cfg(desktop)]
     crate::services::multi_nook_raids::set_channels(&app, channel_ids);
+    #[cfg(not(desktop))]
+    let _ = (&app, channel_ids);
 }
 
 /// The grid's Twitch channels, for the live title and category Rust polls
@@ -1247,6 +1270,8 @@ pub fn set_multi_nook_slot_audio(
         }
     }
     if window.label().starts_with("nook-popout-") {
+        // Pop-out windows are a desktop thing, and so is their module.
+        #[cfg(desktop)]
         crate::commands::popout_window::note_nook_popout_audio(&slot_id, clamped_volume, muted);
         let _ = app.emit_to(
             "main",

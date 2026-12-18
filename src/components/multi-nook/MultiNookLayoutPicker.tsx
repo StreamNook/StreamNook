@@ -4,7 +4,8 @@
 // you get, and it follows the size slider as it moves. The choice is a setting
 // Rust keeps (settings.multi_nook_layout); the store's setLayout saves it.
 //
-// Sliced: slices side by side that each carry their own chat.
+// Sliced: slices side by side that each carry their own chat. Not offered on a
+// handheld, where a chat under every stream starved the video players.
 //
 // The body is the menu glass (`glass-flyout`); the choices are the glazed
 // capsules, the chosen one filled with the accent. Both go solid at 0%
@@ -12,6 +13,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Columns3, LayoutGrid, PanelBottom, PanelRight, PictureInPicture2 } from 'lucide-react';
+import { IS_MOBILE } from '../../utils/platform';
 import { Tooltip } from '../ui/Tooltip';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { useTooltipStore } from '../../stores/TooltipStore';
@@ -43,6 +45,8 @@ const MODES: Array<{ mode: MultiNookLayoutMode; labelKey: string; detailKey: str
   { mode: 'sliced', labelKey: 'multi-nook-layout-picker-mode-sliced', detailKey: 'multi-nook-layout-picker-mode-sliced-detail', Icon: Columns3 },
   { mode: 'pip', labelKey: 'multi-nook-layout-picker-mode-pip', detailKey: 'multi-nook-layout-picker-mode-pip-detail', Icon: PictureInPicture2 },
 ];
+
+const OFFERED_MODES = MODES.filter((m) => !(IS_MOBILE && m.mode === 'sliced'));
 
 const CAPS: Array<{ value: number | null; labelKey?: string; label?: string }> = [
   { value: null, labelKey: 'multi-nook-layout-picker-cap-same' },
@@ -127,7 +131,9 @@ function LayoutPreview({ mode, count, share }: { mode: MultiNookLayoutMode; coun
   );
 }
 
-export default function MultiNookLayoutPicker() {
+/** `labelled`: a named button for the strip along the bottom of a handheld,
+ *  whose menu opens upwards. */
+export default function MultiNookLayoutPicker({ labelled = false }: { labelled?: boolean }) {
   const layout = useAppStore((s) => s.settings.multi_nook_layout) ?? DEFAULT_MULTI_NOOK_LAYOUT;
   const visibleCount = usemultiNookStore((s) => s.slots.filter(isGridVisible).length);
   const draftShare = usemultiNookStore((s) => s.draftShare);
@@ -139,7 +145,7 @@ export default function MultiNookLayoutPicker() {
   const containerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const hasPlacedRef = useRef(false);
-  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top?: number; bottom?: number; left?: number; right?: number } | null>(null);
   const close = useCallback(() => setIsOpen(false), []);
   const markInside = useOutsidePress(isOpen, [containerRef, menuRef], close);
 
@@ -182,9 +188,15 @@ export default function MultiNookLayoutPicker() {
       if (r) {
         hasPlacedRef.current = true;
         const menuW = Math.min(552, window.innerWidth - 24);
-        const maxRight = Math.max(12, window.innerWidth - menuW - 12);
-        const desiredRight = Math.max(12, window.innerWidth - r.right);
-        setMenuPos({ top: r.bottom + 8, right: Math.min(desiredRight, maxRight) });
+        const maxLeft = Math.max(12, window.innerWidth - menuW - 12);
+        if (labelled) {
+          // Opens upwards from the bottom strip, kept inside the right edge.
+          const left = Math.max(12, Math.min(r.left, maxLeft));
+          setMenuPos({ bottom: window.innerHeight - r.top + 8, left });
+        } else {
+          const desiredRight = Math.max(12, window.innerWidth - r.right);
+          setMenuPos({ top: r.bottom + 8, right: Math.min(desiredRight, maxLeft) });
+        }
       }
     };
     if (!hasPlacedRef.current) place();
@@ -201,7 +213,7 @@ export default function MultiNookLayoutPicker() {
       window.removeEventListener('resize', place);
       window.removeEventListener('transitionend', onTransitionEnd, true);
     };
-  }, [isOpen, tuckBars, layout.mode]);
+  }, [isOpen, labelled, tuckBars, layout.mode]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -229,9 +241,15 @@ export default function MultiNookLayoutPicker() {
           aria-pressed={isOpen}
           aria-label={t('multi-nook-layout-picker-layout')}
           aria-haspopup="dialog"
-          className={`titlebar-icon-btn ${isOpen ? 'is-active !text-accent' : layout.mode !== 'grid' ? '!text-accent' : 'hover:!text-accent'}`}
+          data-nook-popup
+          className={
+            labelled
+              ? `flex h-9 items-center gap-2 rounded-full border border-borderSubtle bg-[#141418] px-4 text-[13px] font-semibold ${isOpen ? 'text-accent' : ''}`
+              : `titlebar-icon-btn ${isOpen ? 'is-active !text-accent' : layout.mode !== 'grid' ? '!text-accent' : 'hover:!text-accent'}`
+          }
         >
           <Current size={16} />
+          {labelled && t('multi-nook-layout-picker-layout')}
         </button>
       </Tooltip>
 
@@ -250,8 +268,9 @@ export default function MultiNookLayoutPicker() {
           className="glass-flyout w-[34.5rem] max-w-[calc(100vw-24px)] max-h-[calc(100vh-80px)] overflow-y-auto custom-scrollbar !p-3"
           style={{
             position: 'fixed',
-            top: menuPos.top,
-            right: menuPos.right,
+            ...menuPos,
+            maxHeight: 'calc(100vh - 80px)',
+            overflowY: 'auto',
             zIndex: 'calc(var(--sn-z-over-player-lift, 0) + 9999)',
           }}
         >
@@ -273,8 +292,8 @@ export default function MultiNookLayoutPicker() {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2" role="radiogroup" aria-label={t('multi-nook-layout-picker-layout')}>
-            {MODES.map(({ mode, labelKey, detailKey }) => {
+          <div className={`grid gap-2 ${IS_MOBILE ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3 sm:grid-cols-5'}`} role="radiogroup" aria-label={t('multi-nook-layout-picker-layout')}>
+            {OFFERED_MODES.map(({ mode, labelKey, detailKey }) => {
               const on = layout.mode === mode;
               const label = t(labelKey);
               const detail = t(detailKey);

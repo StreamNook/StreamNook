@@ -41,6 +41,8 @@ import { CollabAvatarStack } from '../../components/SharedViewers';
 import { collabLabel, displayedViewerCount, groupFor, isTogether } from '../../utils/sharedViewers';
 import { TogetherSheet } from './TogetherSheet';
 import { CastSheet } from '../cast/CastSheet';
+import { useTvScreenState } from '../cast/tvScreenState';
+import { IS_ANDROID } from '../../utils/platform';
 import { isCastable, useCastState } from '../cast/castState';
 import { MobileOfflineRoom } from './MobileOfflineRoom';
 import { SevenTvAvatar } from '../../components/SevenTvAvatar';
@@ -373,6 +375,10 @@ export const MobilePlayer: React.FC<{
   const [togetherOpen, setTogetherOpen] = useState(false);
   const [castOpen, setCastOpen] = useState(false);
   const castOffered = useCastState().offered;
+  // A dual-screen handheld's other screen is offered even while Cast and mirroring are not.
+  const secondScreen = !!useTvScreenState().display?.companion;
+  // Android always has it: tiles over this screen need no second display.
+  const castButton = castOffered || secondScreen || IS_ANDROID;
   const signedIn = useAppStore((s) => s.isAuthenticated);
   // The bottom bar: which buttons this stream shows, and what gives way on a narrow row
   // (playerBar.ts). The free width is measured, the buttons' sizes are constants.
@@ -398,7 +404,7 @@ export const MobilePlayer: React.FC<{
   const shownSlots: BarSlot[] = BAR_ORDER.filter((slot) => {
     switch (slot) {
       case 'cast':
-        return castOffered;
+        return castButton;
       case 'share':
         return !!currentStream;
       case 'clip':
@@ -434,7 +440,7 @@ export const MobilePlayer: React.FC<{
     observer.observe(row);
     observer.observe(left);
     return () => observer.disconnect();
-  }, [vod, roomVod, castOffered, shownCount, controlsVisible]);
+  }, [vod, roomVod, castButton, shownCount, controlsVisible]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -1328,15 +1334,17 @@ export const MobilePlayer: React.FC<{
                 {slot === 'cast' && (
                   <>
                   {/* Cast and mirroring, together: the two ways onto a TV. Only on
-                      builds that offer them (Rust cast_session::OFFERED). */}
-                  {castOffered && (
+                      builds that offer them (Rust cast_session::OFFERED), or on a
+                      dual-screen handheld, where it moves the stream to the other
+                      screen. */}
+                  {castButton && (
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
                         setCastOpen(true);
                       }}
                       className="sn-bar-btn flex items-center justify-center text-white"
-                      aria-label={t('m-mobile-player-watch-on-tv')}
+                      aria-label={castOffered ? t('m-mobile-player-watch-on-tv') : t('m-cast-sheet-multi-view')}
                     >
                       <Screencast size={BAR_ICON} />
                     </button>
@@ -1531,8 +1539,8 @@ export const MobilePlayer: React.FC<{
 
       <QualitySheet open={qualityOpen} onClose={() => setQualityOpen(false)} />
       <TogetherSheet collab={collab} open={togetherOpen} onClose={() => setTogetherOpen(false)} />
-      {castOffered && (
-        <CastSheet open={castOpen} onClose={() => setCastOpen(false)} castable={isCastable(currentStream)} />
+      {castButton && (
+        <CastSheet open={castOpen} onClose={() => setCastOpen(false)} castable={isCastable(currentStream)} stream={currentStream} />
       )}
     </div>
   );
