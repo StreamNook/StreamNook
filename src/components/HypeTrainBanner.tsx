@@ -2,14 +2,16 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Coins, Gift, Trophy } from 'phosphor-react';
-import type { HypeTrainData } from '../types';
+import { ArrowSquareOut, CaretDown, Check, CheckCircle, Coins, CrownSimple, Gift, LockSimple, Trophy } from 'phosphor-react';
+import type { HypeTrainData, PromoLevelReward, PromoTrainDetails } from '../types';
 import ConfettiBurst from './ConfettiBurst';
 import { Logger } from '../utils/logger';
 import { formatShortCount } from '../utils/streamStats';
 import { fitHeaderDensity } from './chat/fitHeaderDensity';
 import { MARKS_ROOM } from './chat/StackMarks';
 import { GLAZE_BANNER } from './ui/glazeButtons';
+import { Tooltip } from './ui/Tooltip';
+import { openExternal } from '../utils/openExternal';
 import { useAppStore } from '../stores/AppStore';
 import { useEffectiveChatSettings } from './chat/chatProfileContextStore';
 import { usePerformanceQuiet } from '../utils/lowPower';
@@ -115,6 +117,7 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
   const [celebrationMessage, setCelebrationMessage] = useState<string>('');
   // Bumped on each level-up so the confetti burst remounts and replays.
   const [celebrationId, setCelebrationId] = useState(0);
+  const [promoOpen, setPromoOpen] = useState(false);
   const onExpireRef = useRef(onExpire);
   onExpireRef.current = onExpire;
   const onLevelUpRef = useRef(onLevelUp);
@@ -233,12 +236,15 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
   const bitsNeeded = remaining; // 1 bit = 1 point
   const subsNeeded = Math.ceil(remaining / 500); // 1 Tier1 sub = 500 points
   const isGolden = trainLook ? trainLook.kind === 'golden_kappa' : !!train.is_golden_kappa;
+  const promo = train.promo ?? null;
   const named = namesTrain(trainLook);
   const bitsGem = useBitsGem(train.broadcaster_user_login, bitsNeeded);
   const shown = isLevelUpCelebration ? 100 : percentage;
   // The top row makes way for crossing words: a level-up's, or a kickoff's.
   const wordsUp = isLevelUpCelebration || !!kickoff;
   const { hypeConfettiEnabled } = useEffectiveChatSettings();
+  const promoEligible = promo?.is_eligible_for_rewards === true;
+  const promoLevel = promo ? promo.level : displayedLevel || train.level;
 
   return (
     <>
@@ -252,16 +258,18 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
           an inset track with the percentage at its end. On a level-up the top
           row makes way for the words and the track fills to the brim. */}
       <div
-        className={`hype-train-card ${GLAZE_BANNER} ${floating ? '' : 'chrome-glaze--flat'} relative ${compact || inStack ? '' : 'mt-2'} overflow-hidden pointer-events-none`}
+        className={`hype-train-card ${GLAZE_BANNER} ${floating ? '' : 'chrome-glaze--flat'} relative ${compact || inStack ? '' : 'mt-2'} overflow-hidden ${promo ? 'pointer-events-auto' : 'pointer-events-none'}`}
         style={{ ...CARD_STYLE, ...paletteStyle(palette) }}
         data-look={lookName(trainLook)}
         data-themed={palette ? '' : undefined}
+        data-promo={promo ? '' : undefined}
       >
         {palette && <div className="hype-train-tint absolute inset-0" aria-hidden />}
         {marks}
         <div
-          className={`relative pl-2.5 ${compact ? 'pt-[5px] pb-2' : 'pt-[7px] pb-2'}`}
+          className={`relative pl-2.5 ${compact ? 'pt-[5px] pb-2' : 'pt-[7px] pb-2'} ${promo ? 'cursor-pointer select-none' : ''}`}
           style={{ paddingRight: marks ? `calc(10px + ${MARKS_ROOM})` : 10 }}
+          onClick={promo ? () => setPromoOpen((v) => !v) : undefined}
         >
           <div className={`relative ${rowH}`}>
             <div
@@ -279,7 +287,11 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
                     glitch logo, the gold coin, the Golden Kappa), our train
                     glyph for a plain train and while the art loads. An
                     all-time high adds the trophy beside it. */}
-                <TrainMark icon={trainLook?.icon ?? null} themed={!!palette} />
+                {promo ? (
+                  <Gift size={14} weight="fill" className="hype-train-mark shrink-0" aria-hidden />
+                ) : (
+                  <TrainMark icon={trainLook?.icon ?? null} themed={!!palette} />
+                )}
                 {trainLook?.all_time_high &&
                   (trainLook.trophy_icon ? (
                     <KindMark url={trainLook.trophy_icon} label={t('hype-train-banner-all-time-high')} />
@@ -305,7 +317,28 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
                     />
                   </span>
                 </span>
-                {remaining > 0 ? (
+                {promo ? (
+                  promoLevel >= 1 && (
+                    <span
+                      data-bonus-status={promoEligible ? 'unlocked' : 'gift'}
+                      className={`bonus-round-pill flex ${rowH} items-center gap-1 rounded-full px-[7px] text-[10.5px] font-semibold tabular-nums ${
+                        promoEligible ? 'bonus-round-pill--unlocked' : 'bonus-round-pill--action'
+                      }`}
+                    >
+                      {promoEligible ? (
+                        <>
+                          <Check size={11} weight="bold" className="shrink-0" aria-hidden />
+                          <span>{t('bonus-round-pill-unlocked')}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Gift size={11} weight="fill" className="shrink-0" aria-hidden />
+                          <span>{t('bonus-round-pill-gift-to-unlock', { level: promoLevel })}</span>
+                        </>
+                      )}
+                    </span>
+                  )
+                ) : remaining > 0 ? (
                   // What the next level still needs, as marks: the bits gem and
                   // the sub star, each with its count, in one quiet chip. A
                   // tight row drops the bits first; the subs stay as long as the
@@ -332,7 +365,7 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
                 ) : (
                   <span className={`hype-train-left text-[11.5px] ${lead} text-textSecondary`}>{t('hype-train-banner-level-up-incoming')}</span>
                 )}
-                {trainLook?.treasure_short && (
+                {!promo && trainLook?.treasure_short && (
                   <span
                     className={`hype-train-treasure hype-train-need flex ${rowH} items-center gap-1 rounded-full px-[7px] text-[11px] font-semibold text-textPrimary tabular-nums`}
                     aria-label={trainLook.treasure_words ?? trainLook.treasure_short}
@@ -344,12 +377,33 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
                   </span>
                 )}
               </div>
-              {timeRemaining && (
-                // Time left, in the same recess as the need chip: a ring that
-                // empties with the level's window, turning to the warning
-                // color for the last stretch along with the digits.
-                <DrainClock time={timeRemaining} frac={clockFrac} heat={clockHeat} rowH={rowH} />
-              )}
+              <div className="flex shrink-0 items-center gap-1.5">
+                {timeRemaining && (
+                  // Time left, in the same recess as the need chip: a ring that
+                  // empties with the level's window, turning to the warning
+                  // color for the last stretch along with the digits.
+                  <DrainClock time={timeRemaining} frac={clockFrac} heat={clockHeat} rowH={rowH} />
+                )}
+                {promo && (
+                  <button
+                    type="button"
+                    aria-expanded={promoOpen}
+                    aria-label={promoOpen ? t('bonus-round-toggle-collapse') : t('bonus-round-toggle-expand')}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPromoOpen((v) => !v);
+                    }}
+                    className="bonus-round-toggle grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full text-textSecondary transition-colors hover:text-textPrimary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                  >
+                    <CaretDown
+                      size={12}
+                      weight="bold"
+                      className={`transition-transform duration-200 ${promoOpen ? 'rotate-180' : ''}`}
+                      aria-hidden
+                    />
+                  </button>
+                )}
+              </div>
             </div>
             {isLevelUpCelebration && (
               <LevelUpWords
@@ -383,8 +437,186 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
             </span>
           </div>
         </div>
+        <AnimatePresence initial={false}>
+          {promo && promoOpen && (
+            <motion.div
+              key="bonus-round-drawer"
+              initial={instant ? false : { opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={instant ? { opacity: 0 } : { opacity: 0, height: 0 }}
+              transition={instant ? { duration: 0 } : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              className="overflow-hidden"
+            >
+              <BonusRoundDrawer
+                promo={promo}
+                channelLogin={train.broadcaster_user_login}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </>
+  );
+}
+
+const BONUS_ROUND_RULES_URL = 'https://legal.twitch.com/en/legal/bonus-round/';
+
+function BonusRoundDrawer({
+  promo,
+  channelLogin,
+}: {
+  promo: PromoTrainDetails;
+  channelLogin: string;
+}) {
+  const t = useT();
+  const eligible = promo.is_eligible_for_rewards === true;
+  const subsUrl = `https://www.twitch.tv/subs/${encodeURIComponent(channelLogin)}`;
+
+  return (
+    <div
+      data-bonus-round-drawer=""
+      className="bonus-round-drawer relative flex flex-col gap-2.5 border-t border-borderSubtle px-2.5 pb-2.5 pt-2.5"
+    >
+      <div className="flex items-start gap-2">
+        {eligible ? (
+          <CheckCircle size={15} weight="fill" className="bonus-round-icon-unlocked mt-0.5 shrink-0" aria-hidden />
+        ) : (
+          <Gift size={15} weight="fill" className="hype-train-mark mt-0.5 shrink-0" aria-hidden />
+        )}
+        <p className="min-w-0 flex-1 text-[11.5px] leading-[1.4] text-textPrimary">
+          {eligible ? t('bonus-round-rule-eligible') : t('bonus-round-rule-gift')}
+        </p>
+      </div>
+
+      {(promo.discount_percent || (promo.gifts_to_next !== null && promo.gifts_to_next > 0)) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {promo.discount_percent !== null && promo.discount_percent > 0 && (
+            <span className="bonus-round-meta-chip inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold tabular-nums">
+              {t('bonus-round-discount', { percent: promo.discount_percent })}
+            </span>
+          )}
+          {promo.gifts_to_next !== null && promo.gifts_to_next > 0 && (
+            <span className="text-[11px] font-medium text-textSecondary tabular-nums">
+              {t('bonus-round-gifts-to-next', { count: promo.gifts_to_next, next: promo.level + 1 })}
+            </span>
+          )}
+        </div>
+      )}
+
+      {promo.rewards.length > 0 && (
+        <div
+          role="list"
+          className="bonus-round-track flex gap-1.5 overflow-x-auto pb-1 custom-scrollbar"
+        >
+          {promo.rewards.map((reward) => (
+            <PromoMilestoneCard key={reward.level} reward={reward} />
+          ))}
+        </div>
+      )}
+
+      {promo.top_gifters.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span className="inline-flex items-center gap-1 font-medium text-textSecondary">
+            <CrownSimple size={12} weight="fill" className="hype-train-mark shrink-0" aria-hidden />
+            {t('bonus-round-top-gifters')}
+          </span>
+          {promo.top_gifters.slice(0, 5).map((gifter) => (
+            <span
+              key={`${gifter.rank}-${gifter.login}`}
+              className="bonus-round-gifter inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium text-textPrimary tabular-nums"
+            >
+              <span className="text-textSecondary">#{gifter.rank}</span>
+              <span className="max-w-[96px] truncate">{gifter.display_name}</span>
+              <span className="font-semibold text-textSecondary">{gifter.score}</span>
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+        <button
+          type="button"
+          onClick={() => void openExternal(subsUrl)}
+          className="bonus-round-cta inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[11.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+        >
+          <Gift size={13} weight="fill" aria-hidden />
+          <span>{t('bonus-round-gift-cta')}</span>
+          <ArrowSquareOut size={12} weight="bold" aria-hidden />
+        </button>
+        <button
+          type="button"
+          onClick={() => void openExternal(BONUS_ROUND_RULES_URL)}
+          className="inline-flex items-center gap-1 text-[11px] font-medium text-textSecondary transition-colors hover:text-textPrimary focus-visible:outline-none focus-visible:underline"
+        >
+          <span>{t('bonus-round-rules-link')}</span>
+          <ArrowSquareOut size={11} aria-hidden />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PromoMilestoneCard({ reward }: { reward: PromoLevelReward }) {
+  const t = useT();
+  const state = reward.claimed ? 'claimed' : reward.unlocked ? 'reached' : 'locked';
+  const hasBadge = reward.badges.length > 0;
+  const rewardNames = [
+    ...reward.badges.map((b) => b.title).filter(Boolean),
+    ...reward.emotes.map((e) => e.token).filter(Boolean),
+  ];
+  const stateText = reward.claimed
+    ? t('bonus-round-pill-unlocked')
+    : reward.unlocked
+      ? t('bonus-round-pill-gift-one')
+      : t('bonus-round-status-locked', { level: reward.level });
+  const tip = rewardNames.length > 0 ? `${rewardNames.join(' · ')} (${stateText})` : stateText;
+
+  return (
+    <Tooltip content={tip} side="top" delay={200}>
+      <div
+        role="listitem"
+        data-promo-level={reward.level}
+        data-promo-state={state}
+        data-promo-badge={hasBadge ? '' : undefined}
+        className={`bonus-round-tile bonus-round-tile--${state} flex min-w-[68px] shrink-0 flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-center`}
+      >
+        <div className="flex w-full items-center justify-between gap-1 text-[10px] font-bold leading-none tabular-nums">
+          <span className="bonus-round-tile-lvl">{t('bonus-round-level-short', { level: reward.level })}</span>
+          {reward.claimed ? (
+            <Check size={11} weight="bold" className="bonus-round-icon-unlocked shrink-0" aria-hidden />
+          ) : reward.unlocked ? (
+            <Gift size={11} weight="fill" className="hype-train-mark shrink-0" aria-hidden />
+          ) : (
+            <LockSimple size={10} weight="bold" className="text-textMuted shrink-0" aria-hidden />
+          )}
+        </div>
+        <div className="flex h-7 items-center justify-center gap-1">
+          {reward.badges.map((badge) => (
+            <img
+              key={`b-${badge.set_id}-${badge.id}`}
+              src={badge.image_url}
+              alt={badge.title}
+              className={`h-7 w-7 object-contain ${reward.unlocked ? '' : 'opacity-50 grayscale-[35%]'}`}
+              referrerPolicy="no-referrer"
+              draggable={false}
+            />
+          ))}
+          {reward.emotes.map((emote) => (
+            <img
+              key={`e-${emote.id}`}
+              src={emote.image_url}
+              alt={emote.token}
+              className={`h-6 w-6 object-contain ${reward.unlocked ? '' : 'opacity-50 grayscale-[35%]'}`}
+              referrerPolicy="no-referrer"
+              draggable={false}
+            />
+          ))}
+        </div>
+        <span className="w-full max-w-[64px] truncate text-[10px] font-medium leading-tight text-textSecondary">
+          {reward.badges[0]?.title || reward.emotes[0]?.token || stateText}
+        </span>
+      </div>
+    </Tooltip>
   );
 }
 

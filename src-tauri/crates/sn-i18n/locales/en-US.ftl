@@ -14805,6 +14805,7 @@ rs-hype-train-name-treasure = Treasure Train
 rs-hype-train-name-mythic = Mythic Train
 rs-hype-train-name-community = Community Train
 rs-hype-train-name-pinata = Piñata Train
+rs-hype-train-name-promo = Bonus Round
 rs-hype-train-name-shared-regular = Shared Hype Train
 rs-hype-train-name-shared-heist = Shared Heist Train
 rs-hype-train-name-shared-golden-kappa = Shared Golden Kappa Train
@@ -14812,12 +14813,14 @@ rs-hype-train-name-shared-treasure = Shared Treasure Train
 rs-hype-train-name-shared-mythic = Shared Mythic Train
 rs-hype-train-name-shared-community = Shared Community Train
 rs-hype-train-name-shared-pinata = Shared Piñata Train
+rs-hype-train-name-shared-promo = Shared Bonus Round
 rs-hype-train-short-heist = Heist
 rs-hype-train-short-golden = Golden
 rs-hype-train-short-treasure = Treasure
 rs-hype-train-short-mythic = Mythic
 rs-hype-train-short-community = Community
 rs-hype-train-short-pinata = Piñata
+rs-hype-train-short-promo = Bonus
 rs-hype-train-bar-golden-kappa = Golden Kappa
 rs-hype-train-bar-shared-golden-kappa = Shared Golden Kappa
 rs-hype-train-bar-short-shared-regular = Shared
@@ -14826,9 +14829,30 @@ rs-hype-train-bar-short-shared-treasure = Shared Treasure
 rs-hype-train-bar-short-shared-mythic = Shared Mythic
 rs-hype-train-bar-short-shared-community = Shared Community
 rs-hype-train-bar-short-shared-pinata = Shared Piñata
+rs-hype-train-bar-short-shared-promo = Shared Bonus
 rs-hype-train-treasure-words = -{ $percent }% gifts from L{ $level }
 rs-hype-train-treasure-short = -{ $percent }% at L{ $level }
 rs-hype-train-heist-kickoff = The Heist Is On!
+
+bonus-round-toggle-expand = Show Gift Sub Level rewards
+bonus-round-toggle-collapse = Hide Gift Sub Level rewards
+bonus-round-pill-unlocked = Unlocked
+bonus-round-pill-gift-to-unlock = Gift 1 sub · L1-L{ $level }
+bonus-round-pill-gift-one = Gift 1 sub
+bonus-round-rule-eligible = You're eligible: every unlocked reward below is yours.
+bonus-round-rule-gift = Gift at least 1 community sub here to unlock every reward up to this channel's current level.
+bonus-round-discount = { $percent }% off gift subs
+bonus-round-gifts-to-next =
+    { $count ->
+        [one] { $count } gift to Level { $next }
+       *[other] { $count } gifts to Level { $next }
+    }
+bonus-round-level-short = L{ $level }
+bonus-round-status-locked = Level { $level }
+bonus-round-top-gifters = Top gifters
+bonus-round-gift-cta = Gift a sub on Twitch
+bonus-round-rules-link = Bonus Round rules
+bonus-round-activity-level = Bonus Round · Level { $level }
 
 rs-irc-service-sign-in-to-send = Sign in to Twitch to send messages in chat.
 rs-irc-service-no-active-connection = No active chat connection

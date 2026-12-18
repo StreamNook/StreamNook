@@ -52,7 +52,7 @@ pub struct Palette {
 /// The kind of train and everything the bars and badges say about it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrainLook {
-    /// `regular`, `golden_kappa`, `treasure`, `mythic`, `community` or `pinata`.
+    /// `regular`, `golden_kappa`, `treasure`, `mythic`, `community`, `pinata` or `promo`.
     pub kind: String,
     /// `heist` for a regular train in the GTA VI theme.
     pub theme: Option<String>,
@@ -104,6 +104,7 @@ pub struct Facts<'a> {
     pub train_type: Option<&'a str>,
     pub golden_kappa: bool,
     pub treasure: bool,
+    pub promo: bool,
     pub shared: bool,
     pub all_time_high: bool,
     /// `treasureTrainDetails`: discount percent and the level it unlocks at.
@@ -116,15 +117,20 @@ pub struct Facts<'a> {
 
 fn kind_of(f: &Facts) -> &'static str {
     match f.train_type.map(str::to_ascii_uppercase).as_deref() {
+        Some("PROMO") | Some("PROMO_TRAIN") | Some("BONUS_ROUND") => "promo",
+        Some("REGULAR") if f.promo => "promo",
         Some("REGULAR") => "regular",
         Some("GOLDEN_KAPPA") => "golden_kappa",
         Some("TREASURE") => "treasure",
         Some("MYTHIC") => "mythic",
         Some("COMMUNITY") => "community",
         Some("PINATA") => "pinata",
-        // No type (an older answer): the flags still say golden or treasure.
+        // No type (an older answer): the flags still say promo, golden or treasure.
+        None if f.promo => "promo",
         None if f.golden_kappa => "golden_kappa",
         None if f.treasure => "treasure",
+        // A promo train with an unrecognized type string still shows as promo.
+        _ if f.promo => "promo",
         // A kind Twitch adds later draws as a regular train until it has a look.
         _ => "regular",
     }
@@ -147,6 +153,7 @@ enum TrainVariant {
     Mythic,
     Community,
     Pinata,
+    Promo,
 }
 
 #[derive(Clone, Copy)]
@@ -162,7 +169,7 @@ impl TrainKey {
 }
 impl TrainVariant {
     #[cfg(test)]
-    const ALL: [TrainVariant; 7] = [
+    const ALL: [TrainVariant; 8] = [
         TrainVariant::Regular,
         TrainVariant::Heist,
         TrainVariant::GoldenKappa,
@@ -170,6 +177,7 @@ impl TrainVariant {
         TrainVariant::Mythic,
         TrainVariant::Community,
         TrainVariant::Pinata,
+        TrainVariant::Promo,
     ];
 
     fn name_key(self, shared: bool) -> &'static str {
@@ -181,6 +189,7 @@ impl TrainVariant {
             (TrainVariant::Mythic, false) => "rs-hype-train-name-mythic",
             (TrainVariant::Community, false) => "rs-hype-train-name-community",
             (TrainVariant::Pinata, false) => "rs-hype-train-name-pinata",
+            (TrainVariant::Promo, false) => "rs-hype-train-name-promo",
             (TrainVariant::Regular, true) => "rs-hype-train-name-shared-regular",
             (TrainVariant::Heist, true) => "rs-hype-train-name-shared-heist",
             (TrainVariant::GoldenKappa, true) => "rs-hype-train-name-shared-golden-kappa",
@@ -188,6 +197,7 @@ impl TrainVariant {
             (TrainVariant::Mythic, true) => "rs-hype-train-name-shared-mythic",
             (TrainVariant::Community, true) => "rs-hype-train-name-shared-community",
             (TrainVariant::Pinata, true) => "rs-hype-train-name-shared-pinata",
+            (TrainVariant::Promo, true) => "rs-hype-train-name-shared-promo",
         }
     }
 
@@ -200,6 +210,7 @@ impl TrainVariant {
             TrainVariant::Mythic => Some("rs-hype-train-short-mythic"),
             TrainVariant::Community => Some("rs-hype-train-short-community"),
             TrainVariant::Pinata => Some("rs-hype-train-short-pinata"),
+            TrainVariant::Promo => Some("rs-hype-train-short-promo"),
         }
     }
 
@@ -224,6 +235,7 @@ impl TrainVariant {
             (TrainVariant::Mythic, true) => Some("rs-hype-train-bar-short-shared-mythic"),
             (TrainVariant::Community, true) => Some("rs-hype-train-bar-short-shared-community"),
             (TrainVariant::Pinata, true) => Some("rs-hype-train-bar-short-shared-pinata"),
+            (TrainVariant::Promo, true) => Some("rs-hype-train-bar-short-shared-promo"),
         }
     }
 }
@@ -259,6 +271,10 @@ pub fn train_look(f: &Facts) -> TrainLook {
         ("pinata", _) => (
             TrainVariant::Pinata,
             palette(&["#d9407a", "#f08a24", "#2fb3c4", "#f08a24", "#d9407a"], "#f08a24", "#f08a24"),
+        ),
+        ("promo", _) => (
+            TrainVariant::Promo,
+            palette(&["#7c3aed", "#38bdf8", "#ec4899", "#38bdf8", "#7c3aed"], "#c084fc", "#a855f7"),
         ),
         _ => (TrainVariant::Regular, None),
     };
@@ -347,6 +363,9 @@ mod tests {
             ("MYTHIC", "mythic", "Mythic Train"),
             ("COMMUNITY", "community", "Community Train"),
             ("PINATA", "pinata", "Piñata Train"),
+            ("PROMO", "promo", "Bonus Round"),
+            ("PROMO_TRAIN", "promo", "Bonus Round"),
+            ("BONUS_ROUND", "promo", "Bonus Round"),
         ] {
             let look = train_look(&facts(Some(twitch)));
             assert_eq!(look.kind, kind, "{twitch}");
@@ -361,6 +380,8 @@ mod tests {
         assert_eq!((look.kind.as_str(), look.palette.is_none()), ("regular", true));
         assert_eq!(train_look(&Facts { golden_kappa: true, ..facts(None) }).kind, "golden_kappa");
         assert_eq!(train_look(&Facts { treasure: true, ..facts(None) }).kind, "treasure");
+        assert_eq!(train_look(&Facts { promo: true, ..facts(None) }).kind, "promo");
+        assert_eq!(train_look(&Facts { promo: true, ..facts(Some("REGULAR")) }).kind, "promo");
         assert_eq!(train_look(&facts(None)).kind, "regular");
         // The type wins over a stale flag.
         assert_eq!(train_look(&Facts { golden_kappa: true, ..facts(Some("MYTHIC")) }).kind, "mythic");

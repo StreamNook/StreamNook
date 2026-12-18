@@ -14591,6 +14591,7 @@ rs-hype-train-name-treasure = Tren del tesoro
 rs-hype-train-name-mythic = Tren mítico
 rs-hype-train-name-community = Tren de la comunidad
 rs-hype-train-name-pinata = Tren piñata
+rs-hype-train-name-promo = Ronda extra
 rs-hype-train-name-shared-regular = Hype Train compartido
 rs-hype-train-name-shared-heist = Tren del golpe compartido
 rs-hype-train-name-shared-golden-kappa = Tren de Golden Kappa compartido
@@ -14598,12 +14599,14 @@ rs-hype-train-name-shared-treasure = Tren del tesoro compartido
 rs-hype-train-name-shared-mythic = Tren mítico compartido
 rs-hype-train-name-shared-community = Tren de la comunidad compartido
 rs-hype-train-name-shared-pinata = Tren piñata compartido
+rs-hype-train-name-shared-promo = Ronda extra compartida
 rs-hype-train-short-heist = Golpe
 rs-hype-train-short-golden = Dorado
 rs-hype-train-short-treasure = Tesoro
 rs-hype-train-short-mythic = Mítico
 rs-hype-train-short-community = Comunidad
 rs-hype-train-short-pinata = Piñata
+rs-hype-train-short-promo = Extra
 rs-hype-train-bar-golden-kappa = Golden Kappa
 rs-hype-train-bar-shared-golden-kappa = Golden Kappa compartido
 rs-hype-train-bar-short-shared-regular = Compartido
@@ -14612,9 +14615,30 @@ rs-hype-train-bar-short-shared-treasure = Tesoro compartido
 rs-hype-train-bar-short-shared-mythic = Mítico compartido
 rs-hype-train-bar-short-shared-community = Comunidad compartido
 rs-hype-train-bar-short-shared-pinata = Piñata compartido
+rs-hype-train-bar-short-shared-promo = Extra compartida
 rs-hype-train-treasure-words = -{ $percent } % en regalos desde N{ $level }
 rs-hype-train-treasure-short = -{ $percent } % en N{ $level }
 rs-hype-train-heist-kickoff = ¡Comienza el golpe!
+
+bonus-round-toggle-expand = Mostrar recompensas de nivel de regalos
+bonus-round-toggle-collapse = Ocultar recompensas de nivel de regalos
+bonus-round-pill-unlocked = Desbloqueado
+bonus-round-pill-gift-to-unlock = Regala 1 sub · N1-N{ $level }
+bonus-round-pill-gift-one = Regala 1 sub
+bonus-round-rule-eligible = Ya cumples el requisito: cada recompensa desbloqueada abajo es tuya.
+bonus-round-rule-gift = Regala al menos 1 suscripción a la comunidad aquí para desbloquear todas las recompensas hasta el nivel actual del canal.
+bonus-round-discount = { $percent } % de descuento en subs de regalo
+bonus-round-gifts-to-next =
+    { $count ->
+        [one] Falta { $count } regalo para el nivel { $next }
+       *[other] Faltan { $count } regalos para el nivel { $next }
+    }
+bonus-round-level-short = N{ $level }
+bonus-round-status-locked = Nivel { $level }
+bonus-round-top-gifters = Mayores donantes
+bonus-round-gift-cta = Regalar una sub en Twitch
+bonus-round-rules-link = Reglas de la ronda extra
+bonus-round-activity-level = Ronda extra · Nivel { $level }
 
 rs-irc-service-sign-in-to-send = Inicia sesión en Twitch para enviar mensajes en el chat.
 rs-irc-service-no-active-connection = No hay ninguna conexión de chat activa

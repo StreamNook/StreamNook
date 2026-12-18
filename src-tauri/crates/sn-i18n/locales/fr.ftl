@@ -14643,6 +14643,7 @@ rs-hype-train-name-treasure = Train au trésor
 rs-hype-train-name-mythic = Train mythique
 rs-hype-train-name-community = Train communautaire
 rs-hype-train-name-pinata = Train piñata
+rs-hype-train-name-promo = Tour bonus
 rs-hype-train-name-shared-regular = Train de la Hype partagé
 rs-hype-train-name-shared-heist = Train du braquage partagé
 rs-hype-train-name-shared-golden-kappa = Train Golden Kappa partagé
@@ -14650,12 +14651,14 @@ rs-hype-train-name-shared-treasure = Train au trésor partagé
 rs-hype-train-name-shared-mythic = Train mythique partagé
 rs-hype-train-name-shared-community = Train communautaire partagé
 rs-hype-train-name-shared-pinata = Train piñata partagé
+rs-hype-train-name-shared-promo = Tour bonus partagé
 rs-hype-train-short-heist = Braquage
 rs-hype-train-short-golden = Doré
 rs-hype-train-short-treasure = Trésor
 rs-hype-train-short-mythic = Mythique
 rs-hype-train-short-community = Communauté
 rs-hype-train-short-pinata = Piñata
+rs-hype-train-short-promo = Bonus
 rs-hype-train-bar-golden-kappa = Golden Kappa
 rs-hype-train-bar-shared-golden-kappa = Golden Kappa partagé
 rs-hype-train-bar-short-shared-regular = Partagé
@@ -14664,9 +14667,30 @@ rs-hype-train-bar-short-shared-treasure = Trésor partagé
 rs-hype-train-bar-short-shared-mythic = Mythique partagé
 rs-hype-train-bar-short-shared-community = Communauté partagé
 rs-hype-train-bar-short-shared-pinata = Piñata partagé
+rs-hype-train-bar-short-shared-promo = Bonus partagé
 rs-hype-train-treasure-words = -{ $percent } % sur les cadeaux dès N{ $level }
 rs-hype-train-treasure-short = -{ $percent } % à N{ $level }
 rs-hype-train-heist-kickoff = Le braquage est lancé !
+
+bonus-round-toggle-expand = Afficher les récompenses de niveau d'abonnements offerts
+bonus-round-toggle-collapse = Masquer les récompenses de niveau d'abonnements offerts
+bonus-round-pill-unlocked = Débloqué
+bonus-round-pill-gift-to-unlock = Offre 1 abo · Niv. 1-{ $level }
+bonus-round-pill-gift-one = Offre 1 abo
+bonus-round-rule-eligible = Tu es éligible : chaque récompense débloquée ci-dessous est à toi.
+bonus-round-rule-gift = Offre au moins 1 abonnement communautaire ici pour débloquer toutes les récompenses jusqu'au niveau actuel de cette chaîne.
+bonus-round-discount = -{ $percent } % sur les abonnements offerts
+bonus-round-gifts-to-next =
+    { $count ->
+        [one] Plus que { $count } cadeau avant le niveau { $next }
+       *[other] Plus que { $count } cadeaux avant le niveau { $next }
+    }
+bonus-round-level-short = Niv. { $level }
+bonus-round-status-locked = Niveau { $level }
+bonus-round-top-gifters = Meilleurs donateurs
+bonus-round-gift-cta = Offrir un abonnement sur Twitch
+bonus-round-rules-link = Règles du Tour bonus
+bonus-round-activity-level = Tour bonus · Niveau { $level }
 
 rs-irc-service-sign-in-to-send = Connectez-vous à Twitch pour envoyer des messages dans le chat.
 rs-irc-service-no-active-connection = Aucune connexion de chat active
