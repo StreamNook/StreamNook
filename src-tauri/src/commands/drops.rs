@@ -340,7 +340,16 @@ pub async fn apply_drops_settings(
     let _ = app.emit(DROPS_SETTINGS_UPDATED_EVENT, &next);
     state.plugin_host.push_drops_settings();
     #[cfg(desktop)]
-    crate::services::background_mode::on_drops_settings_saved(app, &previous, &next);
+    {
+        if previous.pause_for_watched_drops != next.pause_for_watched_drops {
+            state.watch_heartbeat.wake_follow();
+            let app_clone = app.clone();
+            tauri::async_runtime::spawn(async move {
+                crate::plugin_host::events::push_viewer_watching(&app_clone, false).await;
+            });
+        }
+        crate::services::background_mode::on_drops_settings_saved(app, &previous, &next);
+    }
     #[cfg(not(desktop))]
     let _ = previous;
     Ok(())

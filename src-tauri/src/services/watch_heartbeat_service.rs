@@ -116,6 +116,15 @@ fn changed(slot: &AtomicU8, outcome: u8) -> bool {
     slot.swap(outcome, Ordering::Relaxed) != outcome
 }
 
+/// Pure: whether the legacy spade points ping must be held so Twitch does not
+/// let a drops-enabled on-screen channel (even one whose drops are already
+/// claimed) contend for the account's single drop-credit slot while Autopilot
+/// collects on another channel. Non-drops streams always keep earning points.
+#[cfg(any(desktop, test))]
+fn should_hold_legacy_points(reports_drops: bool, drops_enabled_stream: bool) -> bool {
+    !reports_drops && drops_enabled_stream
+}
+
 impl WatchHeartbeatService {
     pub fn new() -> Self {
         Self {
@@ -413,7 +422,8 @@ impl WatchHeartbeatService {
         // Drops spade events require a Drops credential; channel points via
         // legacy spade still run with the viewer's regular Twitch login so
         // Ad-Free playback keeps earning points without a separate Drops auth (SN-520).
-        if is_drops_token && self.reports_drops(&target.channel_id, &target.login).await {
+        let reports_drops = self.reports_drops(&target.channel_id, &target.login).await;
+        if is_drops_token && reports_drops {
             match self
                 .send_minute_watched(&target, &broadcast_id, &token)
                 .await
@@ -436,6 +446,39 @@ impl WatchHeartbeatService {
             }
         } else {
             self.drops_outcome.store(OUTCOME_YIELDED, Ordering::Relaxed);
+        }
+
+        // Twitch's legacy spade `minute-watched` endpoint (used for channel
+        // points) still carries user_id + channel_id and contends for Twitch's
+        // single drop-credit slot when sent for ANY drops-enabled stream (even
+        // one whose campaign is already claimed). Hold it while Autopilot owns
+        // the drop slot on another channel; non-drops streams keep earning points.
+        #[cfg(desktop)]
+        if should_hold_legacy_points(
+            reports_drops,
+            crate::services::watch_drops::has_drops_campaign_for(
+                &target.channel_id,
+                &target.login,
+                &target.game_id,
+                &target.game_name,
+            ),
+        ) {
+            if changed(&self.points_outcome, OUTCOME_YIELDED) {
+                let autopilot_target = if let Some(app) = self.app.get() {
+                    let slot = crate::services::background_mode::autopilot_slot(app).await;
+                    slot.game_name
+                        .filter(|g| !g.is_empty())
+                        .or(slot.channel_login)
+                        .unwrap_or_else(|| "drops".to_string())
+                } else {
+                    "drops".to_string()
+                };
+                info!(
+                    "[Heartbeat] points minute-watched held for drops-enabled {} while Autopilot collects {}",
+                    target.login, autopilot_target
+                );
+            }
+            return;
         }
 
         let legacy_res = match self
@@ -997,12 +1040,29 @@ mod tests {
     }
 
     #[test]
-    fn the_points_report_never_waits_on_the_gate() {
+    fn legacy_points_hold_only_for_drops_enabled_streams_while_autopilot_owns_the_slot() {
+        // Autopilot owns the slot (`reports_drops == false`):
+        assert!(
+            should_hold_legacy_points(false, true),
+            "drops-enabled stream must hold legacy spade so Twitch's single drop slot is not contested"
+        );
+        assert!(
+            !should_hold_legacy_points(false, false),
+            "non-drops stream still sends legacy spade so it keeps earning channel points"
+        );
+        // On-screen stream reports drops (Autopilot idle, same channel, or opted-in yield):
+        assert!(!should_hold_legacy_points(true, true));
+        assert!(!should_hold_legacy_points(true, false));
+
         let src = include_str!("watch_heartbeat_service.rs").replace("\r\n", "\n");
         let send = fn_body(&src, "async fn tick_primary(", "async fn tick_secondary(");
         let legacy_at = send.find(".send_minute_watched_legacy(").expect("the points send");
         let gate_end = send.find("self.drops_outcome.store(OUTCOME_YIELDED").expect("the held branch");
-        assert!(gate_end < legacy_at, "the points send follows the gated block, outside it");
+        let hold_check = send.find("should_hold_legacy_points(").expect("legacy points contention guard");
+        assert!(
+            gate_end < hold_check && hold_check < legacy_at,
+            "non-drops streams still reach legacy points after the drop gate while drops-enabled streams return before it"
+        );
     }
 
     #[tokio::test]

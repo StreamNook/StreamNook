@@ -69,6 +69,7 @@ interface DropsSettings {
     priority_channels?: Array<{ channel_id: string; channel_login: string; display_name: string }>;
     prefer_missing_badges?: boolean;
     collect_missing_badges?: boolean;
+    pause_for_watched_drops?: boolean;
 }
 
 // Module-level SWR cache so reopening Drops paints the last overview on frame 1

@@ -194,6 +194,7 @@ export interface DropsSettings {
   collect_missing_badges?: boolean; // Collect every watch-based badge you're missing (default: false)
   keep_running_when_closed?: boolean; // With Missing badges on, closing keeps StreamNook in the tray (default: true)
   start_at_login?: boolean; // With both on, start in the tray at sign-in (default: false; this machine only)
+  pause_for_watched_drops?: boolean; // Pause Autopilot while watching a stream that earns its own drops (default: false)
   told_keep_running?: boolean; // Rust-owned: the one-time tray notice was shown
   recovery_settings?: RecoverySettings;
 }
