@@ -264,12 +264,25 @@ pub(crate) fn build_board(
                     let stages: Vec<EvolutionStage> = stage_drops.iter().map(|d| stage(d, badges)).collect();
                     // A line's first stage evolves from a badge the copy names;
                     // every later one from the stage before it, which is earned
-                    // by the time it is current.
+                    // by the time it is current. When badge metadata hasn't
+                    // published the base yet, fall back to a unique token match
+                    // between a non-UUID `lane_id` and a known catalogue /
+                    // sibling-campaign reward badge (never guessing on UUIDs).
+                    let lane_stage_keys: HashSet<String> =
+                        stages.iter().map(|s| badge_key(&s.title)).collect();
                     let base = stages
                         .first()
-                        .and_then(|s| badges.base_of.get(&badge_key(&s.title)))
-                        .map(|title| badges.badge(title).unwrap_or(BadgeRef {
-                            title: title.clone(),
+                        .and_then(|s| {
+                            badges
+                                .base_of
+                                .get(&badge_key(&s.title))
+                                .cloned()
+                                .or_else(|| {
+                                    inferred_lane_base(&lane_id, &lane_stage_keys, campaigns)
+                                })
+                        })
+                        .map(|title| badges.badge(&title).unwrap_or(BadgeRef {
+                            title,
                             image_url: String::new(),
                             owned: false,
                         }));
@@ -580,8 +593,8 @@ pub async fn autopilot_locked(app: &crate::rt::AppHandle) -> HashMap<String, Str
     with_closed(locked, closed_tiers(app).await)
 }
 
-/// What Autopilot is told a line with an unconfirmed first form needs.
-pub const UNCONFIRMED_WORDS: &str = "its first form";
+/// What Autopilot is told a line with an unconfirmed base badge needs.
+pub const UNCONFIRMED_WORDS: &str = "base badge";
 
 /// The evolution stages of every line whose first form this install cannot
 /// confirm is held (the badge copy names no base for its first stage), by
@@ -764,6 +777,52 @@ pub(crate) fn inferred_bases(
             }
         })
         .collect()
+}
+
+/// Infers a lane's base badge from a non-UUID `lane_id` (e.g. `lane-psyduck`)
+/// when badge metadata has not published `evolves_from` yet. Matches only when
+/// a delimiter-bounded token in `lane_id` uniquely matches a badge reward from
+/// a sibling campaign's reward pool (`pool_rewards`, e.g. the event's Poké Ball
+/// or Great Ball drops, excluding the lane's own stages and opaque UUIDs). Pure.
+fn inferred_lane_base(
+    lane_id: &str,
+    lane_stage_keys: &HashSet<String>,
+    campaigns: &[DropCampaign],
+) -> Option<String> {
+    let tokens: Vec<String> = lane_id
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .map(badge_key)
+        .filter(|t| {
+            t.len() >= 3
+                && !matches!(t.as_str(), "lane" | "track" | "pokemon" | "badge" | "evo" | "evolution")
+                && !t.chars().all(|c| c.is_ascii_hexdigit())
+        })
+        .collect();
+    if tokens.is_empty() {
+        return None;
+    }
+    let mut candidates: HashMap<String, String> = HashMap::new();
+    for c in campaigns {
+        for d in &c.time_based_drops {
+            for r in &d.pool_rewards {
+                let key = badge_key(&r.name);
+                if !key.is_empty() && !lane_stage_keys.contains(&key) {
+                    candidates.entry(key).or_insert_with(|| r.name.clone());
+                }
+            }
+        }
+    }
+    let mut matched: Option<String> = None;
+    for token in tokens {
+        if let Some(title) = candidates.get(&token) {
+            match &matched {
+                None => matched = Some(title.clone()),
+                Some(prev) if badge_key(prev) == token => {}
+                Some(_) => return None, // ambiguous match across multiple badges
+            }
+        }
+    }
+    matched
 }
 
 /// The badge a stage awards, by its reward's name.
@@ -1376,8 +1435,64 @@ mod tests {
             let golduck = t.lanes.iter().find(|l| l.lane_id == "lane-psyduck").unwrap();
             assert!(!golduck.can_equip);
             assert_eq!(golduck.blocked_by.as_deref(), Some(UNCONFIRMED_WORDS));
-            assert_eq!(locked_words(&locked["g-Golduck"]), "Needs its first form");
+            assert_eq!(locked_words(&locked["g-Golduck"]), "Unlock base badge first");
         }
+    }
+
+    #[test]
+    fn lane_id_slug_infers_known_sibling_base_badge_but_uuids_never_guess() {
+        let mut badges = piplup_held();
+        let (mut campaigns, mut groups, _) = holiday(&badges, |t| Some(t == "Prinplup"));
+        // Add a sibling Great Ball campaign whose pool lists Psyduck (not held).
+        let ball_campaign: DropCampaign = serde_json::from_value(json!({
+            "id": "holiday-balls",
+            "name": "Great Ball",
+            "game_id": "twitch-rewards-pokemon",
+            "game_name": "Pokemon",
+            "description": "",
+            "image_url": "",
+            "start_at": "2026-12-10T18:00:00Z",
+            "end_at": "2027-03-02T07:59:59Z",
+            "time_based_drops": [{
+                "id": "g-ball",
+                "name": "Great Ball",
+                "required_minutes_watched": 20,
+                "required_days": 3,
+                "benefit_edges": [
+                    { "id": "great", "name": "Great Ball", "image_url": "", "distribution_type": "POOL" },
+                    { "id": "b-psyduck", "name": "Psyduck", "image_url": "" }
+                ],
+                "pool_rewards": [
+                    { "id": "b-psyduck", "name": "Psyduck", "image_url": "", "kind": "badge", "held": false }
+                ]
+            }],
+            "is_account_connected": true,
+            "allowed_channels": [],
+            "is_acl_based": false
+        }))
+        .unwrap();
+        campaigns.push(ball_campaign);
+
+        let board = build_board(&campaigns, &groups, &HashMap::new(), &badges, 0);
+        let golduck = board.tracks[0].lanes.iter().find(|l| l.lane_id == "lane-psyduck").unwrap();
+        assert_eq!(golduck.blocked_by.as_deref(), Some("Psyduck"));
+        let locked = locked_from(&campaigns, &groups, &badges);
+        assert_eq!(locked_words(&locked["g-Golduck"]), "Needs the Psyduck badge first");
+
+        // An opaque Twitch UUID lane never guesses a base badge and falls back cleanly.
+        for g in &mut groups {
+            if g.lane.as_deref() == Some("lane-psyduck") {
+                g.lane = Some("5130dfac-1234-4abc-9def-0123456789ab".into());
+            }
+        }
+        badges.by_title.insert(badge_key("Psyduck"), ("Psyduck".into(), String::new(), false));
+        let board_uuid = build_board(&campaigns, &groups, &HashMap::new(), &badges, 0);
+        let golduck_uuid = board_uuid.tracks[0]
+            .lanes
+            .iter()
+            .find(|l| l.lane_id == "5130dfac-1234-4abc-9def-0123456789ab")
+            .unwrap();
+        assert_eq!(golduck_uuid.blocked_by.as_deref(), Some(UNCONFIRMED_WORDS));
     }
 
     #[test]

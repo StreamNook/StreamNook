@@ -4115,6 +4115,9 @@ evolution-picker-day-label = Dia { $done } de { $total } concluído
 # { $from } is the badge being evolved and { $to } is the badge it becomes
 evolution-picker-evolve = Evoluir { $from } para { $to }
 evolution-picker-this-badge = este distintivo
+evolution-picker-locked-named-tip = Ganhe primeiro o distintivo { $name } nos drops de recompensa antes de evoluir para { $to }.
+evolution-picker-locked-base-tip = Ganhe primeiro o distintivo base deste Pokémon nos drops de recompensa desta campanha antes de evoluir para { $to }.
+evolution-picker-locked-row-tip = { $reason } · Ganhe primeiro o distintivo base nos drops de recompensa e depois troque para esta linha de evolução para progredir.
 reward-strip-title = Faltando, disponíveis agora
 reward-strip-checking = Consultando a Twitch
 # { $when } is the time until the soonest item closes, such as "in 3 days"
@@ -17243,8 +17246,8 @@ rs-evolution-closed-until = Só podia ser iniciado até { $month ->
    *[12] { $day } de dez.
 }
 rs-evolution-closed-anymore = Não pode mais ser iniciado
-rs-evolution-first-form = sua primeira forma
-rs-evolution-needs-first-form = Precisa da sua primeira forma
+rs-evolution-first-form = distintivo base
+rs-evolution-needs-first-form = Desbloqueie primeiro o distintivo base
 rs-evolution-needs-other-rewards = Precisa das outras recompensas primeiro
 rs-evolution-needs-one-first = Precisa de { $name } primeiro
 rs-evolution-needs-earlier-rewards = Precisa das recompensas anteriores primeiro

@@ -50,15 +50,26 @@ function lastHeight(): number {
   }
 }
 
+export interface EvolutionPickerProps {
+  /** Optional campaign IDs to scope visible tracks (e.g. Drops Center game detail). */
+  campaignIds?: string[];
+  /** Optional reward-group/drop IDs to match tracks whose lanes span campaigns in the same game. */
+  dropIds?: string[];
+  /** Embedded compact panel (Drops Center): renders inside a glass panel without the Badges-overlay dismiss button or shared height placeholder. */
+  compact?: boolean;
+}
+
 /** The Pokémon evolution lines, pinned above "Missing, earnable now" in the
- *  Badges overlay. Twitch only counts watching toward the equipped line, so this
- *  is where one is picked. Everything comes ready from Rust
- *  (`get_evolution_board`); this lays it out and sends the equip or the claim. */
-export const EvolutionPicker = () => {
+ *  Badges overlay and embedded inside Drops Center for matching games. Twitch
+ *  only counts watching toward the equipped line, so this is where one is
+ *  picked. Everything comes ready from Rust (`get_evolution_board`); this lays
+ *  it out and sends the equip or the claim. */
+export const EvolutionPicker = ({ campaignIds, dropIds, compact = false }: EvolutionPickerProps) => {
   const t = useT();
+  const filtered = campaignIds !== undefined || dropIds !== undefined;
   const [board, setBoard] = useState<EvolutionBoard | null>(lastBoard);
   const [pending, setPending] = useState<{ track: string; lane: string } | null>(null);
-  const [placeholderPx] = useState(lastHeight);
+  const [placeholderPx] = useState(() => (compact || filtered ? 0 : lastHeight()));
   const [autoSwap, flipAutoSwap] = useAutoSwap();
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -68,10 +79,10 @@ export const EvolutionPicker = () => {
         .then((next) => {
           lastBoard = next;
           setBoard(next);
-          if (next.tracks.length === 0) rememberHeight(0);
+          if (!compact && !filtered && next.tracks.length === 0) rememberHeight(0);
         })
         .catch((err) => Logger.warn('[EvolutionPicker] Evolution board unavailable:', err)),
-    [],
+    [compact, filtered],
   );
 
   useEffect(() => {
@@ -84,12 +95,13 @@ export const EvolutionPicker = () => {
   }, [load]);
 
   useLayoutEffect(() => {
+    if (compact || filtered) return;
     const el = rootRef.current;
     if (!el) return;
     const observer = new ResizeObserver(() => rememberHeight(el.offsetHeight));
     observer.observe(el);
     return () => observer.disconnect();
-  }, [board]);
+  }, [board, compact, filtered]);
 
   const equip = async (track: EvolutionTrack, lane: EvolutionLane) => {
     if (pending || lane.equipped || !lane.can_equip) return;
@@ -130,6 +142,7 @@ export const EvolutionPicker = () => {
   };
 
   if (!board) {
+    if (compact || filtered) return null;
     return placeholderPx > 0 ? (
       <section className="mb-6" aria-hidden style={{ height: placeholderPx }}>
         <h3 className="missing-now-title">{t('evolution-picker-title')}</h3>
@@ -142,39 +155,58 @@ export const EvolutionPicker = () => {
       </section>
     ) : null;
   }
-  if (board.tracks.length === 0) return null;
+
+  const campaignSet = campaignIds ? new Set(campaignIds) : null;
+  const dropSet = dropIds ? new Set(dropIds) : null;
+  const visibleTracks = filtered
+    ? board.tracks.filter(
+        (track) =>
+          (campaignSet?.has(track.campaign_id) ?? false) ||
+          (dropSet ? track.lanes.some((l) => l.stages.some((s) => dropSet.has(s.group_id))) : false),
+      )
+    : board.tracks;
+
+  if (visibleTracks.length === 0) return null;
 
   return (
-    <div ref={rootRef}>
-      {board.tracks.map((track) => {
+    <div ref={rootRef} className={compact ? 'space-y-3' : undefined}>
+      {visibleTracks.map((track) => {
         // The equipped line's progress gets the full width here; its tile
         // only says it is the one evolving.
         const active = shownLane(track, pending);
         const progress = active && active.current !== null ? active.line : null;
+        const autoSwapId = compact ? `drops-auto-swap-${track.track_id}` : `auto-swap-${track.track_id}`;
         return (
-          <section key={track.track_id} className="mb-6">
+          <section
+            key={track.track_id}
+            className={compact ? 'glass-panel p-4 border border-borderLight' : 'mb-6'}
+          >
             <div className="flex items-center justify-between gap-2">
-              <h3 className="missing-now-title mr-auto">{t('evolution-picker-title')}</h3>
+              <h3 className={compact ? 'text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary mr-auto' : 'missing-now-title mr-auto'}>
+                {t('evolution-picker-title')}
+              </h3>
               {takesTurns(track) && (
                 <Tooltip content={t(AUTO_SWAP_DETAIL_KEY)} delay={400}>
                   <div className="-my-1 mr-1 flex items-center gap-2">
-                    <label htmlFor={`auto-swap-${track.track_id}`} className="text-[12px] text-textSecondary cursor-pointer">
+                    <label htmlFor={autoSwapId} className="text-[12px] text-textSecondary cursor-pointer">
                       {t(AUTO_SWAP_LABEL_KEY)}
                     </label>
-                    <Toggle id={`auto-swap-${track.track_id}`} enabled={autoSwap} onChange={flipAutoSwap} />
+                    <Toggle id={autoSwapId} enabled={autoSwap} onChange={flipAutoSwap} />
                   </div>
                 </Tooltip>
               )}
-              <Tooltip content={t('evolution-picker-hide-tip')} delay={400}>
-                <button
-                  type="button"
-                  onClick={() => void close(track)}
-                  aria-label={t('evolution-picker-hide-aria')}
-                  className="shrink-0 -my-1 -mr-1 p-1 rounded-md text-textMuted hover:text-textSecondary hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
-                >
-                  <X size={14} />
-                </button>
-              </Tooltip>
+              {!compact && (
+                <Tooltip content={t('evolution-picker-hide-tip')} delay={400}>
+                  <button
+                    type="button"
+                    onClick={() => void close(track)}
+                    aria-label={t('evolution-picker-hide-aria')}
+                    className="shrink-0 -my-1 -mr-1 p-1 rounded-md text-textMuted hover:text-textSecondary hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+                  >
+                    <X size={14} />
+                  </button>
+                </Tooltip>
+              )}
             </div>
             <p className="mt-0.5 text-[11.5px] text-textMuted truncate">
               <Rich
@@ -188,9 +220,13 @@ export const EvolutionPicker = () => {
                 tags={{ when: (c) => <span className="font-medium text-textSecondary">{c}</span> }}
               />
             </p>
-            <div aria-hidden className="missing-now-rule" />
+            <div aria-hidden className={compact ? 'border-t border-borderSubtle my-3' : 'missing-now-rule'} />
             <div
-              className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3"
+              className={
+                compact
+                  ? 'grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-2.5'
+                  : 'grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3'
+              }
               style={{ gridAutoRows: TILE_HEIGHT_PX }}
             >
               {track.lanes.map((lane) => (
@@ -274,12 +310,18 @@ const LaneTile = ({
         ? 'bg-white/[0.04] border-white/[0.06]'
         : 'bg-white/[0.04] hover:bg-white/[0.07] border-white/[0.06]';
 
+  const lockedTip = blocked
+    ? lane.base?.title
+      ? t('evolution-picker-locked-named-tip', { name: lane.base.title, to: target.title })
+      : t('evolution-picker-locked-base-tip', { to: target.title })
+    : undefined;
+
   return (
     <Tooltip content={
         pickable
           ? t('evolution-picker-evolve', { from: lane.from ?? t('evolution-picker-this-badge'), to: target.title })
-          : undefined
-      } delay={500}>
+          : lockedTip
+      } delay={blocked ? 250 : 500}>
       <div
         role={pickable ? 'button' : undefined}
         tabIndex={pickable ? 0 : undefined}

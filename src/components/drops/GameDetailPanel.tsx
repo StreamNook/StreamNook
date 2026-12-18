@@ -13,6 +13,7 @@ import { Logger } from '../../utils/logger';
 import { claimLabel, dropPercent, dropRequirementText, obtainsContainer, twitchProgressLine } from '../../utils/dropRequirement';
 import { WATCHED_LINK_TO_CLAIM_KEY } from '../../stores/watchDropsStore';
 import { InventoryStalePill } from './InventoryStalePill';
+import { EvolutionPicker } from '../badge/EvolutionPicker';
 import { useT, type TranslateFn } from '../../i18n';
 import { Rich } from '../../i18n/Rich';
 function isDropCollectible(drop: TimeBasedDrop, inventoryItems?: InventoryItem[]): boolean {
@@ -1019,6 +1020,18 @@ export default function GameDetailPanel({
                         );
                     })()}
 
+                    <EvolutionPicker
+                        compact
+                        campaignIds={[
+                            ...game.active_campaigns.map(c => c.id),
+                            ...game.inventory_items.map(i => i.campaign.id),
+                        ]}
+                        dropIds={[
+                            ...game.active_campaigns.flatMap(c => c.time_based_drops.map(d => d.id)),
+                            ...game.inventory_items.flatMap(i => i.campaign.time_based_drops.map(d => d.id)),
+                        ]}
+                    />
+
                     {incompleteCampaigns.length > 0 && (
                         <div>
                             <h4 className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary mb-3">
@@ -1642,27 +1655,34 @@ function CampaignCard({
                             // Out of reach for now: reads like a reward that can't be
                             // had, with what it needs first, and no bar to fill.
                             return (
-                                <div key={drop.id} className="flex items-center gap-3">
-                                    {image ? (
-                                        <img
-                                            src={image}
-                                            alt={drop.name}
-                                            loading="lazy"
-                                            className="w-10 h-10 shrink-0 rounded-lg object-contain p-1 bg-background border border-borderLight opacity-40 grayscale"
-                                        />
-                                    ) : (
-                                        <div className="w-10 h-10 shrink-0 rounded-lg bg-background border border-borderLight flex items-center justify-center">
-                                            <Gift size={16} className="text-textMuted" />
+                                <Tooltip
+                                    key={drop.id}
+                                    content={t('evolution-picker-locked-row-tip', { reason: lockedWords })}
+                                    delay={250}
+                                    side="top"
+                                >
+                                    <div className="flex items-center gap-3">
+                                        {image ? (
+                                            <img
+                                                src={image}
+                                                alt={drop.name}
+                                                loading="lazy"
+                                                className="w-10 h-10 shrink-0 rounded-lg object-contain p-1 bg-background border border-borderLight opacity-40 grayscale"
+                                            />
+                                        ) : (
+                                            <div className="w-10 h-10 shrink-0 rounded-lg bg-background border border-borderLight flex items-center justify-center">
+                                                <Gift size={16} className="text-textMuted" />
+                                            </div>
+                                        )}
+                                        <div className="flex-1 min-w-0">
+                                            <div className="flex items-baseline gap-2 min-w-0">
+                                                <span className="text-xs font-semibold text-textSecondary truncate">{drop.name}</span>
+                                                {requirement && <span className="text-[10px] text-textMuted shrink-0">{requirement}</span>}
+                                            </div>
+                                            <div className="mt-1 text-[10px] text-textMuted truncate">{lockedWords}</div>
                                         </div>
-                                    )}
-                                    <div className="flex-1 min-w-0">
-                                        <div className="flex items-baseline gap-2 min-w-0">
-                                            <span className="text-xs font-semibold text-textSecondary truncate">{drop.name}</span>
-                                            {requirement && <span className="text-[10px] text-textMuted shrink-0">{requirement}</span>}
-                                        </div>
-                                        <div className="mt-1 text-[10px] text-textMuted truncate">{lockedWords}</div>
                                     </div>
-                                </div>
+                                </Tooltip>
                             );
                         }
                         return (

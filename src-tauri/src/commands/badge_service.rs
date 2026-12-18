@@ -433,7 +433,8 @@ pub async fn get_evolution_board(
 }
 
 /// Equip an evolution line on Twitch, as twitch.tv's Drops panel does. The line
-/// picked here goes first each day when lines swap by themselves.
+/// picked here goes first each day when lines swap by themselves, and Autopilot
+/// is notified immediately so it tracks the newly equipped lane right away.
 #[tauri::command]
 pub async fn equip_evolution_lane(
     app_handle: crate::rt::AppHandle,
@@ -442,6 +443,10 @@ pub async fn equip_evolution_lane(
 ) -> Result<(), String> {
     crate::services::evolution::equip(&app_handle, &track, &lane).await?;
     super::settings::set_evolution_home(&app_handle, &track, &lane);
+    use tauri::Manager;
+    if let Some(state) = app_handle.try_state::<crate::models::settings::AppState>() {
+        state.plugin_host.push_drops_settings();
+    }
     Ok(())
 }
 
@@ -1045,6 +1050,17 @@ mod window_tests {
         .map(|w| w.runs);
         assert!(announced.window.is_some());
         assert_eq!(badge.content_hash(), before);
+    }
+
+    #[test]
+    fn equip_evolution_lane_pushes_drops_settings_immediately() {
+        let src = include_str!("badge_service.rs").replace("\r\n", "\n");
+        let start = src.find("pub async fn equip_evolution_lane(").unwrap();
+        let body = &src[start..start + src[start..].find("\n}\n").unwrap()];
+        let equip = body.find("evolution::equip(").unwrap();
+        let home = body.find("set_evolution_home(").unwrap();
+        let push = body.find("plugin_host.push_drops_settings()").unwrap();
+        assert!(equip < home && home < push);
     }
 }
 
