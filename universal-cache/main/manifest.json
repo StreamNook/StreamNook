@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "last_sync": 1797860946,
+  "last_sync": 1797945050,
   "entries": {
     "global_badges": {
       "id": "global_badges",
@@ -8975,10 +8975,10 @@
             }
           ]
         },
-        "cached_at": 1797860944
+        "cached_at": 1797945044
       },
       "metadata": {
-        "timestamp": 1797860944,
+        "timestamp": 1797945044,
         "expiry_days": 7,
         "source": "twitch",
         "version": 1
@@ -18129,7 +18129,7 @@
         "more_info": "Scored Big is a limited-time global chat badge dedicated to the launch of the GTAVI. To earn it, you need to subscribe or gift a subscription (Prime subs doesn’t count) to streamer in the Grand Theft Auto VI category. Event duration: 2026-11-18T11:00:00Z – 2026-12-01T07:59:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement. Other badges from this campaign: Purple Chain (free, watch day 1) Bronze Chain (free, watch day 2) Silver Chain (free, watch day 3) Gold Chain (free, watch day 4) Diamond Chain (free, watch day 5) Miami Chain (free, watch day 6) Bleed Miami (sub) Welcome 2 Miami (sub) Golden Iguana (for earning all of the badges listed above)"
       },
       "metadata": {
-        "timestamp": 1797860946,
+        "timestamp": 1797945050,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -19137,7 +19137,7 @@
         "more_info": "ARC Duck is a limited-time global chat badge dedicated to ARC Raiders. To earn it, you need to subscribe or gift a subscription (Prime subs doesn’t count) to streamer in the ARC Raiders category during the campaign. Event duration: 2026-12-08T11:00:00Z – 2027-01-05T10:59:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement. There is also a free badge for this campaign: ARC Logo"
       },
       "metadata": {
-        "timestamp": 1797292452,
+        "timestamp": 1797945046,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -19153,7 +19153,7 @@
         "more_info": "ARC Logo is a limited-time global chat badge dedicated to ARC Raiders. To earn it, you need to watch 30 minutes of any livestream in ARC Raiders category during the campaign. Event duration: 2026-12-08T11:00:00Z – 2027-01-05T10:59:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement. There is also a sub badge for this campaign: ARC Duck P.s. In 2025, Arc Raiders were already using a badge with the same image – Arc Raiders Launch 2025 . So, if you received it back then, you might have two identical badges (they differ only in name and ID)."
       },
       "metadata": {
-        "timestamp": 1797292452,
+        "timestamp": 1797945048,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
